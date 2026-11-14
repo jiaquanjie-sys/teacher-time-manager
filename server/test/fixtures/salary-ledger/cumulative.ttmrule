@@ -1,0 +1,63 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "fixture.ledger.cumulative",
+  "name": "账本测试：累计加价 + 转化奖励（按创建时计价）",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "权威复算与账本测试用（非正式规则包）。年级时薪，学生累计正式课满 20 小时起每小时 +15；试听一口价；任何课型的鸽子课按该课型正常金额乘比例；新签转化按年级奖励课时，下一节正式课兑现，按转化时的规则与学生资料计价；当月正式课超过 10 小时的部分每小时 +10，月末 3 天后锁定；每节正式课 1 元的课次奖，结算后锁定。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money" },
+        { "key": "rewardHours", "label": "新签转化奖励课时", "type": "hours" }
+      ],
+      "default": {
+        "senior_1": { "hourly": 90, "rewardHours": 2 },
+        "senior_2": { "hourly": 100, "rewardHours": 2 }
+      } },
+    { "key": "bonusTiers", "label": "累计课时加价档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 20, "add": 15 } ] },
+    { "key": "trialFlat", "label": "试听课单价", "type": "money", "default": 30 },
+    { "key": "noShowRate", "label": "鸽子课计薪比例", "type": "percent", "default": 50 },
+    { "key": "overtime", "label": "超课时奖励档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 10, "add": 10 } ] }
+  ],
+  "definitions": {
+    "hourly": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                        { "var": "student.customHourlyRate" } ] },
+    "itemRegular": { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] }, { "not": { "var": "item.lesson.noShow" } } ] }
+  },
+  "periodDefinition": { "type": "calendar_month", "timezone": "account_frozen", "closeDelayDays": 3 },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课",
+      "amount": { "segmented": [ { "var": "student.priorRegularHours" }, { "var": "lesson.hours" },
+                                 { "ref": "hourly" }, { "param": "bonusTiers" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课", "amount": { "param": "trialFlat" } },
+    "conversionReward": { "lineId": "conversion_reward", "line": "转化奖励",
+      "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.rewardHours" } ] } },
+    "noShow": { "lineId": "no_show", "line": "鸽子课",
+      "amount": { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] } }
+  },
+  "conversionReward": {
+    "timing": "next_regular",
+    "pricingVersion": "origin",
+    "hours": { "if": [ { "==": [ { "var": "trial.kind" }, "new_sign" ] },
+                       { "lookup": [ "grades", { "var": "grade.key" }, "rewardHours" ] }, 0 ] }
+  },
+  "monthly": [
+    { "lineId": "overtime_bonus", "line": "超课时奖励", "mode": "add", "settlement": "lock_on_period_end",
+      "amount": { "tiered": [ { "sum": [ { "var": "month.lessons" }, { "ref": "itemRegular" }, { "var": "item.lesson.hours" } ] },
+                              { "param": "overtime" }, "excess_only" ] } },
+    { "lineId": "lesson_count_bonus", "line": "课次奖", "mode": "add", "settlement": "lock_on_settle",
+      "amount": { "count": [ { "var": "month.lessons" }, { "ref": "itemRegular" } ] } }
+  ],
+  "tests": [
+    { "name": "累计 19.5 小时再上 1 小时 = 0.5×90 + 0.5×105",
+      "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "senior_1" }, "student": { "priorRegularHours": 19.5 } },
+      "expect": { "正式课": 97.5 } }
+  ]
+}

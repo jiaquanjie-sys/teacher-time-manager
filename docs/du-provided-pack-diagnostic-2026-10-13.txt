@@ -1,0 +1,17 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/tool/diagnose_snapshot_test.dart
+00:00 +0: authorized snapshot restores and merges in isolated databases
+00:00 +0 -1: authorized snapshot restores and merges in isolated databases [E]
+  数据包缺少关联资料，已取消导入并保留原数据。
+  salary_institution_grade_rates.institution_id → salary_institutions.id；缺失 ID：c3ab914e-e857-4e05-a5ce-d9a9509665be；记录行号：10
+  salary_institution_grade_rates.institution_id → salary_institutions.id；缺失 ID：c3ab914e-e857-4e05-a5ce-d9a9509665be；记录行号：11
+  salary_institution_grade_rates.institution_id → salary_institutions.id；缺失 ID：c3ab914e-e857-4e05-a5ce-d9a9509665be；记录行号：12
+  salary_institution_grade_rates.institution_id → salary_institutions.id；缺失 ID：c3ab914e-e857-4e05-a5ce-d9a9509665be；记录行号：13
+  salary_institution_grade_rates.institution_id → salary_institutions.id；缺失 ID：d808ab05-a864-4bfa-bf7a-6128e735b4e1；记录行号：14
+  另有 3 处关联缺失
+  package:teacher_time_manager/domain/services/data_pack_service.dart 207:9  DataPackService.importFromPath
+  tool\diagnose_snapshot_test.dart 24:15                                     main.<fn>
+  
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  D:/teacher-time-manager/app_flutter/tool/diagnose_snapshot_test.dart: authorized snapshot restores and merges in isolated databases

@@ -1,0 +1,64 @@
+name: teacher_time_manager
+description: 时间工作台（Flutter Desktop）
+publish_to: "none"
+version: 0.2.42+58
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  sqlite3: ^2.9.0
+  sqlite3_flutter_libs: ^0.5.39
+  window_manager: ^0.4.3
+  # 已确认 windows + macos；11.x 适配 SDK 3.5（12.x 需 Dart 3.10）
+  file_picker: ^11.0.3
+  spreadsheet_decoder: ^2.3.0
+  # 纯 Dart：Ed25519 校验 / SHA-256 设备指纹（windows + macos）
+  crypto: ^3.0.6
+  ed25519_edwards: ^0.3.1
+  # 系统通知，已确认 windows + macos；失败时 DesktopCapability 回退 no-op
+  local_notifier: ^0.1.6
+  lpinyin: ^2.0.2
+  flutter_secure_storage: ^10.3.4
+  excel2003:
+    path: third_party/excel2003
+  # 计薪规则引擎：与服务端 server/src/vendor/salary-rules.js 同一份 Dart 源码
+  salary_rules:
+    path: ../packages/salary_rules
+  workmanager: ^0.10.10
+  home_widget: ^0.10.0
+  flutter_local_notifications: ^22.3.2
+  timezone: ^0.11.2
+  firebase_core: ^4.15.0
+  firebase_messaging: ^16.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/project_root/migrations/
+    - assets/holiday_stickers/
+    - assets/project_root/src/modules/user-settings/migrations/
+    - assets/project_root/src/modules/school-schedule/migrations/
+    - assets/project_root/src/modules/tutoring/migrations/
+    - assets/project_root/src/modules/study-time/migrations/
+    - assets/project_root/src/modules/fitness/migrations/
+    - assets/project_root/src/modules/task-import/migrations/
+    - assets/project_root/src/modules/notifications/migrations/
+    - assets/project_root/src/modules/scheduling-engine/migrations/
+    - assets/project_root/src/modules/custom-tasks/migrations/
+    - assets/project_root/src/modules/lesson-feedback/migrations/
+    - assets/curriculum_seed.json
+    # 官方计薪规则文档（与仓库 docs/salary-rules/v1 相同，由 packages/salary_rules/tool/generate_rule_docs.dart 生成）
+    - assets/salary_rules_docs/v1/

@@ -1,0 +1,23 @@
+✔ admin authentication, CSRF, operations, audit and client isolation (1020.2332ms)
+✔ data requests enforce approval, isolation, fixed exports, optimistic imports and admin downloads (696.6301ms)
+✔ legacy upload is atomic, idempotent and cannot migrate the same source to another account (523.3552ms)
+✔ redemption is once-only, binds account, stacks renewals and respects suspension (301.4134ms)
+✔ API independently blocks unpaid, expired and suspended uploads while allowing download (416.2637ms)
+✔ free trial is idempotent and expiry reminder is once per server day (236.7766ms)
+✔ five point migration is lossless, idempotent and preserves established staff (6.4705ms)
+✔ staff registration precedes reviews, approved cards exist without ratings, and reviews stay anonymous (616.2016ms)
+✔ accounts isolate snapshots, reject stale writes, persist data and revoke logout (652.4998ms)
+✔ closed registration, malformed body and session expiry are enforced (264.1536ms)
+✔ user write rejects session revocation during body upload (302.2777ms)
+✔ user write rejects session expiry during body upload (240.6823ms)
+✔ admin write rejects session revocation during body upload (237.4222ms)
+✔ admin write rejects session expiry during body upload (203.3298ms)
+✔ review media visibility, likes ordering, anonymous replies and atomic admin cascade deletion (351.3614ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1364.4207

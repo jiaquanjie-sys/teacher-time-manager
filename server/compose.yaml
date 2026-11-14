@@ -1,0 +1,28 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      TRUST_PROXY: '1'
+      REGISTRATION_OPEN: '${REGISTRATION_OPEN:-true}'
+      MIN_SYNC_APP_VERSION: '${MIN_SYNC_APP_VERSION:-}'
+      TTM_RULE_SIGNING_KEY_FILE: '${TTM_RULE_SIGNING_KEY_FILE:-}'
+    volumes:
+      - cloud_data:/data
+    mem_limit: 512m
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      CLOUD_DOMAIN: '${CLOUD_DOMAIN:?Set CLOUD_DOMAIN in .env}'
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  cloud_data:
+  caddy_data:
+  caddy_config:

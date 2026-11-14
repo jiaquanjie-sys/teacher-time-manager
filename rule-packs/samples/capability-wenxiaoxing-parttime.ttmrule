@@ -1,0 +1,93 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "sample.capability.wenxiaoxing-parttime",
+  "name": "能力样例：年级时薪 + 月度超课时奖励（仅超出部分）",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "引擎能力样例（非正式规则包）。表达现行 computeInstitutionOvertimeBonusDetails：当月已完成、非鸽子、非试听、非奖励课且不是自定义时薪学生的正式课合计课时，严格超过月配额 50 小时的部分每小时 +10；不超过时不出现该明细；实时计算、不能结算。新签转化按年级奖励课时在下一节正式课兑现。鸽子课：试听课不计薪，其他课型按该课型正常金额的鸽子课比例。",
+  "parameters": [
+    { "key": "grades", "label": "年级价格表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money" },
+        { "key": "trial", "label": "试听课单价", "type": "money" },
+        { "key": "rewardHours", "label": "新签转化奖励课时", "type": "hours" }
+      ],
+      "default": {
+        "junior_high": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 },
+        "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 },
+        "senior_2": { "hourly": 95, "trial": 31.67, "rewardHours": 1.67 },
+        "senior_3": { "hourly": 100, "trial": 33.33, "rewardHours": 1.67 }
+      } },
+    { "key": "noShowRate", "label": "鸽子课计薪比例", "type": "percent", "default": 50 },
+    { "key": "overtime", "label": "超课时奖励档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 50, "add": 10 } ] }
+  ],
+  "definitions": {
+    "hourly": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                        { "var": "student.customHourlyRate" } ] },
+    "overtimeHours": { "sum": [ { "var": "month.lessons" },
+      { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] },
+                 { "not": { "var": "item.lesson.noShow" } },
+                 { "is_empty": { "var": "item.student.customHourlyRate" } } ] },
+      { "var": "item.lesson.hours" } ] },
+    "overtimeAmount": { "tiered": [ { "ref": "overtimeHours" }, { "param": "overtime" }, "excess_only" ] }
+  },
+  "periodDefinition": { "type": "calendar_month", "timezone": "account_frozen" },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课",
+      "amount": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                          { "lookup": [ "grades", { "var": "grade.key" }, "trial" ] },
+                          { "/": [ { "ref": "hourly" }, 3 ] } ] } },
+    "conversionReward": { "lineId": "conversion_reward", "line": "转化奖励", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.rewardHours" } ] } },
+    "noShow": { "lineId": "no_show", "line": "鸽子课",
+      "amount": { "case": [ { "var": "lesson.type" },
+                            "trial", 0,
+                            { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] } ] } }
+  },
+  "conversionReward": {
+    "timing": "next_regular",
+    "pricingVersion": "origin",
+    "hours": { "if": [ { "or": [ { "is_empty": { "var": "trial.kind" } }, { "==": [ { "var": "trial.kind" }, "new_sign" ] } ] },
+                       { "lookup": [ "grades", { "var": "grade.key" }, "rewardHours" ] }, 0 ] }
+  },
+  "monthly": [
+    { "lineId": "overtime_bonus", "line": "超课时奖励", "mode": "add", "settlement": "realtime",
+      "when": { ">": [ { "ref": "overtimeAmount" }, 0 ] },
+      "amount": { "ref": "overtimeAmount" },
+      "detail": { "ref": "overtimeHours" } }
+  ],
+  "tests": [
+    { "name": "10 月 70.17 课时（4210 分钟）：(4210/60 − 50) × 10 = 201.67",
+      "month": { "key": "2026-10", "lessons": [ { "id": "a", "type": "regular", "minutes": 4210, "date": "2026-10-15" } ] },
+      "expect": { "超课时奖励": 201.67 } },
+    { "name": "恰好 50 课时：不超配额，不出现明细",
+      "month": { "key": "2026-10", "lessons": [ { "id": "a", "type": "regular", "minutes": 3000, "date": "2026-10-15" } ] },
+      "expect": { "overtime_bonus": null } },
+    { "name": "50 课时零 1 分钟：1/60 × 10 = 0.17",
+      "month": { "key": "2026-10", "lessons": [ { "id": "a", "type": "regular", "minutes": 3001, "date": "2026-10-15" } ] },
+      "expect": { "overtime_bonus": 0.17 } },
+    { "name": "自定义时薪学生、试听、奖励课、鸽子课不计入",
+      "month": { "key": "2026-10", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 3600, "date": "2026-10-15" },
+        { "id": "b", "type": "regular", "minutes": 600, "date": "2026-10-16", "student": { "customHourlyRate": 120 } },
+        { "id": "c", "type": "trial", "minutes": 600, "date": "2026-10-17" },
+        { "id": "d", "type": "conversion_reward", "minutes": 100, "rewardHours": 1.67, "date": "2026-10-18" },
+        { "id": "e", "type": "regular", "minutes": 600, "date": "2026-10-19", "noShow": true } ] },
+      "expect": { "overtime_bonus": 100 } },
+    { "name": "正式课鸽子课：高一 2 小时 180 的 50%", "session": { "lesson": { "type": "regular", "minutes": 120, "noShow": true }, "grade": { "key": "senior_1" } }, "expect": { "鸽子课": 90 } },
+    { "name": "试听课鸽子课：按 case 规定不计薪（0）", "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "grade": { "key": "senior_1" } }, "expect": { "鸽子课": 0 } },
+    { "name": "正式课高一 2 小时", "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" } }, "expect": { "正式课": 180 } },
+    { "name": "转化奖励课 1.67 小时 × 高一 90", "session": { "lesson": { "type": "conversion_reward", "rewardHours": 1.67 }, "grade": { "key": "senior_1" } }, "expect": { "转化奖励": 150.3 } },
+    { "name": "新签转化：创建 1.67 小时权益并在下一节正式课兑现",
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-10-01T02:00:00Z", "date": "2026-10-01", "studentId": "s1",
+          "grade": { "key": "senior_1" }, "trial": { "kind": "new_sign", "converted": true } },
+        { "id": "l1", "type": "lesson_completed", "utc": "2026-10-02T02:00:00Z", "date": "2026-10-02", "studentId": "s1",
+          "lesson": { "id": "l1", "type": "regular", "minutes": 120 } } ] },
+      "expect": { "conversion_reward:conv": { "status": "fulfilled", "remaining": 0 }, "$redemptions": 1 } }
+  ]
+}

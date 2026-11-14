@@ -1,0 +1,9 @@
+{$CLOUD_DOMAIN} {
+    request_body {
+        # Migration uploads contain both the merged pack and the original archive.
+        max_size 40MB
+    }
+    reverse_proxy api:8080 {
+        header_up X-Real-IP {remote_host}
+    }
+}

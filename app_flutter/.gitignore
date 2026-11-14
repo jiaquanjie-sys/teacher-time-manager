@@ -1,0 +1,33 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+*.swp
+
+# Windows
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# macOS
+.DS_Store
+xcuserdata/
+*.xcuserstate
+
+# Coverage
+coverage/
+
+# Local backups
+*.bak
+
+# SQLite download tarball (extracted amalgamation is kept)
+third_party/*.tar.gz

@@ -1,0 +1,81 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "sample.capability.generic-stages",
+  "name": "能力样例：通用延迟权益 + 季度期间 + 自定义字段",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "引擎能力样例（非正式规则包）。新签转化后发放 6 小时奖励，自转化起第 2 节正式课开始分 3 次兑现、每节课最多兑现一项，30 天后未兑现部分作废，按兑现时规则计价；季度内正式课达到 100 小时则全部课时每小时 +5（季度结束 5 天后由服务器锁定）；续费学生的每节正式课另加 2 元；期间填写的扣款作为扣款明细。",
+  "parameters": [
+    { "key": "hourly", "label": "正式课时薪", "type": "money", "default": 100 },
+    { "key": "quarterTiers", "label": "季度课时奖励档", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 100, "add": 5 } ] }
+  ],
+  "customFields": [
+    { "key": "renewed", "owner": "student", "type": "bool", "label": "是否续费" },
+    { "key": "penalty", "owner": "period", "type": "money", "label": "当季扣款", "min": 0 }
+  ],
+  "definitions": {
+    "isRegular": { "and": [ { "==": [ { "var": "lesson.type" }, "regular" ] }, { "not": { "var": "lesson.noShow" } } ] },
+    "itemRegular": { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] }, { "not": { "var": "item.lesson.noShow" } } ] }
+  },
+  "periodDefinition": { "type": "calendar_quarter", "timezone": "Asia/Shanghai", "closeDelayDays": 5 },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "param": "hourly" }, { "var": "lesson.hours" } ] } },
+    "conversionReward": { "lineId": "reward_lesson", "line": "奖励课", "amount": { "*": [ { "param": "hourly" }, { "var": "lesson.rewardHours" } ] } }
+  },
+  "obligations": [
+    {
+      "id": "signup_reward",
+      "on": "trial_converted",
+      "when": { "==": [ { "var": "trial.kind" }, "new_sign" ] },
+      "value": 6,
+      "unit": "hours",
+      "trigger": { "event": "lesson_completed", "when": { "ref": "isRegular" }, "nth": 2 },
+      "installments": 3,
+      "maxPerEvent": 1,
+      "redeemAs": "conversionReward",
+      "pricingVersion": "current",
+      "expiry": { "afterDays": 30 },
+      "onSourceDeleted": "cancel",
+      "onStudentMoved": "keep",
+      "onRuleUpgrade": "keep",
+      "onExpired": "forfeit",
+      "onSettled": "reverse"
+    }
+  ],
+  "period": {
+    "lines": [
+      { "lineId": "quarter_bonus", "line": "季度课时奖励", "settlement": "lock_on_period_end",
+        "amount": { "tiered": [ { "sum": [ { "var": "period.lessons" }, { "ref": "itemRegular" }, { "var": "item.lesson.hours" } ] },
+                                { "param": "quarterTiers" }, "all" ] } },
+      { "lineId": "renewal_bonus", "line": "续费学生加价", "settlement": "lock_on_settle",
+        "amount": { "*": [ 2, { "count": [ { "var": "period.lessons" },
+          { "and": [ { "ref": "itemRegular" },
+                     { "not": { "is_empty": { "field": "item.student.renewed" } } },
+                     { "field": "item.student.renewed" } ] } ] } ] } },
+      { "lineId": "penalty", "line": "扣款", "kind": "deduction", "settlement": "lock_on_settle",
+        "reason": "期间填写的扣款",
+        "when": { "not": { "is_empty": { "field": "period.penalty" } } },
+        "amount": { "-": [ { "field": "period.penalty" } ] } }
+    ]
+  },
+  "tests": [
+    { "name": "季度 99 小时：未达档，奖励 0",
+      "period": { "period": { "key": "2026-Q4" }, "lessons": [ { "id": "a", "type": "regular", "minutes": 5940, "date": "2026-10-15" } ] },
+      "expect": { "quarter_bonus": 0, "penalty": null } },
+    { "name": "季度恰好 100 小时：全部课时 × 5 = 500",
+      "period": { "period": { "key": "2026-Q4" }, "lessons": [ { "id": "a", "type": "regular", "minutes": 6000, "date": "2026-10-15" } ] },
+      "expect": { "quarter_bonus": 500 } },
+    { "name": "扣款明细允许为负数",
+      "period": { "period": { "key": "2026-Q4" }, "fields": { "penalty": 50.5 }, "lessons": [] },
+      "expect": { "扣款": -50.5 } },
+    { "name": "新签转化后第 2 节正式课开始兑现 1/3",
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1", "trial": { "kind": "new_sign", "converted": true } },
+        { "id": "l1", "type": "lesson_completed", "utc": "2026-11-02T02:00:00Z", "date": "2026-11-02", "studentId": "s1", "lesson": { "id": "l1", "type": "regular", "minutes": 60 } },
+        { "id": "l2", "type": "lesson_completed", "utc": "2026-11-03T02:00:00Z", "date": "2026-11-03", "studentId": "s1", "lesson": { "id": "l2", "type": "regular", "minutes": 60 } } ] },
+      "expect": { "signup_reward:conv": { "status": "active", "remaining": 4, "redeemedCount": 1, "triggerCount": 2 }, "$redemptions": 1 } }
+  ]
+}

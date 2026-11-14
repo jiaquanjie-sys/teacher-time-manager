@@ -1,0 +1,106 @@
+import 'package:teacher_time_manager/domain/models/agenda.dart';
+import 'package:teacher_time_manager/domain/services/date_utils.dart';
+import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
+
+class AgendaDayMoneyHours {
+  const AgendaDayMoneyHours({
+    required this.earnedHours,
+    required this.projectedHours,
+    required this.earnedSalary,
+    required this.projectedSalary,
+  });
+
+  final double earnedHours;
+  final double projectedHours;
+  final double earnedSalary;
+  final double projectedSalary;
+}
+
+class AgendaDayStatsLines {
+  const AgendaDayStatsLines({
+    required this.hours,
+    required this.money,
+    required this.title,
+  });
+
+  final String hours;
+  final String money;
+  final String title;
+}
+
+int durationMinutesOf(AgendaBlock block) {
+  final minutes = block.meta?.durationMinutes;
+  if (minutes != null && minutes > 0) return minutes;
+  return durationMinutesFromRange(block.start, block.end);
+}
+
+double blockHours(AgendaBlock block) {
+  if (block.meta?.sessionStatus == 'no_show') return 0;
+  final minutes = durationMinutesOf(block);
+  final hours = minutes / 60;
+  return block.meta?.lessonType == 'trial' ? trialCountedHours(minutes) : hours;
+}
+
+String formatHours(double value) {
+  if (value <= 0) return '0';
+  final rounded = (value * 10).round() / 10;
+  return rounded == rounded.roundToDouble()
+      ? rounded.toInt().toString()
+      : rounded.toStringAsFixed(1);
+}
+
+String formatMoney(double value) {
+  if (value <= 0) return '0';
+  final rounded = (value * 10).round() / 10;
+  return rounded == rounded.roundToDouble()
+      ? rounded.toInt().toString()
+      : rounded.toStringAsFixed(1);
+}
+
+AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
+  var earnedHours = 0.0;
+  var projectedHours = 0.0;
+  var earnedSalary = 0.0;
+  var projectedSalary = 0.0;
+
+  for (final block in blocks) {
+    if (block.category != AgendaCategory.tutoring) continue;
+    final hours = blockHours(block);
+    final salary = block.meta?.salaryAmount ?? 0;
+    projectedHours += hours;
+    projectedSalary += salary;
+    if (block.meta?.completionStatus == 'completed') {
+      earnedHours += hours;
+      earnedSalary += salary;
+    }
+  }
+
+  return AgendaDayMoneyHours(
+    earnedHours: earnedHours,
+    projectedHours: projectedHours,
+    earnedSalary: earnedSalary,
+    projectedSalary: projectedSalary,
+  );
+}
+
+AgendaDayStatsLines? formatTutoringDayStatsLines(List<AgendaBlock> blocks) {
+  final tutoring =
+      blocks.where((item) => item.category == AgendaCategory.tutoring);
+  if (tutoring.isEmpty) return null;
+  final summary = summarizeTutoringDayBlocks(tutoring.toList());
+  final hours =
+      '${formatHours(summary.earnedHours)}h/${formatHours(summary.projectedHours)}h';
+  final money =
+      '¥${formatMoney(summary.earnedSalary)}/¥${formatMoney(summary.projectedSalary)}';
+  return AgendaDayStatsLines(
+      hours: hours, money: money, title: '$hours  $money');
+}
+
+String formatMinutesUntilStart(int minutes) {
+  final safe = minutes < 0 ? 0 : minutes;
+  if (safe < 60) return '还有 $safe 分钟';
+  final hours = safe ~/ 60;
+  final mins = safe % 60;
+  if (mins == 0) return '还有 $hours 小时';
+  return '还有 $hours 小时 $mins 分钟';
+}

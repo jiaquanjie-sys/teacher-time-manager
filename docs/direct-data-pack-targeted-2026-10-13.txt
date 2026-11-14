@@ -1,0 +1,21 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/test/cloud_data_pack_transfer_test.dart
+00:00 +0: D:/teacher-time-manager/app_flutter/test/cloud_data_pack_transfer_test.dart: old .ttmpack imports directly without approval and leaves current cache unchanged until commit application
+00:00 +1: D:/teacher-time-manager/app_flutter/test/cloud_data_pack_transfer_test.dart: merge keeps unrelated current records and publishes one validated snapshot
+00:00 +2: D:/teacher-time-manager/app_flutter/test/cloud_data_pack_transfer_test.dart: server 403 rejects import without changing current data
+00:00 +3: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +4: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +5: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +6: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +7: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +8: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +9: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:00 +10: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:01 +11: D:/teacher-time-manager/app_flutter/test/cloud_data_pack_transfer_test.dart: settings exposes direct .ttmpack export and read-only import gate without approval controls
+00:01 +12: D:/teacher-time-manager/app_flutter/test/cloud_data_pack_transfer_test.dart: settings exposes direct .ttmpack export and read-only import gate without approval controls
+00:01 +13: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:01 +14: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: custom shortcuts are stored in the cloud account snapshot
+00:01 +15: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unpaid account sees read-only data and cannot upload
+00:01 +16: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: membership expiry replaces editable shell with read-only view
+00:01 +17: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:01 +18: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:02 +19: All tests passed!

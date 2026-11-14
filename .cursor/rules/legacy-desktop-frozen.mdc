@@ -1,0 +1,25 @@
+---
+description: 旧 Vue/Tauri 已移出；产品改动只写 Flutter；src 仅迁移 SQL
+alwaysApply: true
+---
+
+# 产品只改 Flutter
+
+当前产品是 `app_flutter/`（Flutter Desktop）。界面与业务缺陷一律改 Flutter。
+
+## 禁止
+
+- 恢复或新建旧 Tauri / Vue 前端作为产品
+- 把新业务写进 `src/`（该目录**仅**保留 `modules/*/migrations/*.sql`）
+- 引入 WebView / HTML 内嵌桌面壳
+
+## 允许
+
+- 增改 `migrations/` 与 `src/modules/*/migrations/*.sql`（须同步 assets 并落实库）
+- 使用 `release/license-issuer/` 生成授权文件
+- 对照备份 `D:\ttm-legacy-backup.zip`（仓库外）
+
+## 例子
+
+- ❌ 首页周视图不对 → 去找 `.vue` 或恢复旧端
+- ✅ 首页周视图不对 → 改 `app_flutter/lib/modules/home/`

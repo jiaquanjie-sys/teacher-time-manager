@@ -1,0 +1,48 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "fixture.ledger.obligations",
+  "name": "账本测试：通用延迟权益（来源删除后保留、到期作废）",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "权威复算与账本测试用（非正式规则包）。年级时薪；试听 20 元；新签转化后发 2 小时奖励，下一节正式课兑现，按转化时资料计价；转化后 10 天未兑现作废；来源试听删除后权益保留。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [ { "key": "hourly", "label": "正式课时薪", "type": "money" } ],
+      "default": { "senior_1": { "hourly": 90 }, "senior_2": { "hourly": 100 } } }
+  ],
+  "definitions": {
+    "hourly": { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+    "isRegular": { "and": [ { "==": [ { "var": "lesson.type" }, "regular" ] }, { "not": { "var": "lesson.noShow" } } ] }
+  },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课", "amount": 20 },
+    "conversionReward": { "lineId": "reward", "line": "奖励课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.rewardHours" } ] } }
+  },
+  "obligations": [
+    {
+      "id": "signup_reward",
+      "on": "trial_converted",
+      "when": { "==": [ { "var": "trial.kind" }, "new_sign" ] },
+      "value": 2,
+      "unit": "hours",
+      "trigger": { "event": "lesson_completed", "when": { "ref": "isRegular" }, "nth": 1 },
+      "installments": 1,
+      "maxPerEvent": 1,
+      "redeemAs": "conversionReward",
+      "pricingVersion": "origin",
+      "expiry": { "afterDays": 10 },
+      "onSourceDeleted": "keep",
+      "onStudentMoved": "keep",
+      "onRuleUpgrade": "keep",
+      "onExpired": "forfeit",
+      "onSettled": "keep"
+    }
+  ],
+  "tests": [
+    { "name": "高一 1 小时 = 90",
+      "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "senior_1" } },
+      "expect": { "正式课": 90 } }
+  ]
+}

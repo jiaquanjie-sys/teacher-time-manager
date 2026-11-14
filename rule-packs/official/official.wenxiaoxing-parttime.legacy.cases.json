@@ -1,0 +1,65 @@
+{
+  "description": "用真实旧代码结果作为期望值的对照用例：参数为转换器从实库文小星配置得到的快照（legacy-convert.cases.json 第一条），单节金额与实库薪资记录一致，月度超课时为旧代码首页在实库副本上导出的值（2026-07 405、2026-08 990、2026-10 201.67）。课次与学生 ID 为虚构。",
+  "package": "official.wenxiaoxing-parttime.ttmrule",
+  "params": {
+    "trialNoShowRate": 0, "rewardNoShowRate": 0,
+    "grades": {
+      "grade-1782527741739-1": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 },
+      "junior_high": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 },
+      "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 },
+      "senior_2": { "hourly": 95, "trial": 31.67, "rewardHours": 1.67 },
+      "senior_3": { "hourly": 100, "trial": 33.33, "rewardHours": 1.67 }
+    },
+    "noShowRate": 50, "overtimeEnabled": true, "monthlyQuota": 50, "overtimePerHour": 10, "overtimeScope": "excess_only"
+  },
+  "cases": [
+    {
+      "name": "单节金额与旧记录一致：初二 1 小时、高三 1.5 小时、初三试听、高一奖励课 1.67 小时、高二 2 小时、高二鸽子课",
+      "op": "sessions",
+      "input": {
+        "lessons": [
+          { "id": "l1", "studentId": "s1", "type": "regular", "minutes": 60, "utc": "2026-10-03T10:00:00Z", "date": "2026-10-03" },
+          { "id": "l2", "studentId": "s2", "type": "regular", "minutes": 90, "utc": "2026-10-03T12:00:00Z", "date": "2026-10-03" },
+          { "id": "l3", "studentId": "s3", "type": "trial", "minutes": 40, "utc": "2026-10-04T10:00:00Z", "date": "2026-10-04", "trial": { "kind": "new_sign", "converted": true } },
+          { "id": "l4", "studentId": "s4", "type": "conversion_reward", "minutes": 100, "rewardHours": 1.67, "utc": "2026-10-05T10:00:00Z", "date": "2026-10-05" },
+          { "id": "l5", "studentId": "s5", "type": "regular", "minutes": 120, "utc": "2026-10-06T10:00:00Z", "date": "2026-10-06" },
+          { "id": "l6", "studentId": "s6", "type": "regular", "minutes": 60, "noShow": true, "utc": "2026-10-07T10:00:00Z", "date": "2026-10-07" }
+        ],
+        "students": {
+          "s1": { "gradeKey": "grade-1782527741739-1" }, "s2": { "gradeKey": "senior_3" }, "s3": { "gradeKey": "junior_high" },
+          "s4": { "gradeKey": "senior_1" }, "s5": { "gradeKey": "senior_2" }, "s6": { "gradeKey": "senior_2" }
+        }
+      },
+      "expect": {
+        "byLesson": {
+          "l1": { "regular": "75.00" }, "l2": { "regular": "150.00" }, "l3": { "trial": "26.67" },
+          "l4": { "conversion_reward": "150.00" }, "l5": { "regular": "190.00" }, "l6": { "no_show": "47.50" }
+        }
+      }
+    },
+    {
+      "name": "2026-07 超课时：90.5 小时 → (90.5 − 50) × 10 = 405（旧代码首页导出值）",
+      "op": "period",
+      "input": { "period": { "key": "2026-07" }, "timezone": "Asia/Shanghai",
+        "lessons": [ { "id": "m7", "studentId": "s1", "type": "regular", "minutes": 5430, "date": "2026-07-15", "gradeKey": "senior_1" } ] },
+      "expect": { "amounts": { "overtime_bonus": "405.00" }, "total": "405.00" }
+    },
+    {
+      "name": "2026-08 超课时：149 小时 → 990（旧代码首页导出值）",
+      "op": "period",
+      "input": { "period": { "key": "2026-08" }, "timezone": "Asia/Shanghai",
+        "lessons": [ { "id": "m8", "studentId": "s1", "type": "regular", "minutes": 8940, "date": "2026-08-15", "gradeKey": "senior_1" } ] },
+      "expect": { "amounts": { "overtime_bonus": "990.00" } }
+    },
+    {
+      "name": "2026-10 超课时：4210 分钟 → 201.67（旧代码首页导出值）；试听与转化奖励课不计入",
+      "op": "period",
+      "input": { "period": { "key": "2026-10" }, "timezone": "Asia/Shanghai",
+        "lessons": [
+          { "id": "m10", "studentId": "s1", "type": "regular", "minutes": 4210, "date": "2026-10-15", "gradeKey": "senior_1" },
+          { "id": "t10", "studentId": "s3", "type": "trial", "minutes": 40, "date": "2026-10-16", "gradeKey": "junior_high" },
+          { "id": "w10", "studentId": "s4", "type": "conversion_reward", "minutes": 100, "rewardHours": 1.67, "date": "2026-10-17", "gradeKey": "senior_1" } ] },
+      "expect": { "amounts": { "overtime_bonus": "201.67" } }
+    }
+  ]
+}

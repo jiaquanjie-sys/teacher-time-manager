@@ -1,0 +1,31 @@
+{
+  "engine": "salary_rules@1.0.0",
+  "cases": {
+    "capability-generic-stages.cases.json#季度边界：[10-01, 次年 01-01)，期末后 5 天锁定": {"calculationHash":"4a02663a0732eaeb667f087f31603f4b08ce18b4c5206be30072c878da174821","outputHash":"72ed319bece0b82834930710b3209e6b932345e0c56dedc5eee7879e1217b5da"},
+    "capability-generic-stages.cases.json#扣款明细：kind=deduction 允许负数并带原因": {"calculationHash":"5c436bd3f2ace1169387080a6d34c3651b9a2ebb0071f9cce9c9707afca0ee5d","outputHash":"5bc799daee87f9419cadd1c5b35a67857ec91873ec539d6f919095d97aee2884"},
+    "capability-generic-stages.cases.json#权益：分 3 次兑现，第 2、3 节正式课各兑现 2 小时，按兑现时修订计价；30 天到期作废剩余": {"calculationHash":"737128a5ae127b4fc295ac725a430e9898f78e18b7d899740f69108a333c48db","outputHash":"a6b6e7690a74e29afe5a6896b0b98570d0e12239ee33e34002b7c871d4ef3def"},
+    "capability-generic-stages.cases.json#权益：删除来源试听——取消剩余，已结算兑现冲销，未结算兑现撤销": {"calculationHash":"25e8800f792f6a5f216c31622f19cb9d88808a6ced88c9c50c07226edd09b3f2","outputHash":"d3d0c2c62c83b557bd47f1b199865170d269d11f6c49d33a48c63b47e46a2c83"},
+    "capability-generic-stages.cases.json#权益：同一学生两项权益同时满足，按创建时间依次、每节课只兑现一项": {"calculationHash":"de63103ae731b9b0269d4a4339edbc4a104f2ca7857aeac2f21fef4cececfb9e","outputHash":"e3e0683b7914e2ef922ef77143b75fa92d46a7417bca6d5c994d189cdb1582c2"},
+    "capability-generic-stages.cases.json#权益：学生换机构按声明保留": {"calculationHash":"957c8ec8c8d612330b5a65a9e41e86562f5194804a3cde341ffd2e4da5f47302","outputHash":"bdb24961cc6dd72bdd295b52f51db3c86f1bfe210b5a75a81e448000d1387c51"},
+    "capability-ruixue.cases.json#同一时刻两节课跨过累计门槛：按计价键逐条累计，互相计入": {"calculationHash":"6d600061f63262baea90c4dc73f5178fa8265ea1e327289b7e4db18b62bf342f","outputHash":"463d9c7b4eec0c71cc09d0abf537f5dab9276d088994bf776c81868236c76dc6"},
+    "capability-ruixue.cases.json#同一时刻按逻辑时钟排序优先于 UUID": {"calculationHash":"bda9d57b7b339ccd54e9aa87ed01768b1b7c3e357e26923aabf4f52e124670a7","outputHash":"1e4aea9d058f336a2eca1f57a45918922613007fa9c16941a7867b7ca0bce1f9"},
+    "capability-ruixue.cases.json#试听、鸽子课、转化奖励课和其他机构历史课的累计口径": {"calculationHash":"5c81fbaffce85dea74d177b0d7f0be3820d0fd54005cff1f83798e61691702d1","outputHash":"68f30765a395ca9185cc97596c6e2be5de7656f196296b8846b1a72bd74df6ad"},
+    "capability-wenxiaoxing-fulltime.cases.json#替代按课计薪：列出被期间金额替代的正式课；阶梯明细逐段可见": {"calculationHash":"42e17dd2a5932b39423721dbc6950f44a93ca5966da7b37d8c705dbfc84fce35","outputHash":"79096811cd5693373cd495db33b41cfb43085023a4961764fe55105d9fac32a2"},
+    "capability-wenxiaoxing-fulltime.cases.json#规则包没有声明鸽子课处理：正式课鸽子课不产生薪资": {"calculationHash":"43f53430786d0461ed302db3c8fef110352f480a283ec837bafb6a82dc467a4c","outputHash":"8a81c74ba5e4fd58c5754760f4835e3316d9850bc8ccfdc04e2159cd3c74acd5"},
+    "capability-wenxiaoxing-fulltime.cases.json#规则包没有声明鸽子课处理：试听课鸽子课同样不产生薪资": {"calculationHash":"76199bda1cc98e5ec6f10c1d174772592956f5cb6f6be6a542ede138b932ed5c","outputHash":"8bedf1f4f0e7a8dafb15517cfe8c1c40b7e3486e86c2a961ba8803ec39f66731"},
+    "example-grade-hourly.cases.json#兼容写法 regularAmount：试听课鸽子课也按正式课分支金额折半（初中 80/h × 40 分钟 = 53.33 → 26.67）": {"calculationHash":"2f920a75e563d4174439cb15edff6265a6e7c0144e7d9505827791627f44b149","outputHash":"bd5d2a5b54aa60ed650c066bc8b76dd2419904f8fa296186380d3216b3d3a689"},
+    "example-grade-hourly.cases.json#年级时薪：高一 90 分钟 = 135": {"calculationHash":"b363d5008168a1cdd5e8b34e09d7a8adf7a2f0a818251a94b69cc1b8d38faf87","outputHash":"c922f9014b34c7c9bc2b608abf322e1c8474ac0d368b7376515789cd0805789c"},
+    "example-grade-hourly.cases.json#方案第七节：当月正式课 120 课时 = 720": {"calculationHash":"cd6fa261db04907c300eae0ccf5f16f298f56056989be4590919a421ee9886f1","outputHash":"385f65534d5f384998d59831ae8fcad28a0f29c2c8f4816375d80859688ff4a4"},
+    "example-grade-hourly.cases.json#方案第七节：自定义时薪学生 2 小时正式课 = 300": {"calculationHash":"4c82903962d399b43f924f0e1be3243a92c5103c7c4991af66e01e0a8f1e646f","outputHash":"5b570fc653e8f0dcf348b8cf1432d3c54c0acedad7a6aaf119fc9fb425f1c297"},
+    "example-grade-hourly.cases.json#期间边界：半开区间，按冻结的本地日期归期": {"calculationHash":"c6466ae20063bcc7b85450d5380d96cd491826d10fe6c11ad9c2f7c518b6d4db","outputHash":"f02b5e376312992364968d4d194e3bcf51dfedfaf8f59858fad8489ab290293a"},
+    "example-grade-hourly.cases.json#档位：61 课时 = 8": {"calculationHash":"079ae1be4ae863dfc8bf206b855fadd1aedc5d9a74a1ff84d7951ccc93fab3f7","outputHash":"f2c92454a852cc140b731bfb8f3d26008d80318877565e6a02d3db87391febf8"},
+    "example-grade-hourly.cases.json#档位：恰好 100 课时 = 320，101 课时 = 340": {"calculationHash":"014c2ef69fc137d23720b87a71616f054ff3f61dd03f1c81290d0467149d021e","outputHash":"123148442b69a19e91ed324cf74b91594f9807d811109a96ab411fbd1bb7dce6"},
+    "example-grade-hourly.cases.json#档位：恰好 60 课时为 0": {"calculationHash":"f8d3d6edda6fc34cceca3fabc414758c900a5dd026f0b7876e2e56f8d83067ac","outputHash":"caade4d55deee9790d3e3169caaff264da8acde187e08f740c6f519781c4bfb1"},
+    "example-grade-hourly.cases.json#试听按年级试听价": {"calculationHash":"e722c17a6102e457ff497502d8f70234ea16f6e408f28e596a6c9036f1ecce7d","outputHash":"c5d3b34e52c1750bd09d94a6f8b72fa26640f02dbbb05b1b4ab0e9eac1f8119e"},
+    "example-grade-hourly.cases.json#超课时口径：排除自定义时薪学生、试听、鸽子课": {"calculationHash":"ae7798a8deb7dbeff4e352d1f2a9e6e0dc4306a8e4053e11e6958c1f63cd73c0","outputHash":"52fdb162165235aae5f902d7e188efd660dfe2d365a1de6c984f649511b90597"},
+    "example-grade-hourly.cases.json#转化奖励课按奖励课时计价": {"calculationHash":"0ae752ce5931bbdaf24198a82d487e95bafa6d5a684b597ee097f6f7ec3554df","outputHash":"543fd95cd5e777a99640a5ce7f155892b3fcfdb74074a04d7cfbcd9a30fc1617"},
+    "example-grade-hourly.cases.json#转化奖励：扩科转化不创建权益": {"calculationHash":"f6e6475ecb8e73f0009d45ff89d14112e0aeb475238e93012e30a5a2eb2aedc0","outputHash":"a1689b5a98c7bd472bcd7044e247c5f713c2d750ca960a7d916f8fa70890c030"},
+    "example-grade-hourly.cases.json#转化奖励：新签转化创建权益，下一节正式课兑现，按创建时修订计价": {"calculationHash":"02bb4e02243a27c9af4ffad826fe751bbcd09e0813fd54019c9f3b7ca8678890","outputHash":"86371f5c5cae8d8c3c41ec6466c284840406711d0ea08c2d01663813ac594969"},
+    "example-grade-hourly.cases.json#鸽子课 = 正式课金额 × 50%": {"calculationHash":"2fb8ba1215c8689593e8fa2d2840fe39e8b07e85bd72d69939ab660224892b72","outputHash":"b03aade9f101a4f873b51417fc2c9c294c0a71f56fb11b215de78b5ca1b158ed"}
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "sample.gate.grade-hourly",
+  "name": "把关样例：年级时薪 + 转化奖励 + 月度超课时",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "通过全部四道把关的样例（非正式规则包）。有自定义时薪的学生按自定义时薪，否则按年级时薪；试听按年级试听价；新签转化按年级奖励课时，在下一节正式课兑现；鸽子课：试听课不计薪，其他课型按正常金额的鸽子课比例；当月非自定义时薪学生的正式课超过 60 课时的部分每小时加 8 元，超过 100 课时的部分每小时再加 12 元，结算后锁定。",
+  "parameters": [
+    { "key": "grades", "label": "年级价格表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money" },
+        { "key": "trial", "label": "试听课单价", "type": "money" },
+        { "key": "rewardHours", "label": "新签转化奖励课时", "type": "hours" }
+      ],
+      "default": {
+        "junior_high": { "hourly": 80, "trial": 30, "rewardHours": 1 },
+        "senior_1": { "hourly": 100, "trial": 40, "rewardHours": 1.5 }
+      } },
+    { "key": "noShowRate", "label": "鸽子课计薪比例", "type": "percent", "default": 50 },
+    { "key": "overtime", "label": "超课时奖励档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 60, "add": 8 }, { "from": 100, "add": 12 } ] }
+  ],
+  "definitions": {
+    "hourly": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                        { "var": "student.customHourlyRate" } ] }
+  },
+  "periodDefinition": { "type": "calendar_month", "timezone": "account_frozen" },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课", "amount": { "lookup": [ "grades", { "var": "grade.key" }, "trial" ] } },
+    "conversionReward": { "lineId": "conversion_reward", "line": "转化奖励", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.rewardHours" } ] } },
+    "noShow": { "lineId": "no_show", "line": "鸽子课",
+      "amount": { "case": [ { "var": "lesson.type" },
+                            "trial", 0,
+                            { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] } ] } }
+  },
+  "conversionReward": {
+    "timing": "next_regular",
+    "pricingVersion": "origin",
+    "hours": { "if": [ { "==": [ { "var": "trial.kind" }, "new_sign" ] },
+                       { "lookup": [ "grades", { "var": "grade.key" }, "rewardHours" ] }, 0 ] }
+  },
+  "monthly": [
+    { "lineId": "overtime_bonus", "line": "超课时奖励", "mode": "add", "settlement": "lock_on_settle",
+      "amount": { "tiered": [
+        { "sum": [ { "var": "month.lessons" },
+                   { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] },
+                              { "not": { "var": "item.lesson.noShow" } },
+                              { "is_empty": { "var": "item.student.customHourlyRate" } } ] },
+                   { "var": "item.lesson.hours" } ] },
+        { "param": "overtime" }, "excess_only" ] } }
+  ],
+  "fixtures": {
+    "h50": { "repeat": 25, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "h60": { "repeat": 30, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "h100": { "repeat": 50, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "h120": { "repeat": 60, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-02", "gradeKey": "junior_high" } }
+  },
+  "semanticParams": { "grades": { "junior_high": { "hourly": 80, "trial": 30, "rewardHours": 1 }, "senior_1": { "hourly": 100, "trial": 40, "rewardHours": 1.5 } }, "noShowRate": 50, "overtime": [ { "from": 60, "add": 8 }, { "from": 100, "add": 12 } ] },
+  "tests": [
+    { "name": "年级时薪：高一 90 分钟 = 150", "session": { "lesson": { "type": "regular", "minutes": 90 }, "grade": { "key": "senior_1" } }, "expect": { "正式课": 150 } },
+    { "name": "自定义时薪优先：150 元/小时 × 2 小时 = 300", "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 150 } }, "expect": { "regular": 300 } },
+    { "name": "试听课按年级试听价：初中 30", "session": { "lesson": { "type": "trial", "minutes": 40 }, "grade": { "key": "junior_high" } }, "expect": { "试听课": 30 } },
+    { "name": "转化奖励课：高一 1.5 小时 × 100 = 150", "session": { "lesson": { "type": "conversion_reward", "rewardHours": 1.5 }, "grade": { "key": "senior_1" } }, "expect": { "转化奖励": 150 } },
+    { "name": "正式课鸽子课：高一 2 小时 200 的 50% = 100", "session": { "lesson": { "type": "regular", "minutes": 120, "noShow": true }, "grade": { "key": "senior_1" } }, "expect": { "鸽子课": 100, "正式课": null } },
+    { "name": "试听课鸽子课不计薪", "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "grade": { "key": "junior_high" } }, "expect": { "鸽子课": 0 } },
+    { "name": "当月 50 课时：低于两档门槛，奖励 0", "month": { "key": "2026-11", "lessons": "@fixture:h50" }, "expect": { "超课时奖励": 0 } },
+    { "name": "当月恰好 60 课时：等于第 1 档门槛，奖励 0", "month": { "key": "2026-11", "lessons": "@fixture:h60" }, "expect": { "超课时奖励": 0 } },
+    { "name": "当月恰好 100 课时：(100 − 60) × 8 = 320", "month": { "key": "2026-11", "lessons": "@fixture:h100" }, "expect": { "超课时奖励": 320 } },
+    { "name": "当月 120 课时：60 × 8 + 20 × 12 = 720", "month": { "key": "2026-11", "lessons": "@fixture:h120" }, "expect": { "超课时奖励": 720 } },
+    { "name": "期间边界与口径：首尾两天计入，月外、自定义时薪、鸽子课、试听不计入",
+      "month": { "key": "2026-11", "lessons": [
+        { "id": "first", "type": "regular", "minutes": 120, "date": "2026-11-01", "gradeKey": "junior_high" },
+        { "id": "last", "type": "regular", "minutes": 120, "date": "2026-11-30", "gradeKey": "junior_high" },
+        { "id": "before", "type": "regular", "minutes": 120, "date": "2026-10-31", "gradeKey": "junior_high" },
+        { "id": "after", "type": "regular", "minutes": 120, "date": "2026-12-01", "gradeKey": "junior_high" },
+        { "id": "custom", "type": "regular", "minutes": 120, "date": "2026-11-03", "student": { "customHourlyRate": 150 } },
+        { "id": "noshow", "type": "regular", "minutes": 120, "date": "2026-11-04", "noShow": true, "gradeKey": "junior_high" },
+        { "id": "trial", "type": "trial", "minutes": 40, "date": "2026-11-05", "gradeKey": "junior_high" } ] },
+      "expect": { "超课时奖励": 0 } },
+    { "name": "新签转化：创建高一 1.5 小时奖励，下一节正式课兑现",
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1",
+          "grade": { "key": "senior_1" }, "trial": { "kind": "new_sign", "converted": true } },
+        { "id": "l1", "type": "lesson_completed", "utc": "2026-11-02T02:00:00Z", "date": "2026-11-02", "studentId": "s1",
+          "lesson": { "id": "l1", "type": "regular", "minutes": 120 } } ] },
+      "expect": { "conversion_reward:conv": { "status": "fulfilled", "remaining": 0, "redeemedCount": 1 }, "$redemptions": 1 } },
+    { "name": "扩科转化：奖励课时为 0，不创建权益",
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1",
+          "grade": { "key": "senior_1" }, "trial": { "kind": "expand", "converted": true } } ] },
+      "expect": { "$redemptions": 0 } }
+  ]
+}

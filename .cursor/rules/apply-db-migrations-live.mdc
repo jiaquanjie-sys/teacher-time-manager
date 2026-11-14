@@ -1,0 +1,36 @@
+---
+description: 改库结构时必须同时写迁移并落到当前使用的 data.db，禁止只改代码
+alwaysApply: true
+---
+
+# 改数据库必须同步落到实库
+
+当前产品库（实库）是**正在登录使用的账号工作区库**：  
+`C:\Users\Administrator\Documents\TeacherTimeManager\accounts\da009163d04b000dff3814590b9af35771a5893619f46390237d16d6eff8eee1\8cef77ca-ffa3-498e-bff0-39a7728ce92a\data.db`
+
+- 路径规则：`Documents\TeacherTimeManager\accounts\<服务器地址哈希>\<账号ID>\data.db`。换账号或换服务器登录开发时，先确认正在使用的库（修改时间最新、且属于当前登录账号），再更新本规则中的路径。
+- 根目录 `Documents\TeacherTimeManager\data.db` 是联网前的旧单机库，只供首次登录时迁移旧资料，**不是实库，不要改它**。
+- 本机其他账号库与 `recovery\` 下的恢复副本不手动修改，由软件启动时的迁移程序处理。
+- 执行前先备份实库文件。
+
+热重启 / 热重载**不会**跑迁移。只写 SQL、不改实库，下一轮查询就会 `no such column`。
+
+## 必须一次做完
+
+1. 仓库根 `migrations/0xx_*.sql` + `migrations/manifest.json`
+2. 同步 `app_flutter/assets/project_root/migrations/`（同名 sql + manifest）
+3. **立刻对实库执行**该 SQL（`ALTER` / 建表等），并写入 `schema_version`
+4. 用 `PRAGMA table_info(...)` 和 `SELECT version FROM schema_version` **核对列和版本都在**
+5. 多句 `ALTER` 要逐句执行；确认每一列都加上了，再让代码去 `SELECT` 新列
+
+## 禁止
+
+- ❌ 只加迁移文件，等用户「完全重启」才生效
+- ❌ 代码已查新列，实库还没有该列
+- ❌ 只改 `app_flutter/assets/...` 或只改仓库根，两边不同步
+
+## 例子
+
+- ❌ 加 `courses.block_fill_color` 后只改 Dart SELECT → 周视图刷新报 `no such column`
+- ✅ 写 `030_*.sql`、同步 assets、对当前账号实库执行两条 `ALTER` 并插入 version `30`，再改查询
+- ❌ 只对根目录旧单机库 `data.db` 执行迁移，正在使用的账号库没变

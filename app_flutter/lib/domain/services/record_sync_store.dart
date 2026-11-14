@@ -1,0 +1,380 @@
+import 'dart:convert';
+import 'package:sqlite3/sqlite3.dart';
+import 'dart:math';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'package:teacher_time_manager/domain/services/salary_write_guard.dart';
+import 'package:teacher_time_manager/domain/services/sync_schema_view.dart';
+
+/// The journal is written by SQLite triggers in the business write transaction.
+/// Network work never owns that transaction or replaces the open database.
+class RecordSyncStore {
+  RecordSyncStore(this.db);
+  final Database db;
+  static const localPreferences = {
+    'llm_settings_json', 'network_clock_offset_ms', 'network_clock_synced_at',
+    'holiday_calendar_checked_date', 'holiday_calendar_synced_at',
+    'home_sidebar_collapsed',
+  };
+  Map<String,List<String>> keys = {};
+  /// Columns captured per synced table: what the server declared, or the
+  /// oldest schema when it declared nothing. A server is never sent a table or
+  /// column it would reject, and rebuilt triggers stay safe for older clients.
+  Map<String,List<String>> columns = {};
+  static void saveResource(Database db,String content) {
+    final bytes=utf8.encode(content);
+    final envelope=jsonEncode({'base64':base64Encode(bytes),'sha256':sha256.convert(bytes).toString()});
+    db.execute('INSERT INTO sync_resources VALUES(?,?) ON CONFLICT(name) DO UPDATE SET content=excluded.content',['lesson-feedback-curriculum.json',envelope]);
+  }
+  static String? readResource(Database db) {
+    if(db.select("SELECT 1 FROM sqlite_master WHERE name='sync_resources'").isEmpty) return null;
+    final rows=db.select("SELECT content FROM sync_resources WHERE name='lesson-feedback-curriculum.json'");
+    if(rows.isEmpty) return null;
+    final file=jsonDecode(rows.first['content'] as String) as Map;
+    return utf8.decode(base64Decode(file['base64'] as String));
+  }
+  void materializeResource(String directory) {
+    final file=File('$directory/lesson-feedback-curriculum.json');
+    final content=readResource(db);
+    if(content!=null) {
+      if(!file.existsSync()||file.readAsStringSync()!=content) {
+        final temp=File('${file.path}.sync-tmp');
+        temp.writeAsStringSync(content,flush:true);temp.renameSync(file.path);
+      }
+    } else if(db.select("SELECT 1 FROM sync_base WHERE table_name='sync_resources' AND payload IS NULL").isNotEmpty && file.existsSync()) {
+      file.deleteSync();
+    }
+  }
+  void seedResource(String directory) {
+    final file=File('$directory/lesson-feedback-curriculum.json');
+    if(file.existsSync() && db.select('SELECT 1 FROM sync_resources').isEmpty && generation==null) {
+      db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+      try {saveResource(db,file.readAsStringSync());}
+      finally {db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');}
+    }
+  }
+  void install(Map<String,dynamic> keyMap,{Map<String,dynamic>? serverColumns}) {
+    final oldest=SyncSchemaView(null);
+    final declared=serverColumns?.map((k,v)=>MapEntry(k,Set<String>.from(v as List)));
+    keys = {};
+    columns = {};
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_meta(id INTEGER PRIMARY KEY CHECK(id=1),generation TEXT,cursor INTEGER NOT NULL DEFAULT 0,capture INTEGER NOT NULL DEFAULT 1);
+      INSERT OR IGNORE INTO sync_meta(id) VALUES(1);
+      CREATE TABLE IF NOT EXISTS sync_base(table_name TEXT NOT NULL,record_key TEXT NOT NULL,version INTEGER NOT NULL,payload TEXT,PRIMARY KEY(table_name,record_key));
+      CREATE TABLE IF NOT EXISTS sync_journal(seq INTEGER PRIMARY KEY AUTOINCREMENT,table_name TEXT NOT NULL,record_key TEXT NOT NULL,payload TEXT,batch_id TEXT);
+      CREATE TABLE IF NOT EXISTS sync_pending(id TEXT PRIMARY KEY,body TEXT NOT NULL,max_seq INTEGER NOT NULL,blocked INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS sync_conflicts(table_name TEXT NOT NULL,record_key TEXT NOT NULL,version INTEGER NOT NULL,payload TEXT,PRIMARY KEY(table_name,record_key));
+      CREATE TABLE IF NOT EXISTS editing_drafts(editor_key TEXT PRIMARY KEY,payload TEXT NOT NULL,updated INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sync_resources(name TEXT PRIMARY KEY,content TEXT NOT NULL);
+    ''');
+    // The row JSON is frozen into each trigger, so a trigger built before a
+    // column was added would never capture it. SQLite stores trigger text
+    // without IF NOT EXISTS, so identical text means the column set is current.
+    atomic(() {
+      for (final entry in keyMap.entries) {
+        final table=entry.key;
+        if (!RegExp(r'^[a-z_]+$').hasMatch(table)) throw StateError('Invalid table');
+        if (declared==null ? !oldest.knowsTable(table) : !declared.containsKey(table)) continue;
+        final pk=List<String>.from(entry.value as List);
+        final local=db.select('PRAGMA table_info("$table")').map((r)=>r['name'] as String).toList();
+        final captured=local.where((c)=>(table!='user_preferences'||!localPreferences.contains(c))
+          && (declared==null ? oldest.knowsColumn(table,c) : declared[table]!.contains(c))).toList();
+        if (captured.isEmpty || !pk.every(captured.contains)) throw StateError('Unsupported schema');
+        keys[table]=pk;
+        columns[table]=captured;
+        String key(String ref)=>'json_array(${pk.map((c)=>'$ref."$c"').join(',')})';
+        String row(String ref)=>'json_object(${captured.map((c)=>"'$c', $ref.\"$c\"").join(',')})';
+        for (final event in ['INSERT','UPDATE','DELETE']) {
+          final ref=event=='DELETE'?'OLD':'NEW';
+          final name='sync_${table}_${event.toLowerCase()}';
+          final condition=event=='UPDATE'?' AND ${row('OLD')} IS NOT ${row('NEW')}':'';
+          final sql='''CREATE TRIGGER $name
+          AFTER $event ON "$table" WHEN (SELECT capture FROM sync_meta WHERE id=1)=1 $condition
+          BEGIN
+            SELECT CASE WHEN EXISTS(SELECT 1 FROM sync_conflicts WHERE table_name='$table' AND record_key=${key(ref)})
+              THEN RAISE(ABORT,'此记录存在同步冲突，请先选择保留版本') END;
+            INSERT INTO sync_journal(table_name,record_key,payload) VALUES('$table',${key(ref)},${event=='DELETE'?'NULL':row(ref)});
+          END''';
+          final existing=db.select("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",[name]);
+          if (existing.isNotEmpty && existing.first['sql']==sql) continue;
+          db.execute('DROP TRIGGER IF EXISTS $name');
+          db.execute(sql);
+        }
+      }
+      // A table this server does not sync must stop queueing rows it rejects.
+      for (final trigger in db.select("SELECT name,tbl_name FROM sqlite_master WHERE type='trigger'")) {
+        final table=trigger['tbl_name'] as String, name=trigger['name'] as String;
+        if (!keys.containsKey(table) && ['insert','update','delete'].any((e)=>name=='sync_${table}_$e')) {
+          db.execute('DROP TRIGGER "$name"');
+        }
+      }
+    });
+  }
+  String? get generation => db.select('SELECT generation FROM sync_meta WHERE id=1').first['generation'] as String?;
+  int get cursor => db.select('SELECT cursor FROM sync_meta WHERE id=1').first['cursor'] as int;
+  int get pendingCount => db.select('SELECT count(*) n FROM sync_journal').first['n'] as int;
+  List<Map<String,dynamic>> get conflicts => db.select('SELECT * FROM sync_conflicts').map((r)=>Map<String,dynamic>.from(r)).toList();
+
+  /// Applying server-confirmed records may rewrite guarded salary history.
+  T atomic<T>(T Function() action) {
+    db.execute('SAVEPOINT record_sync');
+    db.execute('PRAGMA defer_foreign_keys=ON');
+    try { final result=SalaryWriteGuard.maintenance(db,action); db.execute('RELEASE record_sync'); return result; }
+    catch (_) {db.execute('ROLLBACK TO record_sync');db.execute('RELEASE record_sync');rethrow;}
+  }
+  void initialize(Map<String,dynamic> bootstrap) => atomic(() {
+    if (generation!=null && generation!=bootstrap['generation']) throw StateError('同步代次变化，已保留本机资料');
+    db.execute('UPDATE sync_meta SET generation=?,cursor=?,capture=0 WHERE id=1',[bootstrap['generation'],bootstrap['cursor']]);
+    for (final raw in bootstrap['records'] as List) {
+      final item=Map<String,dynamic>.from(raw as Map);
+      _base(item);
+    }
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+  });
+  String _key(String table,Map row)=>jsonEncode(keys[table]!.map((k)=>row[k]).toList());
+  dynamic _canonical(dynamic v) => v is Map
+      ? {for(final k in (v.keys.map((k)=>k.toString()).toList()..sort())) k:_canonical(v[k])}
+      : v is List?v.map(_canonical).toList():v;
+  bool _same(dynamic a,dynamic b)=>jsonEncode(_canonical(a))==jsonEncode(_canonical(b));
+  String _cell(Map row,String column) {
+    if(!row.containsKey(column)) return '';
+    final v=row[column];
+    // SQLite REAL 2.0 and server JSON 2 are the same stored value.
+    return jsonEncode(_canonical(v is double && v.isFinite && v==v.roundToDouble()?v.toInt():v));
+  }
+  /// Three-way field merge. Null when either side deleted the record or both
+  /// sides changed the same field differently; those go to the user.
+  Map<String,dynamic>? _merge(Map? base,Map? local,Map? remote) {
+    if(base==null||local==null||remote==null) return null;
+    final merged=<String,dynamic>{};
+    for(final column in {...base.keys,...local.keys,...remote.keys}.map((k)=>'$k')) {
+      final b=_cell(base,column),l=_cell(local,column),r=_cell(remote,column);
+      final source=l==b?remote:(r==b||r==l)?local:null;
+      if(source==null) return null;
+      if(source.containsKey(column)) merged[column]=source[column];
+    }
+    return merged;
+  }
+  Map<String,dynamic>? _baseRow(String table,String key) {
+    final rows=db.select('SELECT payload FROM sync_base WHERE table_name=? AND record_key=?',[table,key]);
+    if(rows.isEmpty||rows.first['payload']==null) return null;
+    return Map<String,dynamic>.from(jsonDecode(rows.first['payload'] as String) as Map);
+  }
+  /// Moves a rejected local edit onto the newer server version when the two
+  /// changed different fields, and requeues it under a fresh operation.
+  bool _rebase(Map<String,dynamic> item) {
+    final table=item['table'] as String, key=item['key'] as String;
+    final local=localRow(table,key);
+    final merged=_merge(_baseRow(table,key),local,item['row'] as Map?);
+    if(merged==null) return false;
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    _base(item);
+    final batches=db.select('SELECT DISTINCT batch_id FROM sync_journal WHERE table_name=? AND record_key=? AND batch_id IS NOT NULL',[table,key]);
+    for(final batch in batches) {
+      db.execute('UPDATE sync_journal SET batch_id=NULL WHERE batch_id=?',[batch['batch_id']]);
+      db.execute('DELETE FROM sync_pending WHERE id=?',[batch['batch_id']]);
+    }
+    db.execute('DELETE FROM sync_journal WHERE table_name=? AND record_key=?',[table,key]);
+    if(!_same(local,merged)) _write({'table':table,'key':key,'row':merged});
+    db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,jsonEncode(merged)]);
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+    return true;
+  }
+  /// The record as the server sees it: only the captured columns, unless
+  /// [all] asks for every local column.
+  Map<String,dynamic>? localRow(String table,String key,{bool all=false}) {
+    final pk=keys[table]!;
+    final rows=db.select('SELECT * FROM "$table" WHERE ${pk.map((c)=>'"$c"=?').join(' AND ')}',List<Object?>.from(jsonDecode(key) as List));
+    if(rows.isEmpty) return null;
+    final row=Map<String,dynamic>.from(rows.first)..removeWhere((k,v)=>table=='user_preferences'&&localPreferences.contains(k));
+    return all?row:{for(final c in columns[table]!) if(row.containsKey(c)) c:row[c]};
+  }
+  void reconcileBootstrap(Map<String,dynamic> bootstrap,{required bool localClean}) => atomic(() {
+    if(generation!=null) throw StateError('Already initialized');
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    final remote={for(final raw in bootstrap['records'] as List) '${raw['table']}:${raw['key']}':Map<String,dynamic>.from(raw as Map)};
+    final baselineTables=(bootstrap['basePack'] as Map?)?['tables'] as Map?;
+    final saveBase=db.prepare('INSERT INTO sync_base VALUES(?,?,?,?) '
+      'ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload '
+      'WHERE excluded.version>=sync_base.version');
+    try {
+      for(final table in keys.keys) {
+        final baseline=<String,dynamic>{for(final raw in baselineTables?[table] as List? ?? []) _key(table,raw as Map):
+          Map<String,dynamic>.from(raw)..removeWhere((k,v)=>table=='user_preferences'&&localPreferences.contains(k))};
+        if(table=='sync_resources') {
+          final file=(bootstrap['basePack'] as Map?)?['files']?['lesson-feedback-curriculum.json'];
+          if(file!=null) baseline['["lesson-feedback-curriculum.json"]']={'name':'lesson-feedback-curriculum.json','content':jsonEncode(file)};
+        }
+        // Reuse the table scan instead of preparing a SELECT for every record.
+        final localRows={for(final r in db.select('SELECT * FROM "$table"'))
+          _key(table,r):_captured(table,r)};
+        final allKeys={...localRows.keys,...remote.values.where((r)=>r['table']==table).map((r)=>r['key'] as String)};
+        for(final key in allKeys) {
+          final item=remote['$table:$key']??{'table':table,'key':key,'version':0,'row':null};
+          final local=localRows[key], row=item['row'];
+          saveBase.execute([table,key,item['version'],row==null?null:jsonEncode(row)]);
+          if(_same(local,row)) continue;
+          if(localClean || (baselineTables!=null && _same(local,baseline[key]))) {
+            _write(item);
+          } else {
+            final merged=baselineTables==null?null:_merge(baseline[key] as Map?,local,row as Map?);
+            if(merged!=null && !_same(local,merged)) _write({'table':table,'key':key,'row':merged});
+            final pending=merged??local;
+            db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,pending==null?null:jsonEncode(pending)]);
+            if(merged==null && (baselineTables==null || !_same(row,baseline[key]))) {
+              db.execute('INSERT OR REPLACE INTO sync_conflicts VALUES(?,?,?,?)',[table,key,item['version'],row==null?null:jsonEncode(row)]);
+            }
+          }
+        }
+      }
+    } finally {
+      saveBase.dispose();
+    }
+    db.execute('UPDATE sync_meta SET generation=?,cursor=?,capture=1 WHERE id=1',[bootstrap['generation'],bootstrap['cursor']]);
+  });
+  bool _accepted(String table,Map? row)=>keys.containsKey(table) && (row==null || row.keys.every(columns[table]!.contains));
+  Map<String,dynamic> _captured(String table,Map row)=>{for(final c in columns[table]!) if(row.containsKey(c)) c:row[c]};
+  Map<String,dynamic>? prepare() => atomic(() {
+    Map<String,dynamic>? ready;
+    for(final pending in db.select('SELECT id,body FROM sync_pending WHERE blocked=0 ORDER BY max_seq')) {
+      final body=Map<String,dynamic>.from(jsonDecode(pending['body'] as String) as Map);
+      if((body['records'] as List).every((r)=>_accepted(r['table'] as String,r['row'] as Map?))) {
+        ready??=body;
+        continue;
+      }
+      // Grouped under a wider schema than this server accepts, so it was never
+      // committed here; its rows are regrouped with only accepted columns.
+      db.execute('UPDATE sync_journal SET batch_id=NULL WHERE batch_id=?',[pending['id']]);
+      db.execute('DELETE FROM sync_pending WHERE id=?',[pending['id']]);
+    }
+    if(ready!=null) return ready;
+    // One immutable group includes all committed changes visible at this point.
+    // Never cut a salary/course transaction at an arbitrary row limit.
+    final rows=[for(final row in db.select('''SELECT j.* FROM sync_journal j JOIN
+      (SELECT table_name,record_key,max(seq) last_seq FROM sync_journal WHERE batch_id IS NULL GROUP BY table_name,record_key) x ON j.seq=x.last_seq
+      WHERE NOT EXISTS(SELECT 1 FROM sync_journal older WHERE older.table_name=j.table_name AND older.record_key=j.record_key AND older.batch_id IS NOT NULL)
+      AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.table_name=j.table_name AND c.record_key=j.record_key) ORDER BY j.seq''')) if(keys.containsKey(row['table_name'])) row];
+    if(rows.isEmpty) return null;
+    final maxSeq=rows.last['seq'] as int;
+    final random=Random.secure();
+    final id=List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
+    final body=<String,dynamic>{'generation':generation,'operationId':id,'records':[
+      for(final row in rows) {
+        'table':row['table_name'],'key':row['record_key'],
+        'baseVersion':_version(row['table_name'] as String,row['record_key'] as String),
+        'row':row['payload']==null?null:_captured(row['table_name'] as String,jsonDecode(row['payload'] as String) as Map),
+      }
+    ]};
+    db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',[body['operationId'],jsonEncode(body),maxSeq]);
+    for(final row in rows) {
+      db.execute('UPDATE sync_journal SET batch_id=? WHERE batch_id IS NULL AND seq<=? AND table_name=? AND record_key=?',
+        [id,maxSeq,row['table_name'],row['record_key']]);
+    }
+    return body;
+  });
+  int _version(String table,String key) {
+    final rows=db.select('SELECT version FROM sync_base WHERE table_name=? AND record_key=?',[table,key]);
+    return rows.isEmpty?0:rows.first['version'] as int;
+  }
+  void _base(Map<String,dynamic> item) {
+    if ((item['version'] as int)<_version(item['table'] as String,item['key'] as String)) return;
+    db.execute('INSERT INTO sync_base VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
+      [item['table'],item['key'],item['version'],item['row']==null?null:jsonEncode(item['row'])]);
+  }
+  void accept(Map<String,dynamic> response,{bool pull=false}) => atomic(() {
+    if(response['generation']!=null && response['generation']!=generation) throw StateError('同步响应已过期');
+    final pending=db.select('SELECT * FROM sync_pending WHERE id=?',[response['operationId']??'']);
+    final maxSeq=pending.isEmpty?-1:pending.first['max_seq'] as int;
+    if(response['conflicts'] is List) {
+      final unresolved=[
+        for(final raw in response['conflicts'] as List)
+          if(!_rebase(Map<String,dynamic>.from(raw as Map))) raw,
+      ];
+      if(unresolved.isEmpty) return;
+      if(response['operationId']!=null) db.execute('UPDATE sync_pending SET blocked=1 WHERE id=?',[response['operationId']]);
+      for(final item in unresolved) {
+        db.execute('INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
+          [item['table'],item['key'],item['version'],item['row']==null?null:jsonEncode(item['row'])]);
+      }
+      return;
+    }
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    if(maxSeq>=0) db.execute('DELETE FROM sync_journal WHERE batch_id=?',[response['operationId']]);
+    for(final raw in response['records'] as List? ?? []) {
+      final item=Map<String,dynamic>.from(raw as Map);
+      if((item['version'] as int)<_version(item['table'] as String,item['key'] as String)) continue;
+      final dirty=db.select('SELECT 1 FROM sync_journal WHERE table_name=? AND record_key=? LIMIT 1',[item['table'],item['key']]).isNotEmpty;
+      if(dirty && maxSeq<0) {
+        final table=item['table'] as String, key=item['key'] as String;
+        // Field-disjoint edits stay queued on the old base: the next push meets
+        // the newer server version and _rebase merges the conflict reply.
+        if((item['version'] as int)>_version(table,key) && _merge(_baseRow(table,key),localRow(table,key),item['row'] as Map?)==null) {
+          db.execute('INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
+            [item['table'],item['key'],item['version'],item['row']==null?null:jsonEncode(item['row'])]);
+        }
+      } else {
+        _base(item);
+        if(!dirty) _write(item);
+      }
+    }
+    if(maxSeq>=0) db.execute('DELETE FROM sync_pending WHERE id=?',[response['operationId']]);
+    if(pull) db.execute('UPDATE sync_meta SET cursor=max(cursor,?) WHERE id=1',[response['cursor']]);
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+  });
+  void _write(Map<String,dynamic> item) {
+    final table=item['table'] as String;
+    final pk=keys[table];
+    if(pk==null) throw StateError('Unsupported sync table');
+    final values=jsonDecode(item['key'] as String) as List;
+    if(item['row']==null) {
+      db.execute('DELETE FROM "$table" WHERE ${pk.map((c)=>'"$c"=?').join(' AND ')}',values);
+    } else {
+      final row=Map<String,dynamic>.from(item['row'] as Map)..removeWhere((k,v)=>table=='user_preferences'&&localPreferences.contains(k));
+      final columns=row.keys.toList();
+      final updates=columns.where((c)=>!pk.contains(c)).map((c)=>'"$c"=excluded."$c"').join(',');
+      db.execute('INSERT INTO "$table" (${columns.map((c)=>'"$c"').join(',')}) VALUES (${columns.map((_)=>'?').join(',')}) ON CONFLICT (${pk.map((c)=>'"$c"').join(',')}) DO ${updates.isEmpty?'NOTHING':'UPDATE SET $updates'}',columns.map((c)=>row[c]).toList());
+    }
+  }
+  void stageTables(Map<String,dynamic> pack) => atomic(() {
+    final tables=Map<String,dynamic>.from(pack['tables'] as Map);
+    final resource=(pack['files'] as Map?)?['lesson-feedback-curriculum.json'];
+    if(resource!=null) tables['sync_resources']=[{'name':'lesson-feedback-curriculum.json','content':jsonEncode(resource)}];
+    for(final table in keys.keys) {
+      if(!tables.containsKey(table)) continue;
+      final desired={for(final raw in tables[table] as List) _key(table,raw as Map):
+        Map<String,dynamic>.from(raw)..removeWhere((k,v)=>table=='user_preferences'&&localPreferences.contains(k))};
+      final currentKeys=db.select('SELECT * FROM "$table"').map((r)=>_key(table,r)).toSet();
+      for(final key in {...currentKeys,...desired.keys}) {
+        if(!_same(localRow(table,key,all:true),desired[key])) _write({'table':table,'key':key,'row':desired[key]});
+      }
+    }
+  });
+
+  /// Persist one choice before moving to the next. The server still checks the
+  /// selected remote version when the resulting operation is submitted.
+  void choose(String table,String key,{required bool keepLocal}) => atomic(() {
+    final rows=db.select('SELECT * FROM sync_conflicts WHERE table_name=? AND record_key=?',[table,key]);
+    if(rows.isEmpty) throw StateError('冲突状态已变化，请重新查看');
+    final conflict=rows.first;
+    final remote=conflict['payload']==null?null:jsonDecode(conflict['payload'] as String);
+    final local=localRow(table,key);
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    _base({'table':table,'key':key,'version':conflict['version'],'row':remote});
+    final batches=db.select('SELECT DISTINCT batch_id FROM sync_journal WHERE table_name=? AND record_key=? AND batch_id IS NOT NULL',[table,key]);
+    for(final batch in batches) {
+      // A rejected group has not committed remotely. Give the revised group a
+      // fresh id; never reuse an immutable network request with different data.
+      db.execute('UPDATE sync_journal SET batch_id=NULL WHERE batch_id=?',[batch['batch_id']]);
+      db.execute('DELETE FROM sync_pending WHERE id=?',[batch['batch_id']]);
+    }
+    db.execute('DELETE FROM sync_conflicts WHERE table_name=? AND record_key=?',[table,key]);
+    db.execute('DELETE FROM sync_journal WHERE table_name=? AND record_key=?',[table,key]);
+    if(keepLocal) {
+      db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,local==null?null:jsonEncode(local)]);
+    } else {
+      _write({'table':table,'key':key,'row':remote});
+    }
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+  });
+}

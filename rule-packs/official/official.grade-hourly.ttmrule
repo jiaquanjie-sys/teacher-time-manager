@@ -1,0 +1,136 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "official.grade-hourly",
+  "name": "年级时薪",
+  "version": "1.0.0",
+  "source": "official",
+  "description": "通用官方规则包，供用户自建机构使用（例如「私课」）。本包支持学生自定义时薪（议价学生）：正式课有自定义时薪（含 0）时按自定义时薪，否则按年级时薪，乘以课时；试听课有自定义时薪时按自定义时薪的几分之一（参数，默认三分之一），否则按年级试听价（填 0 即 0 元），与时长无关。新签（含未标记类型）试听转化后按学生年级的奖励课时在下一节正式课兑现一节转化奖励课，奖励课时先四舍五入到整分钟再乘以时薪，按转化时的规则与学生资料计价；扩科转化不发奖励。鸽子课按课型分别设比例（都是参数）：正式课默认 50%，试听课默认 0%（不计薪），转化奖励课默认 0%（不计薪）；比例乘的是该课正常上课的金额（先取整到分），结果再取整到分。所有价格、比例都可以由老师在参数中修改。",
+  "parameters": [
+    { "key": "grades", "label": "年级价格表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money", "min": 0 },
+        { "key": "trial", "label": "试听课单价", "type": "money", "min": 0 },
+        { "key": "rewardHours", "label": "新签转化奖励课时", "type": "hours", "min": 0 }
+      ],
+      "default": {
+        "junior_high": { "hourly": 80, "trial": 26.67, "rewardHours": 0 },
+        "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 0 },
+        "senior_2": { "hourly": 95, "trial": 31.67, "rewardHours": 0 },
+        "senior_3": { "hourly": 100, "trial": 33.33, "rewardHours": 0 }
+      } },
+    { "key": "customTrialDivisor", "label": "自定义时薪学生的试听课按时薪的几分之一", "type": "number", "scale": 0, "min": 1, "default": 3 },
+    { "key": "noShowRate", "label": "正式课鸽子课计薪比例", "type": "percent", "default": 50 },
+    { "key": "trialNoShowRate", "label": "试听课鸽子课计薪比例", "type": "percent", "default": 0 },
+    { "key": "rewardNoShowRate", "label": "转化奖励课鸽子课计薪比例", "type": "percent", "default": 0 }
+  ],
+  "definitions": {
+    "hourly": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                        { "var": "student.customHourlyRate" } ] },
+    "rewardMinutes": { "*": [ { "round_money": { "/": [ { "*": [ { "var": "lesson.rewardHours" }, 60 ] }, 100 ] } }, 100 ] }
+  },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课",
+      "amount": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                          { "lookup": [ "grades", { "var": "grade.key" }, "trial" ] },
+                          { "/": [ { "var": "student.customHourlyRate" }, { "param": "customTrialDivisor" } ] } ] } },
+    "conversionReward": { "lineId": "conversion_reward", "line": "转化奖励课",
+      "amount": { "/": [ { "*": [ { "ref": "hourly" }, { "ref": "rewardMinutes" } ] }, 60 ] } },
+    "noShow": { "lineId": "no_show", "line": "鸽子课",
+      "amount": { "case": [ { "var": "lesson.type" },
+                            "regular", { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] },
+                            "trial", { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "trialNoShowRate" }, 100 ] } ] },
+                            { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "rewardNoShowRate" }, 100 ] } ] } ] } }
+  },
+  "conversionReward": {
+    "timing": "next_regular",
+    "pricingVersion": "origin",
+    "settlement": "per_lesson",
+    "hours": { "if": [ { "or": [ { "is_empty": { "var": "trial.kind" } }, { "==": [ { "var": "trial.kind" }, "new_sign" ] } ] },
+                       { "lookup": [ "grades", { "var": "grade.key" }, "rewardHours" ] }, 0 ] }
+  },
+  "explain": [
+    { "text": "正式课：学生有自定义时薪（含 0 元）时按自定义时薪，否则按年级时薪，乘以课时。" },
+    { "forEach": "grades", "text": "{label}：正式课 {hourly} 元/小时，试听课 {trial} 元/节，新签转化奖励 {rewardHours} 小时。", "empty": "年级价格表还没有填写任何年级。" },
+    { "text": "试听课：有自定义时薪的学生按自定义时薪的 1/{customTrialDivisor}，其他学生按年级试听价，与时长无关；试听价为 0 时不计薪。" },
+    { "text": "新签（含未标记类型）试听转化后，在该生下一节正式课时兑现一节转化奖励课：奖励课时按年级表，先四舍五入到整分钟再乘以时薪，按转化时的价格与学生资料计算；扩科转化不发奖励。" },
+    { "when": { "==": [ { "param": "noShowRate" }, 0 ] }, "text": "正式课鸽子课不计薪。" },
+    { "when": { "!=": [ { "param": "noShowRate" }, 0 ] }, "text": "正式课鸽子课按正常上课金额（先取整到分）的 {noShowRate}% 计薪。" },
+    { "when": { "==": [ { "param": "trialNoShowRate" }, 0 ] }, "text": "试听课鸽子课不计薪。" },
+    { "when": { "!=": [ { "param": "trialNoShowRate" }, 0 ] }, "text": "试听课鸽子课按试听金额的 {trialNoShowRate}% 计薪。" },
+    { "when": { "==": [ { "param": "rewardNoShowRate" }, 0 ] }, "text": "转化奖励课的鸽子课不计薪。" },
+    { "when": { "!=": [ { "param": "rewardNoShowRate" }, 0 ] }, "text": "转化奖励课的鸽子课按奖励课金额的 {rewardNoShowRate}% 计薪。" },
+    { "text": "每条明细四舍五入到分。" }
+  ],
+  "semanticParams": {
+    "grades": {
+      "junior_high": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 },
+      "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 },
+      "senior_2": { "hourly": 95, "trial": 0, "rewardHours": 0 },
+      "senior_3": { "hourly": 100, "trial": 33.33, "rewardHours": 1.5 }
+    },
+    "customTrialDivisor": 3,
+    "noShowRate": 50,
+    "trialNoShowRate": 50,
+    "rewardNoShowRate": 50
+  },
+  "tests": [
+    { "name": "正式课按年级时薪：高一 90 × 1.5 小时 = 135",
+      "session": { "lesson": { "type": "regular", "minutes": 90 }, "grade": { "key": "senior_1" } }, "expect": { "正式课": 135 } },
+    { "name": "正式课自定义时薪优先：150 × 2 小时 = 300",
+      "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 150 } }, "expect": { "regular": 300 } },
+    { "name": "自定义时薪为 0 也优先于年级价：0 元",
+      "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "senior_3" }, "student": { "customHourlyRate": 0 } }, "expect": { "regular": 0 } },
+    { "name": "正式课 50 分钟：95 × 50/60 = 79.1666… 取整 79.17",
+      "session": { "lesson": { "type": "regular", "minutes": 50 }, "grade": { "key": "senior_2" } }, "expect": { "regular": 79.17 } },
+    { "name": "试听课按年级试听价：初中 26.67（与时长无关）",
+      "session": { "lesson": { "type": "trial", "minutes": 40 }, "grade": { "key": "junior_high" } }, "expect": { "试听课": 26.67 } },
+    { "name": "年级试听价为 0 也有效：0 元",
+      "params": { "grades": { "senior_1": { "hourly": 90, "trial": 0, "rewardHours": 0 } } },
+      "session": { "lesson": { "type": "trial", "minutes": 40 }, "grade": { "key": "senior_1" } }, "expect": { "trial": 0 } },
+    { "name": "试听课有自定义时薪：100 ÷ 3 = 33.33",
+      "session": { "lesson": { "type": "trial", "minutes": 60 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 100 } }, "expect": { "trial": 33.33 } },
+    { "name": "自定义时薪试听改为二分之一：100 ÷ 2 = 50",
+      "params": { "customTrialDivisor": 2 },
+      "session": { "lesson": { "type": "trial", "minutes": 60 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 100 } }, "expect": { "trial": 50 } },
+    { "name": "转化奖励课：1.67 小时先取整为 100 分钟，75 × 100/60 = 125",
+      "params": { "grades": { "junior_high": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 } } },
+      "session": { "lesson": { "type": "conversion_reward", "rewardHours": 1.67 }, "grade": { "key": "junior_high" } }, "expect": { "转化奖励课": 125 } },
+    { "name": "转化奖励课按自定义时薪：120 × 1.5 小时 = 180",
+      "session": { "lesson": { "type": "conversion_reward", "rewardHours": 1.5 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 120 } }, "expect": { "conversion_reward": 180 } },
+    { "name": "正式课鸽子课：先全价取整 79.17，再按 50% 取整 39.59",
+      "session": { "lesson": { "type": "regular", "minutes": 50, "noShow": true }, "grade": { "key": "senior_2" } }, "expect": { "鸽子课": 39.59, "正式课": null } },
+    { "name": "试听课鸽子课默认不计薪",
+      "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "grade": { "key": "junior_high" } }, "expect": { "no_show": 0 } },
+    { "name": "试听课鸽子课比例改为 50%：26.67 × 50% = 13.335 取整 13.34",
+      "params": { "trialNoShowRate": 50 },
+      "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "grade": { "key": "junior_high" } }, "expect": { "no_show": 13.34 } },
+    { "name": "转化奖励课鸽子课默认不计薪；比例改为 100% 时按奖励课金额",
+      "params": { "rewardNoShowRate": 100 },
+      "session": { "lesson": { "type": "conversion_reward", "rewardHours": 1, "noShow": true }, "grade": { "key": "junior_high" } }, "expect": { "no_show": 80 } },
+    { "name": "年级表没有该年级时报错，不按 0 计",
+      "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "elementary" } }, "expectError": "E_LOOKUP_MISSING" },
+    { "name": "新签转化：按年级奖励课时创建权益，下一节正式课兑现",
+      "params": { "grades": { "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 } } },
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1",
+          "grade": { "key": "senior_1" }, "trial": { "kind": "new_sign", "converted": true } },
+        { "id": "l1", "type": "lesson_completed", "utc": "2026-11-02T02:00:00Z", "date": "2026-11-02", "studentId": "s1",
+          "lesson": { "id": "l1", "type": "regular", "minutes": 120 } } ] },
+      "expect": { "conversion_reward:conv": { "status": "fulfilled", "remaining": 0, "redeemedCount": 1 }, "$redemptions": 1 } },
+    { "name": "未标记类型的试听按新签处理：创建权益",
+      "params": { "grades": { "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 } } },
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1",
+          "grade": { "key": "senior_1" }, "trial": { "converted": true } } ] },
+      "expect": { "conversion_reward:conv": { "status": "active", "remaining": 1.67 }, "$redemptions": 0 } },
+    { "name": "扩科转化不发奖励",
+      "params": { "grades": { "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 } } },
+      "obligations": { "events": [
+        { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1",
+          "grade": { "key": "senior_1" }, "trial": { "kind": "expand", "converted": true } } ] },
+      "expect": { "$redemptions": 0 } }
+  ]
+}

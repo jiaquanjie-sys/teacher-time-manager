@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createService} from '../src/server.mjs';
+import {requestReviewStaff,moderateStaff,saveSharedReview,moderateReview,listSharedReviews,reviewQueue,staffQueue,getReviewImage,likeReview,addReviewComment,listReviewComments,removeReviewComment,adminDeleteReviewData} from '../src/reviews.mjs';
+test('review media visibility, likes ordering, anonymous replies and atomic admin cascade deletion',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'ttm-social-')),service=createService({directory}),db=service.db;
+ try{
+  for(const id of ['u1','u2'])db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.com`,'salt','hash');
+  const input={institutionName:'文小星',name:'老师',role:'consultant',rating:9,scoreScale:10,comment:'好评😀'};
+  const person=requestReviewStaff(db,'u1',input,1);moderateStaff(db,{id:person.id,approve:true,verified:true,note:'核实'},'owner',2);
+  const image='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  assert.throws(()=>saveSharedReview(db,'u1',{...input,images:['data:image/svg+xml;base64,PHN2Zz4=']},3),/图片/);
+  const first=saveSharedReview(db,'u1',{...input,images:[image]},10);
+  const imageId=db.prepare('SELECT id FROM review_images').get().id;
+  assert.equal(getReviewImage(db,'u1',imageId).mime,'image/gif');assert.throws(()=>getReviewImage(db,'u2',imageId),/尚未公开/);
+  assert.equal(getReviewImage(db,null,imageId,{admin:true}).mime,'image/gif');
+  const second=saveSharedReview(db,'u2',input,20);
+  for(const r of reviewQueue(db))moderateReview(db,{id:r.id,revision:r.revision,approve:true,note:'内容通过'},'owner',21);
+  const query={institutionId:first.institutionId,role:'consultant',staffId:person.id};
+  assert.equal(listSharedReviews(db,'u1',{...query,sort:'latest'}).rows[0].id,second.id);
+  likeReview(db,'u1',first.id,true);likeReview(db,'u1',first.id,true);assert.equal(likeReview(db,'u2',first.id,true).likes,2);
+  assert.equal(listSharedReviews(db,'u2',{...query,sort:'likes'}).rows[0].id,first.id);
+  assert.equal(likeReview(db,'u1',first.id,false).likes,1);
+  const comment=addReviewComment(db,'u1',first.id,{content:'评论👍'},30);
+  const reply=addReviewComment(db,'u2',first.id,{content:'回复',parentId:comment.id},31);
+  assert.throws(()=>addReviewComment(db,'u1',second.id,{content:'错误引用',parentId:comment.id},32),/不存在/);
+  const comments=listReviewComments(db,'u1',first.id);assert.equal(comments.total,2);assert.equal(comments.rows[1].parentId,comment.id);
+  assert.ok(!JSON.stringify(comments).includes('u1'));assert.ok(comments.rows.every(c=>c.author==='匿名用户'));
+  assert.throws(()=>removeReviewComment(db,'u1',reply.id),/无权/);
+  assert.equal(reviewQueue(db,'all').length,2);assert.equal(staffQueue(db,'all').length,1);
+  db.exec("CREATE TRIGGER reject_delete_audit BEFORE INSERT ON admin_audit WHEN NEW.action='delete-review-staff' BEGIN SELECT RAISE(ABORT,'audit failure'); END");
+  assert.throws(()=>adminDeleteReviewData(db,{id:person.id,note:'重复人员'},'owner',40,'staff'),/audit failure/);
+  assert.equal(db.prepare('SELECT count(*) n FROM review_images').get().n,1);assert.equal(db.prepare('SELECT count(*) n FROM shared_staff_reviews').get().n,2);
+  db.exec('DROP TRIGGER reject_delete_audit');
+  adminDeleteReviewData(db,{id:first.id,note:'删除评价'},'owner',41,'review');
+  assert.equal(db.prepare('SELECT count(*) n FROM review_images').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM review_comments').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM review_likes').get().n,0);
+  adminDeleteReviewData(db,{id:person.id,note:'删除人员'},'owner',42,'staff');
+  assert.equal(db.prepare('SELECT count(*) n FROM shared_staff_reviews').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM review_staff_requests').get().n,0);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+ }finally{await service.close();rmSync(directory,{recursive:true,force:true});}
+});

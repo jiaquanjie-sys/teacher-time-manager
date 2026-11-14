@@ -1,0 +1,83 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "user.draft",
+  "name": "验证样例 B：每月 21 日开账的周期节数奖",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "每月 21 日开账，21 日到下月 20 日为一个结算周期。正式课按年级课时费乘以课时（初中 80、高一 90 元/小时）。本机构没有试听课和转化奖励课；鸽子课不计薪，也不计入节数。每个周期内完成的正式课满 30 节奖励 300 元，满 50 节奖励 600 元，只取达到的最高一档、不叠加；不满 30 节没有奖励。周期结束后 5 天由服务器自动锁定。",
+  "parameters": [
+    { "key": "grades", "label": "年级课时费", "type": "grade_columns",
+      "columns": [ { "key": "hourly", "label": "正式课时薪", "type": "money", "min": 0 } ],
+      "default": { "junior_high": { "hourly": 80 }, "senior_1": { "hourly": 90 } } },
+    { "key": "bonusTiers", "label": "周期节数奖励档", "type": "tiers",
+      "fields": [ { "key": "value", "label": "奖励金额", "type": "money", "min": 0 } ],
+      "default": [ { "from": 0, "value": 0 }, { "from": 30, "value": 300 }, { "from": 50, "value": 600 } ] }
+  ],
+  "definitions": {
+    "cycleLessons": { "count": [ { "var": "period.lessons" },
+      { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] }, { "not": { "var": "item.lesson.noShow" } } ] } ] }
+  },
+  "periodDefinition": { "type": "fixed_cycle", "startDay": 21, "timezone": "account_frozen", "closeDelayDays": 5 },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课",
+      "amount": { "*": [ { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] }, { "var": "lesson.hours" } ] } }
+  },
+  "period": {
+    "lines": [
+      { "lineId": "cycle_bonus", "line": "周期节数奖", "mode": "add", "settlement": "lock_on_period_end",
+        "amount": { "tier_pick": [ { "ref": "cycleLessons" }, { "param": "bonusTiers" } ] },
+        "detail": { "ref": "cycleLessons" } }
+    ]
+  },
+  "explain": [
+    { "forEach": "grades", "text": "{label}：正式课 {hourly} 元/小时。", "empty": "还没有填写年级课时费。" },
+    { "forEach": "bonusTiers", "text": "周期内正式课达到 {from} 节：奖励 {value} 元。" },
+    { "text": "每月 21 日开账，只取达到的最高一档；周期结束 5 天后锁定。鸽子课不计薪、不计入节数。" }
+  ],
+  "fixtures": {
+    "n30": { "repeat": 30, "lesson": { "type": "regular", "minutes": 60, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "n40": { "repeat": 40, "lesson": { "type": "regular", "minutes": 60, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "n50": { "repeat": 50, "lesson": { "type": "regular", "minutes": 60, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "n51": { "repeat": 51, "lesson": { "type": "regular", "minutes": 60, "date": "2026-11-02", "gradeKey": "junior_high" } },
+    "n29": { "repeat": 29, "lesson": { "type": "regular", "minutes": 60, "date": "2026-11-02", "gradeKey": "junior_high" } }
+  },
+  "tests": [
+    { "name": "正式课：高一 2 小时 × 90 = 180",
+      "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" } },
+      "expect": { "regular": 180 } },
+    { "name": "鸽子课没有写处理：不计薪",
+      "session": { "lesson": { "type": "regular", "minutes": 120, "noShow": true }, "grade": { "key": "senior_1" } },
+      "expect": { "regular": null, "$total": 0 } },
+    { "name": "周期内 0 节：奖励 0",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": [] },
+      "expect": { "cycle_bonus": 0 } },
+    { "name": "周期内 29 节：不满 30 节，奖励 0",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": "@fixture:n29" },
+      "expect": { "cycle_bonus": 0 } },
+    { "name": "恰好 30 节：300",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": "@fixture:n30" },
+      "expect": { "cycle_bonus": 300 } },
+    { "name": "40 节：300",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": "@fixture:n40" },
+      "expect": { "cycle_bonus": 300 } },
+    { "name": "恰好 50 节：600（不叠加 300）",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": "@fixture:n50" },
+      "expect": { "cycle_bonus": 600, "$total": 600 } },
+    { "name": "51 节：600",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": "@fixture:n51" },
+      "expect": { "cycle_bonus": 600 } },
+    { "name": "周期边界：10-21 与 11-20 计入，10-20 与 11-21 不计入，鸽子课不计入；共 30 节 → 300",
+      "period": { "period": { "date": "2026-11-15" }, "lessons": [ "@fixture:n29",
+        { "id": "first", "type": "regular", "minutes": 60, "date": "2026-10-21" },
+        { "id": "last", "type": "regular", "minutes": 60, "date": "2026-11-20", "noShow": true },
+        { "id": "before", "type": "regular", "minutes": 60, "date": "2026-10-20" },
+        { "id": "after", "type": "regular", "minutes": 60, "date": "2026-11-21" } ] },
+      "expect": { "cycle_bonus": 300 } },
+    { "name": "周期边界：末日 11-20 的正式课计入，次周期首日 11-21 不计入 → 30 节 300",
+      "period": { "period": { "key": "C2026-10-21" }, "lessons": [ "@fixture:n29",
+        { "id": "last", "type": "regular", "minutes": 60, "date": "2026-11-20" },
+        { "id": "after", "type": "regular", "minutes": 60, "date": "2026-11-21" } ] },
+      "expect": { "cycle_bonus": 300 } }
+  ]
+}

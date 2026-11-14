@@ -1,0 +1,95 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "user.draft",
+  "name": "验证样例 A：按月超课时（叠加两档）",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "正式课按年级时薪乘以课时（初中 85、高一 95、高二 100、高三 110 元/小时）；试听课不分年级，每节 40 元，与时长无关；本机构没有转化奖励课。鸽子课：正式课按正常上课金额的 30% 计薪，其他课型的鸽子课不计薪。每个自然月统计本机构正式课课时（不含鸽子课、试听课），超过 40 小时的部分每小时加 15 元，超过 80 小时的部分每小时再加 10 元（两档叠加；恰好 40 小时不加）。超课时奖励由老师结算后锁定。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [ { "key": "hourly", "label": "正式课时薪", "type": "money", "min": 0 } ],
+      "default": {
+        "junior_high": { "hourly": 85 },
+        "senior_1": { "hourly": 95 },
+        "senior_2": { "hourly": 100 },
+        "senior_3": { "hourly": 110 }
+      } },
+    { "key": "trialFee", "label": "试听课单价", "type": "money", "min": 0, "default": 40 },
+    { "key": "noShowRate", "label": "正式课鸽子课计薪比例", "type": "percent", "default": 30 },
+    { "key": "overtime", "label": "超课时奖励档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money", "min": 0 } ],
+      "default": [ { "from": 40, "add": 15 }, { "from": 80, "add": 10 } ] }
+  ],
+  "definitions": {
+    "monthRegularHours": { "sum": [ { "var": "period.lessons" },
+      { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] }, { "not": { "var": "item.lesson.noShow" } } ] },
+      { "var": "item.lesson.hours" } ] }
+  },
+  "periodDefinition": { "type": "calendar_month", "timezone": "account_frozen" },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课",
+      "amount": { "*": [ { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课", "amount": { "param": "trialFee" } },
+    "noShow": { "lineId": "no_show", "line": "鸽子课",
+      "amount": { "case": [ { "var": "lesson.type" },
+        "regular", { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] },
+        0 ] } }
+  },
+  "period": {
+    "lines": [
+      { "lineId": "overtime_bonus", "line": "超课时奖励", "mode": "add", "settlement": "lock_on_settle",
+        "amount": { "tiered": [ { "ref": "monthRegularHours" }, { "param": "overtime" }, "excess_only" ] },
+        "detail": { "ref": "monthRegularHours" } }
+    ]
+  },
+  "explain": [
+    { "forEach": "grades", "text": "{label}：正式课 {hourly} 元/小时。", "empty": "还没有填写年级时薪。" },
+    { "text": "试听课每节 {trialFee} 元；正式课鸽子课按正常金额的 {noShowRate}% 计薪，其他鸽子课不计薪。" },
+    { "forEach": "overtime", "text": "当月正式课超过 {from} 小时的部分每小时加 {add} 元（多档叠加）。" },
+    { "text": "超课时奖励结算后锁定；每条明细四舍五入到分。" }
+  ],
+  "fixtures": {
+    "h40": { "repeat": 20, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-10", "gradeKey": "senior_1" } },
+    "h80": { "repeat": 40, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-10", "gradeKey": "senior_1" } }
+  },
+  "tests": [
+    { "name": "正式课：高一 95 × 1.5 小时 = 142.5",
+      "session": { "lesson": { "type": "regular", "minutes": 90 }, "grade": { "key": "senior_1" } },
+      "expect": { "正式课": 142.5 } },
+    { "name": "试听课每节 40，与时长无关",
+      "session": { "lesson": { "type": "trial", "minutes": 30 }, "grade": { "key": "senior_3" } },
+      "expect": { "trial": 40 } },
+    { "name": "正式课鸽子课：初中 1 小时 85 的 30% = 25.5",
+      "session": { "lesson": { "type": "regular", "minutes": 60, "noShow": true }, "grade": { "key": "junior_high" } },
+      "expect": { "no_show": 25.5, "regular": null } },
+    { "name": "试听课鸽子课不计薪",
+      "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "grade": { "key": "junior_high" } },
+      "expect": { "no_show": 0 } },
+    { "name": "当月 39 小时：低于 40，奖励 0",
+      "month": { "key": "2026-11", "lessons": [ { "id": "a", "type": "regular", "minutes": 2340, "date": "2026-11-05" } ] },
+      "expect": { "overtime_bonus": 0 } },
+    { "name": "当月恰好 40 小时：奖励 0",
+      "month": { "key": "2026-11", "lessons": "@fixture:h40" },
+      "expect": { "overtime_bonus": 0 } },
+    { "name": "当月 60 小时：(60 − 40) × 15 = 300",
+      "month": { "key": "2026-11", "lessons": [ { "id": "a", "type": "regular", "minutes": 3600, "date": "2026-11-05" } ] },
+      "expect": { "overtime_bonus": 300 } },
+    { "name": "当月恰好 80 小时：40 × 15 = 600，第二档 0",
+      "month": { "key": "2026-11", "lessons": "@fixture:h80" },
+      "expect": { "overtime_bonus": 600 } },
+    { "name": "当月 81 小时：41 × 15 + 1 × 10 = 625",
+      "month": { "key": "2026-11", "lessons": [ "@fixture:h80",
+        { "id": "extra", "type": "regular", "minutes": 60, "date": "2026-11-20" } ] },
+      "expect": { "overtime_bonus": 625 } },
+    { "name": "口径与边界：11-01 与 11-30 计入（共 41 小时，奖励 15）；10-31、12-01、鸽子课、试听课不计入",
+      "month": { "key": "2026-11", "lessons": [
+        { "id": "first", "type": "regular", "minutes": 1200, "date": "2026-11-01" },
+        { "id": "last", "type": "regular", "minutes": 1260, "date": "2026-11-30" },
+        { "id": "before", "type": "regular", "minutes": 600, "date": "2026-10-31" },
+        { "id": "after", "type": "regular", "minutes": 600, "date": "2026-12-01" },
+        { "id": "noshow", "type": "regular", "minutes": 600, "date": "2026-11-12", "noShow": true },
+        { "id": "trial", "type": "trial", "minutes": 600, "date": "2026-11-13" } ] },
+      "expect": { "overtime_bonus": 15 } }
+  ]
+}

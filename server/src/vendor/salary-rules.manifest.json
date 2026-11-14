@@ -1,0 +1,162 @@
+{
+  "engine": "salary_rules",
+  "version": "1.0.0",
+  "language": 1,
+  "engineId": "salary_rules@1.0.0",
+  "dartSdk": "3.13.0",
+  "compile": "dart compile js -O2 --no-source-maps bin/salary_rules_js.dart",
+  "artifact": {
+    "file": "salary-rules.js",
+    "bytes": 365034,
+    "sha256": "0aef47e4051fc3e3b4d175df4df520ba0e5d3900a61a431debcf3f4d0a120c0f"
+  },
+  "sources": {
+    "sha256": "5a98afe4723cf45f4b7209c177ea00ccb19c0b39ea9629742b182a4a2b1ef35c",
+    "files": [
+      {
+        "path": "bin/salary_rules_js.dart",
+        "sha256": "aa6e25ff8747a49397aaa138e2da1ad6cda8caae65b9868f0ccd8b873407de77"
+      },
+      {
+        "path": "lib/legacy_convert.dart",
+        "sha256": "81c7b52071f367362ff9391ce998fd0c204514859826ce07074e081d16189d9f"
+      },
+      {
+        "path": "lib/salary_rules.dart",
+        "sha256": "38b3093ad42644e6954ea32f28537bcd29b939274a2d6722935210e6a95406d9"
+      },
+      {
+        "path": "lib/src/api.dart",
+        "sha256": "95b9d09053c8c94e20f5cc23eb74da85a762af62a7d3dd166edc9e7326a94745"
+      },
+      {
+        "path": "lib/src/calculator.dart",
+        "sha256": "3dd0b5cb0fe34a42a0beff3c8aaee76cfffd6185915956efe27b86d1e9d67186"
+      },
+      {
+        "path": "lib/src/compiler.dart",
+        "sha256": "8165fb86e2e1c48a3635c8580d87d462eea3f07effdce7e2d11aa774b904cc86"
+      },
+      {
+        "path": "lib/src/coverage.dart",
+        "sha256": "ced90f72805e14da947fe6d844c70c78cba9ab031fae4f6430368374d94d8f74"
+      },
+      {
+        "path": "lib/src/coverage_recorder.dart",
+        "sha256": "45f7c63531c5188607d1a507c892b8d6d14f9d5b786aeb4883175968dfd37aaa"
+      },
+      {
+        "path": "lib/src/dates.dart",
+        "sha256": "a9eb721e79e143dd4dfccbaf060f49cce9c4679868ccec6f0ee27cfd632db1fb"
+      },
+      {
+        "path": "lib/src/errors.dart",
+        "sha256": "8097b5484a8bf58944a155bc63befb3079c83fa4a6f8afcc446fc984fb048c92"
+      },
+      {
+        "path": "lib/src/explain.dart",
+        "sha256": "65e43be61f390ab41db45ddfb8a3301d0cf844ddc2d9c503a94a4e6101aa6d02"
+      },
+      {
+        "path": "lib/src/expr.dart",
+        "sha256": "3585de08770e4e8d16003c2c4bdf6b7ab2ee29795e1e9a61429398e696a7811c"
+      },
+      {
+        "path": "lib/src/facts.dart",
+        "sha256": "d9a60b5d3575b73342f7825a24b0a813806b134eebade86592292a409ae1c330"
+      },
+      {
+        "path": "lib/src/fixtures.dart",
+        "sha256": "9c81ac11149a97e8153e7f6fac62ceb58ae3dc285c72439bd6ffe4476b55eaf1"
+      },
+      {
+        "path": "lib/src/gates.dart",
+        "sha256": "82b0b9e10ef84d8ad857ec3497fa5804aa19beaa6aaa745c4b8affa684f7547c"
+      },
+      {
+        "path": "lib/src/hashing.dart",
+        "sha256": "cfe3dd211799a8dc6ff41f04f42704e1f6544680b17065a67c27f28ddb3be2ee"
+      },
+      {
+        "path": "lib/src/identity.dart",
+        "sha256": "6455b04cf5839f829eb7f46e79a38a7eec5b7f19c403affeef2d7d51282252b5"
+      },
+      {
+        "path": "lib/src/json.dart",
+        "sha256": "118e76fe4d5e4ffed78791805eecd73276df55dd562fd1b42763c8b53d425bbe"
+      },
+      {
+        "path": "lib/src/json_access.dart",
+        "sha256": "45d3f821d861cc6773586bdbbb7c25561b57a4bac38a9f6f4cbe54b40ea5f211"
+      },
+      {
+        "path": "lib/src/legacy_convert.dart",
+        "sha256": "0fad3624cabb89f4e0905e461abb0ec3eb95cad835a9115ef94c36c1de0c0695"
+      },
+      {
+        "path": "lib/src/limits.dart",
+        "sha256": "1e287d422df1737eae3fe13f3f4011c8218b5ed21d64b69abaaf674acb74ffa2"
+      },
+      {
+        "path": "lib/src/lines.dart",
+        "sha256": "ddf2ad185c565ae3a639471359564a23fdcc2383975c0521f5c793308da6fc8d"
+      },
+      {
+        "path": "lib/src/obligation_template.dart",
+        "sha256": "ae5ba5ee24e051630355061f7943361cab6681277e677f0e3995d55a2227deff"
+      },
+      {
+        "path": "lib/src/obligations.dart",
+        "sha256": "a56439051be0fdeb5e79d4fc5045b7d309e5a168cba2f9c90a5f8f9a1127069d"
+      },
+      {
+        "path": "lib/src/package.dart",
+        "sha256": "7959dd52a12e460ca76d4d5d1636d083775a18cae6cc5b81b2a7fab30249ca5d"
+      },
+      {
+        "path": "lib/src/params.dart",
+        "sha256": "d7a4fefcd61aaf78b3aaa464ff8decf193c0689374f57cfb317c7126fc89125f"
+      },
+      {
+        "path": "lib/src/period_definition.dart",
+        "sha256": "4d6753a94d1923e350fbba7660d08f034ad6e0a008a45a7b9f37ddc1e3e8e0d3"
+      },
+      {
+        "path": "lib/src/rational.dart",
+        "sha256": "cdeb45761bc681993479bfc16511b95368be996bd9a9ad1bb4b32beab21b4dd6"
+      },
+      {
+        "path": "lib/src/semantic_suite.dart",
+        "sha256": "c527f7c2521c76233590946618df6ff99c5def7260e7017bc916630b38bef9d1"
+      },
+      {
+        "path": "lib/src/sha256.dart",
+        "sha256": "2b3c126b6bffe6d87e64e44f9f6d27442f55d6115abf54b0853ca991f1292c03"
+      },
+      {
+        "path": "lib/src/test_runner.dart",
+        "sha256": "da151e313c6c238301622729ad43b27b3db3655c6d2d8e772fc7c8b8a2a70798"
+      },
+      {
+        "path": "lib/src/translate.dart",
+        "sha256": "d287b338ff3d7869355a2d3d686d9e49bb8c160e824eb44a089e404f71622435"
+      },
+      {
+        "path": "lib/src/trial.dart",
+        "sha256": "70580a88cde4ab408d152aebe5509158808f7c9616a4bc88b1d013b7b42fc985"
+      },
+      {
+        "path": "lib/src/values.dart",
+        "sha256": "8f551424003cb0915d6256a5b34d2edd65541202e9c7780e65d898466122ac76"
+      },
+      {
+        "path": "lib/src/versioning.dart",
+        "sha256": "a676ab03430cae89c2099100e36c97f552b96c4b8b95bb785069ad21aa362ed4"
+      },
+      {
+        "path": "pubspec.yaml",
+        "sha256": "d11bedccc0d153de0e0b5357b0f72e6cee4847dd90269d5b92f51b8678b3e230"
+      }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "fixture.ledger.group",
+  "name": "账本测试：计薪组合并超课时",
+  "version": "1.0.0",
+  "source": "user",
+  "scope": "group",
+  "description": "权威复算与账本测试用（非正式规则包）。计薪组级规则：组内全部机构条目当月正式课合计超过 3 小时的部分每小时 +20（与机构级「超课时奖励」同一 lineId，由计薪组唯一归属）；期间字段「当月绩效等级」为 A 时另发 50 元。",
+  "parameters": [
+    { "key": "overtime", "label": "组内超课时档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 3, "add": 20 } ] },
+    { "key": "levelBonus", "label": "绩效 A 级奖励", "type": "money", "default": 50 }
+  ],
+  "customFields": [
+    { "key": "level", "owner": "period", "type": "enum", "options": [ "A", "B" ], "label": "当月绩效等级" }
+  ],
+  "definitions": {
+    "itemRegular": { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] }, { "not": { "var": "item.lesson.noShow" } } ] }
+  },
+  "periodDefinition": { "type": "calendar_month", "timezone": "account_frozen", "closeDelayDays": 3 },
+  "period": {
+    "lines": [
+      { "lineId": "overtime_bonus", "line": "组内超课时奖励", "settlement": "lock_on_period_end",
+        "amount": { "tiered": [ { "sum": [ { "var": "period.groupLessons" }, { "ref": "itemRegular" }, { "var": "item.lesson.hours" } ] },
+                                { "param": "overtime" }, "excess_only" ] } },
+      { "lineId": "group_level_bonus", "line": "组绩效奖", "settlement": "lock_on_settle",
+        "amount": { "if": [ { "is_empty": { "field": "period.level" } }, 0,
+                            { "==": [ { "field": "period.level" }, "A" ] }, { "param": "levelBonus" }, 0 ] } }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "example.grade-hourly",
+  "name": "示例机构",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "有自定义时薪的学生按自定义时薪，否则按年级时薪；试听按年级试听价；新签转化按年级奖励课时；鸽子课按设定比例；当月非自定义时薪学生的正式课超过60课时的部分每小时加8元，超过100课时的部分每小时再加12元；月度奖励结算后锁定。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money" },
+        { "key": "trial", "label": "试听课单价", "type": "money" },
+        { "key": "rewardHours", "label": "新签转化奖励课时", "type": "hours" }
+      ],
+      "default": {} },
+    { "key": "noShowRate", "label": "鸽子课计薪比例", "type": "percent", "default": 50 },
+    { "key": "overtime", "label": "超课时奖励档位", "type": "tiers",
+      "default": [ { "from": 60, "add": 8 }, { "from": 100, "add": 12 } ] }
+  ],
+  "definitions": {
+    "hourly": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                        { "var": "student.customHourlyRate" } ] }
+  },
+  "periodDefinition": {
+    "type": "calendar_month",
+    "timezone": "account_frozen",
+    "closeDelayDays": 3
+  },
+  "session": {
+    "regular":          { "lineId": "regular", "line": "正式课",   "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "conversionReward": { "lineId": "conversion_reward", "line": "转化奖励", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.rewardHours" } ] } },
+    "trial":            { "lineId": "trial", "line": "试听课",   "amount": { "lookup": [ "grades", { "var": "grade.key" }, "trial" ] } },
+    "noShow":           { "lineId": "no_show", "line": "鸽子课",   "amount": { "*": [ { "var": "regularAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] } }
+  },
+  "conversionReward": {
+    "timing": "next_regular",
+    "pricingVersion": "origin",
+    "hours": { "if": [ { "==": [ { "var": "trial.kind" }, "new_sign" ] },
+                       { "lookup": [ "grades", { "var": "grade.key" }, "rewardHours" ] }, 0 ] }
+  },
+  "monthly": [
+    { "lineId": "overtime_bonus", "line": "超课时奖励", "mode": "add", "settlement": "lock_on_settle",
+      "amount": { "tiered": [
+        { "sum": [ { "var": "month.lessons" },
+                   { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] },
+                              { "not": { "var": "item.lesson.noShow" } },
+                              { "is_empty": { "var": "item.student.customHourlyRate" } } ] },
+                   { "var": "item.lesson.hours" } ] },
+        { "param": "overtime" }, "excess_only" ] } }
+  ],
+  "fixtures": {
+    "regular-120h": { "repeat": 60, "lesson": { "type": "regular", "minutes": 120, "date": "2026-11-02", "utc": "2026-11-02T02:00:00Z" } }
+  },
+  "tests": [
+    { "name": "当月正式课120课时", "month": { "key": "2026-11", "lessons": "@fixture:regular-120h" }, "expect": { "超课时奖励": 720 } },
+    { "name": "自定义时薪学生", "session": { "lesson": { "type": "regular", "hours": 2 }, "student": { "customHourlyRate": 150 } }, "expect": { "正式课": 300 } }
+  ]
+}

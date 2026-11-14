@@ -1,0 +1,13 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart
+00:00 +0: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:00 +1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:01 +2: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unbound email prompts after entry and can be deferred
+00:01 +3: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unbound email prompts after entry and can be deferred
+00:01 +4: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:01 +5: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:01 +6: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: custom shortcuts are stored in the cloud account snapshot
+00:01 +7: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unpaid account sees read-only data and cannot upload
+00:01 +8: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: membership expiry replaces editable shell with read-only view
+00:02 +9: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:02 +10: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:02 +11: All tests passed!

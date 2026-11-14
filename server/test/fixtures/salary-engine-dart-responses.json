@@ -1,0 +1,1420 @@
+{
+  "engineId": "salary_rules@1.0.0",
+  "dartSdk": "3.13.0",
+  "sourceSha256": "5a98afe4723cf45f4b7209c177ea00ccb19c0b39ea9629742b182a4a2b1ef35c",
+  "responses": {
+    "ai-authored/fixed-cycle-bonus.ttmrule#canonical": {
+      "request": "77fad61b23c4b3e2f12e70703aed52256372893d884a8fd1fad106c78b4538c4",
+      "response": "e858d6998f9ca68cdb719a0f1399bb432c1d4864b18c849fa2972c1265eac3b3",
+      "ok": true
+    },
+    "ai-authored/fixed-cycle-bonus.ttmrule#gate:authored": {
+      "request": "fd270ae23b410e1497427430a0ec63300270e584d05085ddf08f7da31514f88e",
+      "response": "d5a23cb47ee49ae64b9968c942a485fbd83af2ab356754b4fac23df497d1d685",
+      "ok": true
+    },
+    "ai-authored/fixed-cycle-bonus.ttmrule#gate:file": {
+      "request": "fb8fcd8865f2ff75c944eb07293386a58ab64713d2477c244c985b48ba576a3d",
+      "response": "cc16554267cd5fcdfae6be538d16858dc0c5753ece6f64b0a3e698b9f91e9f5d",
+      "ok": true
+    },
+    "ai-authored/fixed-cycle-bonus.ttmrule#identity": {
+      "request": "b4187692e45ee6d91eb520f5fe640682c4e76cce4dfd4e6d0b7d01be80131103",
+      "response": "5347458d3c4930607719e865d4e8e5a3a2916825c229b03f57696966e85377ab",
+      "ok": true
+    },
+    "ai-authored/fixed-cycle-bonus.ttmrule#runTests": {
+      "request": "3e852002fbc3b4a8c84a205be5bf7ada05e46bb883d2c447ffd878ffe800763f",
+      "response": "3907279fdff154eef6ac1ccdfba63ba4caead3d5ab354fa3c08e84a36b58800b",
+      "ok": true
+    },
+    "ai-authored/monthly-overtime.ttmrule#canonical": {
+      "request": "0c9bc644789635e46fe2f005e006b9dfb63c0b9f6ee72a5ff1bc90f167d01806",
+      "response": "674b868e9f30d83bd6916feac6b14216e0933926c1b58e9ccfa45aa1d803d595",
+      "ok": true
+    },
+    "ai-authored/monthly-overtime.ttmrule#gate:authored": {
+      "request": "b0b380adb3ac5cbdd0b5960cf3058c6f384199e9e18536afa0cb8a652ff0bc45",
+      "response": "585f915ee757ee299c58a65a9171ab2fac0b46f0fd253510b156e4703fc1a3b9",
+      "ok": true
+    },
+    "ai-authored/monthly-overtime.ttmrule#gate:file": {
+      "request": "b26d64713d1571b2bbbf359cf2459b1fc60c2897a3271e922e6474e2f53a358f",
+      "response": "86066b247b35a6b7a17b148bc6fae3631d9a57468038177ea18be36a6e34d762",
+      "ok": true
+    },
+    "ai-authored/monthly-overtime.ttmrule#identity": {
+      "request": "64fecb76a3ebc318bf203926854c3c35ad6983730e9a09d48fc5a080842ff7c0",
+      "response": "b9584ae8f891de76cc694d0a72873142b9150eef393ee9ec09325ec2d94de4eb",
+      "ok": true
+    },
+    "ai-authored/monthly-overtime.ttmrule#runTests": {
+      "request": "33d10c09a7e6f87e04f25eed06f9b0a5483dc29571940b983e93703157269da2",
+      "response": "af565bba72bf2ca5367f813e2ff0f66b4904ccbef6fdbbbc0f975d128bdbc0fd",
+      "ok": true
+    },
+    "ai-authored/nth-lesson-reward.ttmrule#canonical": {
+      "request": "6f8cb917d1bd92a05f363fd66c92f6082c636fef15d3cb64a1a6484dcb2e3afd",
+      "response": "de829e31533a0d4d834ff43e4b83eeec5e2cb0e9cc0b552b395edb97ce7834e8",
+      "ok": true
+    },
+    "ai-authored/nth-lesson-reward.ttmrule#gate:authored": {
+      "request": "c529bf44fdd82ae66e19c8fb319a07e24402d5e982bb272fb7a699e5f059e06d",
+      "response": "493182192c44d44b4148d72c6850043263e54573af644f10c3d149c9b067d6bd",
+      "ok": true
+    },
+    "ai-authored/nth-lesson-reward.ttmrule#gate:file": {
+      "request": "8573a6e55f31d88dfce4f534daa10954de75450b60d182a5c97c23b978e36d07",
+      "response": "fac949e12f2510eb2a443e65e98bb6775b78a66465ee226ccb7e156aa7de49b1",
+      "ok": true
+    },
+    "ai-authored/nth-lesson-reward.ttmrule#identity": {
+      "request": "242140234d1436649cffd4e9789b7a91e07e790f382399ec9e84f9e36d932f1f",
+      "response": "80514de445d8185ec397a3140427a34607be239ea271e4b709e6a3459e43254c",
+      "ok": true
+    },
+    "ai-authored/nth-lesson-reward.ttmrule#runTests": {
+      "request": "50b2d0d420b96812d2c58af0b5f2d283cc10fb5df79d27d318f4d874f750b340",
+      "response": "455abf1a2d0063ac037bf88f61b57bf4da9b07d24b67028c63586a91a9c8c56e",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#periodFor：按日期确定季度与锁定日": {
+      "request": "2c545465c4cd0ab38a4df9d2e840b0a69fab0cece3823b7b0680b4e7c4039147",
+      "response": "98c3a092f6481657bf84b093e65773a11f43902bae24f1157ae410b21eed848a",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#季度边界：[10-01, 次年 01-01)，期末后 5 天锁定": {
+      "request": "3bf7b4bb072828760bfaf5b56a90439ca9c10bf09db54977d4a895b42c6ccb0d",
+      "response": "5b294449525c85c05e9c63401c4a721b9faa9ee5169d7ecb57a384331e496f7c",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#扣款明细：kind=deduction 允许负数并带原因": {
+      "request": "5637adbeaabe4769a42fc77617a66464b5dba4a26ae529695a65c72f0e121716",
+      "response": "34c46f26677c56b8d76fcdd8a0f6b9495ac43f5069a3fe0ccd25d063abd06214",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#期间键与边界不对齐：报错": {
+      "request": "739ae3d22bbd643856f7f67289e4b5a3e3747bb3193c3b945a6fb75ffc4bec50",
+      "response": "97df8f3fd9964df01732b412351dcdbdffb8469042b2c5279245d8a3d8eef23d",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_PERIOD），位置 /input/key：期间键「2026-Q5」格式不正确，calendar_quarter 的期间键形如 2026-Q4",
+        "code": "E_PERIOD",
+        "message": "期间键「2026-Q5」格式不正确，calendar_quarter 的期间键形如 2026-Q4",
+        "path": "/input/key",
+        "via": []
+      }
+    },
+    "capability-generic-stages.cases.json#权益：分 3 次兑现，第 2、3 节正式课各兑现 2 小时，按兑现时修订计价；30 天到期作废剩余": {
+      "request": "4fd0b0ea5ef34853f5639a8df41fd9fb791c1e08248d62b6b73429cad16756dd",
+      "response": "1885ed1b6137878d15c696ef3a67694d919780afa33ce9391d59997d77d1000f",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#权益：删除来源试听——取消剩余，已结算兑现冲销，未结算兑现撤销": {
+      "request": "08b63941ade1e6cf1d8c3ef9948de7d9dc9919be13865341403c289b57dd9f00",
+      "response": "80132a980ea6086861c02e5154f903c907461e9f48ad40ce108ed39031e25a21",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#权益：同一学生两项权益同时满足，按创建时间依次、每节课只兑现一项": {
+      "request": "bd8a95163fb0625811438b41e5082288bde50f9cb0e5623afaab7206bd330f2b",
+      "response": "9847fee3af59575f4363bae8c9bc7d6816b444f52830908d3a5c75778e40f21e",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#权益：学生换机构按声明保留": {
+      "request": "1faa58cd6ead4435aa943112f0634e2aa73a3fcc4952a986dce939599ab6288a",
+      "response": "5c6bf4facb400c74da784864123269b3914675f67536511e607572e97f9113fa",
+      "ok": true
+    },
+    "capability-generic-stages.cases.json#规则声明了 Asia/Shanghai，期间按其他时区请求：报错": {
+      "request": "3e9c478340444973884db472bc58d8a677e8bcf0b84fc959573b1c02cd4a5832",
+      "response": "a898912b6df6227008661ea1ee5d9e6136ff09e99ff6cde005773d73d9a94304",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_TIMEZONE），位置 /input/timezone：规则要求期间时区为 Asia/Shanghai，输入的期间时区是 Asia/Tokyo",
+        "code": "E_TIMEZONE",
+        "message": "规则要求期间时区为 Asia/Shanghai，输入的期间时区是 Asia/Tokyo",
+        "path": "/input/timezone",
+        "via": []
+      }
+    },
+    "capability-generic-stages.cases.json#课次冻结的时区与规则时区不同：引擎不换算，报错": {
+      "request": "a26902b8e6250b37c5a78ec6d5759cbd0e100f449595ac453e10f519ed320f5e",
+      "response": "de92c75bd2a7318a30a62bf730ad04e3865ac57fa9130ae55ecc4abaa3931927",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_TIMEZONE），位置 /input/lessons/0/timezone：课次「a」冻结的时区是 Asia/Tokyo，规则要求按 Asia/Shanghai 归期；引擎不做时区换算",
+        "code": "E_TIMEZONE",
+        "message": "课次「a」冻结的时区是 Asia/Tokyo，规则要求按 Asia/Shanghai 归期；引擎不做时区换算",
+        "path": "/input/lessons/0/timezone",
+        "via": []
+      }
+    },
+    "capability-generic-stages.ttmrule#runTests": {
+      "request": "cd065211d47f97731b22705718bdcdba479e11625c79f479f4d64c150abdc924",
+      "response": "e8ed73eaa6f6552113a17e0d774af48e77b2cd5d33ce7a86339cf72150d886b3",
+      "ok": true
+    },
+    "capability-grade-hourly.ttmrule#runTests": {
+      "request": "6333a620180fc41c676b782a3d50b1b088fdfb70f08de477d0b8980d091fd577",
+      "response": "3c9cf9d53d3dc653ae5dbb7f51cb71d66be46f16362d242580af6a6511724c3c",
+      "ok": true
+    },
+    "capability-ruixue.cases.json#同一时刻两节课跨过累计门槛：按计价键逐条累计，互相计入": {
+      "request": "facddc354ece804aee79a043a15b0aa3c98c802bac72f00b660e0a90b1bdfee4",
+      "response": "edcdc408b52125724d7ef19f41e81c122242e0c7e0658b628e58a83078bd5193",
+      "ok": true
+    },
+    "capability-ruixue.cases.json#同一时刻按逻辑时钟排序优先于 UUID": {
+      "request": "4721adaecf27925f9e4f29e42117e0332765aa5065c45a9fc9dd9e218a41e785",
+      "response": "e5412adc489ebc54a80ef2cb4ada20cdd687fd909794f87a7c957d841338de1f",
+      "ok": true
+    },
+    "capability-ruixue.cases.json#计价键完全相同的两节课：报错（无法确定先后）": {
+      "request": "0594da2c02cda1f775b87816045e2796421948040595d8252765086c00f4eba4",
+      "response": "9902b6565707332c022536082c6fe72726486c68fe66b2ed6d4ff5adda916948",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_INPUT），位置 /input/lessons/1：课次「b」与「a」的计价键完全相同，无法确定先后",
+        "code": "E_INPUT",
+        "message": "课次「b」与「a」的计价键完全相同，无法确定先后",
+        "path": "/input/lessons/1",
+        "via": []
+      }
+    },
+    "capability-ruixue.cases.json#试听、鸽子课、转化奖励课和其他机构历史课的累计口径": {
+      "request": "49327cf713b9568b571e76a7ae9e9e5d3d13ad08cf2cbe7e996d284bc338e2a2",
+      "response": "62e39c87594949c3b11c61ed6f2a6a1c43511d72be050d0d4efa818bed6d01ac",
+      "ok": true
+    },
+    "capability-ruixue.ttmrule#runTests": {
+      "request": "e6e63910e913897990c9e249774ab6abf2959760ec6f9e9db04677dfaa962e2d",
+      "response": "90eaef8f3d4fc9db16aed6fa9349f1e9916ca8c57b42653a6a86a5087c4396b1",
+      "ok": true
+    },
+    "capability-wenxiaoxing-fulltime.cases.json#替代按课计薪：列出被期间金额替代的正式课；阶梯明细逐段可见": {
+      "request": "9a6746232435d8bb39489e39e7c0fda466860f90c2a973724409461ad427abf6",
+      "response": "d4d083ac5e7e82dd543cf22f3a46e0028d66aac7aeb2248152a377d5496551de",
+      "ok": true
+    },
+    "capability-wenxiaoxing-fulltime.cases.json#规则包没有声明鸽子课处理：正式课鸽子课不产生薪资": {
+      "request": "d2d34576d8348a7c2e486bcb77efef092d6e2d8f2a256bf59557d708d473204b",
+      "response": "788bb1fc0bf6517258942537fdf6322a8893f2b99eb20668fd10d2c9ddceb9d4",
+      "ok": true
+    },
+    "capability-wenxiaoxing-fulltime.cases.json#规则包没有声明鸽子课处理：试听课鸽子课同样不产生薪资": {
+      "request": "e703729855cbc7efe38bbc4fb2bd8ccd69fcaec6f0905c979340fd6ad6f964dd",
+      "response": "136c901a81fa7620e999c773091a2decb067ad8dc5942c10449fe8cead2348bf",
+      "ok": true
+    },
+    "capability-wenxiaoxing-fulltime.cases.json#静态检查：check 返回结构摘要": {
+      "request": "034290e3051d45fe7b36186ccde0ed82d7c95509f8c2bd65286ffbb2f51b2f92",
+      "response": "24064415318d46984e94e6a84e72cb7f8080298621aec7f3ebed4ca8c8154696",
+      "ok": true
+    },
+    "capability-wenxiaoxing-fulltime.ttmrule#runTests": {
+      "request": "5523473c3c425ca17a41691a86e2887cdb06a53bba7785993a1ba7334305becd",
+      "response": "3e5a167f181a98d30138b39908a0649c37182d3d4db8ae8977cf9ca6f69d075e",
+      "ok": true
+    },
+    "capability-wenxiaoxing-parttime.ttmrule#runTests": {
+      "request": "f4d6caf8164e2c629bde2a656d2c5bf8d288b2840dc44b5d7da38f2822c672ab",
+      "response": "33348041becb3d98df0fb13a6d16cdc57c8b6f46a23845ed83cec124bb6ff497",
+      "ok": true
+    },
+    "docs/v1/guide.md:1005#block": {
+      "request": "da4eb5cb97bc4323f49e02e3a5dcf5507654dace49ac4a93f45bd3cfb99cea10",
+      "response": "74f8b95ea14644eaf97c550c47c24b85b725ed28095828e17adaa7a68e92b208",
+      "ok": true
+    },
+    "docs/v1/guide.md:1019#block": {
+      "request": "dc5f1f5355c7beeb3f643fab04f0a8931825460bb0af9642dbb0cf6a8a0babf6",
+      "response": "a03df40cd7f6a23f33af53e6626827f5a12d2939b8cd1500c41091f1b40b482b",
+      "ok": true
+    },
+    "docs/v1/guide.md:1034#block": {
+      "request": "5ad78ac9936cd906ced111042d7819a6e136f7d1428ff04ad1ea37fee8448502",
+      "response": "a08274e8a6aff65988cf3513ea095437e72bf7009a0c1e71440719ad41109ef7",
+      "ok": true
+    },
+    "docs/v1/guide.md:1044#block": {
+      "request": "d7533f6c1f02219a96ab5e7a21b0520f58da3dfc0c2d2c7ba6b030332ecc62fd",
+      "response": "3607accaa6e716cc69e563109778a75964cc8ed09559b7448ce1a0c30a804224",
+      "ok": true
+    },
+    "docs/v1/guide.md:1055#block": {
+      "request": "8cd3a60cd0e52e81d668c59a6b7599a48239444a322364c2cfdf2deb7cbea02f",
+      "response": "6d14fa53752bc2a83e39e0c4ce8463b22b7058a3eb86a19926bf0c8655758884",
+      "ok": true
+    },
+    "docs/v1/guide.md:1068#block": {
+      "request": "fd5ec06ac94d2385c7bf2b1db8965c583813d788d954bece5d95b8c78a964440",
+      "response": "844b9873ca47c367bd54ba2d72fe0a8338c6dd1680af134aaedf26e5a522b25a",
+      "ok": true
+    },
+    "docs/v1/guide.md:1082#block": {
+      "request": "8fb56f774b27f4558d1d5edc0ed0fb17b3b48649f295df3541e66f43ef0b3061",
+      "response": "ba13144507bd903842fc5feab7933c5eafcd0f3608ffe2d8c16ddb0d79e3d65b",
+      "ok": true
+    },
+    "docs/v1/guide.md:109#gate": {
+      "request": "bcf3b0809d252b9c156479bb2a44c9838707e9cfb7d2b47bf563600d98c973ca",
+      "response": "7d9eda90c01cc069460c7db0ed8e48724785498ec36936406b484697414ccd15",
+      "ok": true
+    },
+    "docs/v1/guide.md:1098#block": {
+      "request": "76437fee676d2376d49321feb6a9b94bba124c080cf48c11d290b79037713b02",
+      "response": "f895155cbc9394af7a166bd61060467ffc8fefd3d952d4c40bfbabae39407206",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_ALLOCATE_UNCOVERED），位置 /period/lines/0/amount/sum/0/allocate/2：分组「junior_high」从 0 到 30 的数量没有被区间表完整覆盖；区间表应从 0 起连续覆盖全部数量",
+        "code": "E_ALLOCATE_UNCOVERED",
+        "message": "分组「junior_high」从 0 到 30 的数量没有被区间表完整覆盖；区间表应从 0 起连续覆盖全部数量",
+        "path": "/period/lines/0/amount/sum/0/allocate/2",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:1110#block": {
+      "request": "94c9eed74a728bc12294682e466d0d903a5e9deac74927ecead7f43ef834edcc",
+      "response": "34bd0ed6e9709c3f8f31f11461905433aa0903f2bec41bad4d996240a87ccd7e",
+      "ok": true
+    },
+    "docs/v1/guide.md:1116#block": {
+      "request": "29fdeb2df130b7952750b21ff1285937d688c010f8411a92ff7805f3db6746e2",
+      "response": "c43e97145598ace904c076f2c9f1eea41a8a42ee61ba1371c41fd7b475f49619",
+      "ok": true
+    },
+    "docs/v1/guide.md:1127#block": {
+      "request": "05780af7ecd3a11cb5cf710c42a3f4eba78193646dde8129078774db8f99fdc8",
+      "response": "de895e3082c1b10a630a045027002495c6f59cf717247e708f8aa57a78bd3e70",
+      "ok": true
+    },
+    "docs/v1/guide.md:1135#block": {
+      "request": "5c8638e243b15eba67874616a4711d59e706261722d3993330ddea0cc6df416f",
+      "response": "bbb0b9c03398b3f66c43ea54dc3d82bced9f8ae6277cd3925cd237b0eb79f4fb",
+      "ok": true
+    },
+    "docs/v1/guide.md:1141#block": {
+      "request": "b0efaf8cbc84836ce70e405c8f9bd3432cd6c2f4704d98a0f6beb80c7ff22884",
+      "response": "4b82ceadb4965ac4c8a2c104e5860c562d9f1410393b11707c0b32ccc2146ff3",
+      "ok": true
+    },
+    "docs/v1/guide.md:1149#block": {
+      "request": "55d52a276defbddb1e117b0985f3abeb11b544b6bc3d29d6429ae75af62dbd72",
+      "response": "3dad6ba24646babd429e4ccefa9472fb0f895f9a1e53a52029fa3a816e31dfcc",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_RECURSION），位置 /session/regular/amount：normalAmount 只能在鸽子课（noShow）分支中使用；单节课正式课分支读取它会形成递归或无意义的引用",
+        "code": "E_RECURSION",
+        "message": "normalAmount 只能在鸽子课（noShow）分支中使用；单节课正式课分支读取它会形成递归或无意义的引用",
+        "path": "/session/regular/amount",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:1172#block": {
+      "request": "e4bb5d54ef293915f8b4d15b3c62e0f5df84562605e436567141d453eb070c4d",
+      "response": "1376b50534f455554fa37ecd557898e22d927723292e3982f908cc48d36860c3",
+      "ok": true
+    },
+    "docs/v1/guide.md:1178#block": {
+      "request": "416039804c25d65c45991dac4a828fdf28b37ae0cd6904fadbffe83649ea4203",
+      "response": "2df7f4600d1930012412ceb56ee54c7eb61be4c5ed1351af42771e8147b46bde",
+      "ok": true
+    },
+    "docs/v1/guide.md:1186#block": {
+      "request": "2a0dc23b596fca6ec68d43f51935d7651e3a896192fdb7d4d095850b80e4606d",
+      "response": "2a690dba21c949b4559ce57e28c43b1bd9e88406e08031c791f382b97fd0ec33",
+      "ok": true
+    },
+    "docs/v1/guide.md:1278#gate": {
+      "request": "c2e1b762497ba43348cb414bcca68b5eb16d742c0e315fb59152bac590e408fa",
+      "response": "fa8dd37c345ae8396c35b9e4aa57ebea7af020b91e7e9ec11e5cd431fd23a3b4",
+      "ok": true
+    },
+    "docs/v1/guide.md:1340#gate": {
+      "request": "d6f6c1334b6b4e142221d01752ce338c404b52ccb4bee36f94b9c37eec2d5fc9",
+      "response": "1c27d7159c76d41b753f9dc27acd05fb82c5afe2035a59e6b82c15185c14f060",
+      "ok": true
+    },
+    "docs/v1/guide.md:1473#gate": {
+      "request": "9c39fe92c5d1316be832dcfa673d3a0b9ab60b41bf2acc29bef82d28ab99dca0",
+      "response": "5136a964d8eb4f666b821929a04a55172fb4fc5a2c9c8ecf315a35498e4ea7ac",
+      "ok": true
+    },
+    "docs/v1/guide.md:1594#gate": {
+      "request": "8bf79fafd90e18ff3cbbacbe65deada55e9b9ec8f8f6e95a1ad8a91da45d1354",
+      "response": "febaa21ee1dd204b20382fa26d4a40ef2cfa5c3ff5b45e7b1f8425680b02a62f",
+      "ok": true
+    },
+    "docs/v1/guide.md:1780#gate": {
+      "request": "5969e1fdb37606ab54cd335f335c51665332a5d05c8cf1a036bc9e1cb3fccc80",
+      "response": "eb5bec3aaa1fbb546b7e2784c07183c06da2739c7cb4915c2bf22a22a5aca2c1",
+      "ok": true
+    },
+    "docs/v1/guide.md:1978#gate": {
+      "request": "8188ee32b5ab09738390c01e4ef7b8596bd7c4afc133e282885cad333a231903",
+      "response": "fddd4ff902b595144c6c8784fbf4ae7e626b5c8f10e8ce5013cdd558c21b1c76",
+      "ok": true
+    },
+    "docs/v1/guide.md:2171#gate": {
+      "request": "545ec25282d47f2fa52e4adb724a36d9c7f3428bafab5d0b72263d346bdb634b",
+      "response": "3dfe2da05c7f6c97c671fcecf9c490d9145c8cca5d75ad75e5d0a8f731a6e87e",
+      "ok": true
+    },
+    "docs/v1/guide.md:2181#gate": {
+      "request": "948531b343893989c1b86bdbfea67b01e51fbd0f85bc24e4b4d008c333cf6753",
+      "response": "2c7085a841df459f206ef7674e148075d062dbb060379b3a9f6aea6d3579786f",
+      "ok": true
+    },
+    "docs/v1/guide.md:2191#gate": {
+      "request": "31803e2d7d6a72e08b27ba26de2970afc52d533a79f3b1a684b564ac3047286e",
+      "response": "0df3e9a6c8c2603bb8177e1aca012673e0693a18f764aff3845c64ccf0d883da",
+      "ok": true
+    },
+    "docs/v1/guide.md:2208#gate": {
+      "request": "f21499a319a6168ea78d9640bba9acf2c336f68befd58664fae4d8c05ec269b9",
+      "response": "125303d2ac8086c8f83cc1010e439b9d49b7281a0a7830558f58071f09a87014",
+      "ok": true
+    },
+    "docs/v1/guide.md:2225#gate": {
+      "request": "aae3cdf9951761578ded554c77ba39ac000038a65c042afed04861560966d579",
+      "response": "b362b667fd21c0756aa3bc76f34e6066b67c711025854546861db3236c11386c",
+      "ok": true
+    },
+    "docs/v1/guide.md:647#block": {
+      "request": "9d3f30ab6768e9068bf0be7f84914f06435168d0ee98105bf21ab48855170ec8",
+      "response": "36fd12f553b4544ce1a6fb7de817f884678ab299801cb91a1ce128e0d046dfae",
+      "ok": true
+    },
+    "docs/v1/guide.md:655#block": {
+      "request": "131fe28a15f542b07e797940ce6abd9c4dca72d5f1bf4f981754088d95e82dc2",
+      "response": "143e03f59ff217f7fade067f216f9ab813a65ea7a1e7523051db07c93dfae680",
+      "ok": true
+    },
+    "docs/v1/guide.md:663#block": {
+      "request": "a284f7b56c8734a41bb0783e8cfd0d5c5dd9c2580a64321c4d7380f3d255e3ec",
+      "response": "eb1187dd9a501ec8af8a82d37ba392ef064d972099fab07d3c5eeaa11aec6475",
+      "ok": true
+    },
+    "docs/v1/guide.md:671#block": {
+      "request": "7a03b429c3eedaf955f232fceac3321512a105513c6d4ab3ee4718a9a647929d",
+      "response": "073a73dbeefb116e55afd71870b86c97aad819fd1fd16654b4046ff5417474a7",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_UNKNOWN_VAR），位置 /session/regular/amount：没有名为「lesson.price」的框架数据；请查看官方数据清单",
+        "code": "E_UNKNOWN_VAR",
+        "message": "没有名为「lesson.price」的框架数据；请查看官方数据清单",
+        "path": "/session/regular/amount",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:679#block": {
+      "request": "0e70cf3a904f92d27608e9aad7fc64bfe38a2cfc69a0b5acac7345b21ee59ca7",
+      "response": "66d9ab2d084e1a4f9d23a56dbee29017cc60fc32c5d39308d709823819950ef0",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_VAR_NOT_AVAILABLE），位置 /session/regular/amount/count/0：「period.lessons」不能在单节课正式课分支中使用",
+        "code": "E_VAR_NOT_AVAILABLE",
+        "message": "「period.lessons」不能在单节课正式课分支中使用",
+        "path": "/session/regular/amount/count/0",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:687#block": {
+      "request": "853c080c9b491841fc7fb9607ca6a1cce6f89617c2b07e11511e6d4c12a7e3ed",
+      "response": "13cbeec8cca6b3747198d3c5173b10d427b256c5f4c6ae602d61dbf9c85190b7",
+      "ok": true
+    },
+    "docs/v1/guide.md:695#block": {
+      "request": "ce10ec2ec9a27d6d43cb86af36981235e870448bef2880344fda85dd6a9e7f27",
+      "response": "bd747e6b66ab7accfa9e746436a4928801d821b582fdbbd0b1b4c3182243f49d",
+      "ok": true
+    },
+    "docs/v1/guide.md:703#block": {
+      "request": "d86305a5a885373d9a9018b5963ca7bc137e6d6e85999e535a3429eaa2af7dab",
+      "response": "b3e4a3513041aa4b8b6a2e32e45bb275ee8cdfebccb62e0f3915fded158992cf",
+      "ok": true
+    },
+    "docs/v1/guide.md:712#block": {
+      "request": "1d1613787def19baa0177f396acbe310f949fed9c5aa9843a6d2e6674efeb504",
+      "response": "66992bef86e66af637bdf3dc953c17232988079190c257ac7160aabc6baaf20e",
+      "ok": true
+    },
+    "docs/v1/guide.md:720#block": {
+      "request": "390b2a5936cadf27f68eb143ff0771350a0be00b52fe6aa4af0151739030746a",
+      "response": "4924f5e52daf01e1b417347969541767a7537ee3492ff0fd60a6c51c5ebc69e2",
+      "ok": true
+    },
+    "docs/v1/guide.md:726#block": {
+      "request": "a7c0b60d4de320c3cf825028ca7936a32bb8d9b80943a51bcce17ec034e908d4",
+      "response": "054e51c202648776e68bfd6f476170343c1c7d7ad72fd3bc2e1471f44b229c39",
+      "ok": true
+    },
+    "docs/v1/guide.md:734#block": {
+      "request": "ac7a733fd6a146e6bcb57d38ae23e24a485b4da8b8bcb0c02133b2d3e0d005be",
+      "response": "be087199c8c0f7fa4e2970b1401703d52d81f4ff11a9a9ec68622ee88f862bf9",
+      "ok": true
+    },
+    "docs/v1/guide.md:740#block": {
+      "request": "bf030bd183637f4dc2575ba893e12da8570e1faa2bf083c5288ca641eb215e03",
+      "response": "925e1510330835b2edc16733ccec1c95afead22629ae6e1fd3d507bf563ea292",
+      "ok": true
+    },
+    "docs/v1/guide.md:748#block": {
+      "request": "8028c2b8cf17f540446ae7e7c6096cca90bf5385d5cd1a1b0a46c0fbd423df3c",
+      "response": "cf016684b783089b503e2b03dbde8834306f331edb856b1fe615308330bc8065",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_DIV_ZERO），位置 /session/regular/amount/~1/1：除数为 0（在「/」运算中），请先判断除数是否为 0",
+        "code": "E_DIV_ZERO",
+        "message": "除数为 0（在「/」运算中），请先判断除数是否为 0",
+        "path": "/session/regular/amount/~1/1",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:756#block": {
+      "request": "d4a36614581e4b9c792c8f8664aef2b0595f033c5340da515f0580c72c6bb8f7",
+      "response": "88c8fd1694c2e92fb9e0073f48140218bd5e02fc78e0d134c7181a54b97e2cd6",
+      "ok": true
+    },
+    "docs/v1/guide.md:762#block": {
+      "request": "f4bcb65dbf9badc944ed369561220c6ab840c2920891067f8b8813a19f6f1222",
+      "response": "e2e0e48105c5875971d11e80436084ab8fcb66e76b742b64e7884773694dfe15",
+      "ok": true
+    },
+    "docs/v1/guide.md:770#block": {
+      "request": "71a128796d04b2e4bf5661eded5f3f6c3908dd242330069d4f2dc8a509b98e3a",
+      "response": "aa16cada9ae179b2f03f965bcd3a0607b22ba529d90ea2fc06c7974e595e51ee",
+      "ok": true
+    },
+    "docs/v1/guide.md:776#block": {
+      "request": "ed32c0c4710e3d112513b864d2a4ab08a2c7da856d1585bd15b131caa2501a0d",
+      "response": "5cdc1f87a06ecee1cb2f0f15246fd46679d2aa126151aadd4ce445ec3199d4e9",
+      "ok": true
+    },
+    "docs/v1/guide.md:784#block": {
+      "request": "ab4cdfea22bf32c03a8a6f972ede4f6e3239b03926cf6ece0b0362a4994cdcd6",
+      "response": "be2505fa8afd5dcbbd8a60b55b2466fcd6887ba72a623c7151b06f66678d5670",
+      "ok": true
+    },
+    "docs/v1/guide.md:792#block": {
+      "request": "3101a1607f2341e01674ef7d54e08ea449132dd016af1105d939fd4bf0aa7f8a",
+      "response": "e27ed393ab1e906143f4f7b89111007dfcdaa5f15de866a3065eac49c1c70306",
+      "ok": true
+    },
+    "docs/v1/guide.md:801#block": {
+      "request": "33b4791b2f9db22e523d4e5199b77c871ccbd6d3e7b6d3af1696a4c923b41bff",
+      "response": "06b1c6c54b429c8bc4834e2c9d298c28ed080023c45686d751b8fd17fef5490a",
+      "ok": true
+    },
+    "docs/v1/guide.md:808#block": {
+      "request": "8a182dc809698012aadf42c0ae4598a4283f7701bbbca5abab8a5da6ca4bf88a",
+      "response": "0093f9db88823c3710e2176013959e0c745e32554e54539f29db665d2cab461a",
+      "ok": true
+    },
+    "docs/v1/guide.md:817#block": {
+      "request": "a6ebbe7650b9ca7ae910f4900f30e1382549dbd9f50b61bae66fd138d7128d58",
+      "response": "6f5c010a093c7dc59a01d8f81c14ae3ca63b88ccdbba9a0921c7add2ef281114",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_TYPE），位置 /session/regular/amount：「==」两边类型不同：数值 与 文本",
+        "code": "E_TYPE",
+        "message": "「==」两边类型不同：数值 与 文本",
+        "path": "/session/regular/amount",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:823#block": {
+      "request": "554d6e07682b6220d5374fab22ccbd60c881f78b579b589135a310526d282a5b",
+      "response": "48ba06903bafacc311e78ba846d826e18d2ed972585794f3026fbffa9e1aa256",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_NULL），位置 /session/regular/amount/>/0：「>」比较的左边是空值；空值不能直接比较，请先用 is_empty 判断",
+        "code": "E_NULL",
+        "message": "「>」比较的左边是空值；空值不能直接比较，请先用 is_empty 判断",
+        "path": "/session/regular/amount/>/0",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:831#block": {
+      "request": "5062900f24f9e1223972cfac600030efcae626f1089263d8d6563ab14015ff12",
+      "response": "3bfe8a41247fb045022128370bb38f151b5f7a840bc86b87433e9c0fea02b162",
+      "ok": true
+    },
+    "docs/v1/guide.md:837#block": {
+      "request": "def33689c9d0bd1385439559ae82b69edb065629b6e9abe66443407e5a208b00",
+      "response": "06ee40acfcbaa7589ba65e8aba651928a0c19879a17775c06cd92d3ac6cc759e",
+      "ok": true
+    },
+    "docs/v1/guide.md:846#block": {
+      "request": "0978531172fedae7c1b67e85704b730a685d1b3b4e8e552f67f0691c44449e8d",
+      "response": "f842c05e6e4ac2d0aeadbaed4c64579bb13d26cd78fb170e9b11e7fa92f257da",
+      "ok": true
+    },
+    "docs/v1/guide.md:857#block": {
+      "request": "a65b5c6b3b00a997fb5a86097040f3a13de3e0e494dc0b72c5c120acfc42c7eb",
+      "response": "2d405fef6640fcdb030eec4224ddd60ffe00bff43eaf8ee45ab38dc884097d65",
+      "ok": true
+    },
+    "docs/v1/guide.md:867#block": {
+      "request": "8988de2ebe0f5693c9ece08ede23d9a94fcd305f7be2c17de867de662dafd1c3",
+      "response": "020f959fed9fd2a0b02087d163a55b9307627ef46ec64304b2b043331c664bc9",
+      "ok": true
+    },
+    "docs/v1/guide.md:876#block": {
+      "request": "476e867ce3f6ed35e80be2013c86156b7472c47a1524351619a933fe93b1cca2",
+      "response": "05eda33a2b60528838fcf1e0e1bea4b812616027ea1bf130ceb2ed9f602f4e64",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_NO_BRANCH），位置 /session/regular/amount：case 没有与 「regular」 匹配的分支，也没有默认分支",
+        "code": "E_NO_BRANCH",
+        "message": "case 没有与 「regular」 匹配的分支，也没有默认分支",
+        "path": "/session/regular/amount",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:884#block": {
+      "request": "fe6b15339e0860e393f7e6c2a9c385c3d16294a7c44e611b80c77cc5b1ecb6ba",
+      "response": "bf4c7e6dd183574f9ec78275e1335d9a7b8a14e5484394cb07c7c0b8da7b747f",
+      "ok": true
+    },
+    "docs/v1/guide.md:890#block": {
+      "request": "653a5a7433416754b2c7558d5755e63f9d376ecd57b32d1792e9214de75ab9df",
+      "response": "1412204049ada6044b14e15604aa92f80bd9e273fd293bcb6bc64687c556edd0",
+      "ok": true
+    },
+    "docs/v1/guide.md:896#block": {
+      "request": "d3ab10aa1b5d47921b3f847edf40b1c59126e90081eeaa03aeb749c60dc2d902",
+      "response": "88509610e2d02cf3e6dd199c8aab477ce634c96eec5df1b163aa1453c98b9c7d",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_LOOKUP_MISSING），位置 /session/regular/amount：年级表「grades」中没有年级「senior_3」",
+        "code": "E_LOOKUP_MISSING",
+        "message": "年级表「grades」中没有年级「senior_3」",
+        "path": "/session/regular/amount",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:920#block": {
+      "request": "a2082fe8c09808e86cc7bc77540508e29b5290bf31f21eb1f26da1d5418be711",
+      "response": "f5af2f4218d67466156355352cdc927aac89ad16ddd659e916e858cc690273ed",
+      "ok": true
+    },
+    "docs/v1/guide.md:928#block": {
+      "request": "d54a33dd6b43386a3987d3d5147ab1e49672ba1615edad4a5c17e3910a854703",
+      "response": "e2b23b573d22356a709e802acffb4ea6214005a45324b4dc4ae5e63afde56c1b",
+      "ok": true
+    },
+    "docs/v1/guide.md:936#block": {
+      "request": "b58b966fe3248f1b1e97e0cb2b62861376cae7541aa838e12f6ed0654a725fbe",
+      "response": "4c17fa5dc733f1b53b26d82c302e28326049fa755acf6188a514b577dee6dcf0",
+      "ok": true
+    },
+    "docs/v1/guide.md:944#block": {
+      "request": "1b2999116a223e3941e3dc8568499a3ef14d24ad2ba157f172b90acc3283eece",
+      "response": "fe7a192c271bc289d32da3a944dae890dd313c8fa319a71c6405d756857073d4",
+      "ok": true
+    },
+    "docs/v1/guide.md:950#block": {
+      "request": "439d015eaf3b819953d254d6d96c0192a5a9ae2c54276331dcaa3789a2e3bfcc",
+      "response": "be3f6aa03c8925eb295ccc366076bf6d7ce366e60057580b4bf6159714f31e9c",
+      "ok": true
+    },
+    "docs/v1/guide.md:956#block": {
+      "request": "bbb6941152bfe8b69a20b89dc53f284a499ab7a24ee7f3844795d673db784689",
+      "response": "d385c9ae5027bd9078fd3a237c3216482e53f23242129cb493d095cce84bd1f2",
+      "ok": true
+    },
+    "docs/v1/guide.md:964#block": {
+      "request": "d8e274df55b4561f1f97240bd9623f06c1ece66f303d134ddce3991067d232f2",
+      "response": "3c9e7c45dda3a5ec6a75fa71cadbef01c8c8ef7490e3a013ec14d9f47596e3ac",
+      "ok": true
+    },
+    "docs/v1/guide.md:970#block": {
+      "request": "6c649e54f547a933418446c5dafbe353b43549adbc853d0537c460cf54d34ade",
+      "response": "ea80a373fc78ee9e97447b13c1b2211af8d1c925d6a9395e0bc9db424433a54f",
+      "ok": true
+    },
+    "docs/v1/guide.md:978#block": {
+      "request": "ab7c0a7b8314ef8f1c4b91f81816e1cf82a74216fb9d08fc3712d2bc31553f04",
+      "response": "4fc03c163d374ee996e352e10af261666c8d3e4ffe11383a5a9bee60c13e6437",
+      "ok": true
+    },
+    "docs/v1/guide.md:987#block": {
+      "request": "51ecc69351bc035feb6f1ff374db5f42ec2d1b3bdc10919029aa9076a97a3371",
+      "response": "3b6a835dfd31e23cb7b3a3ed7c2b04e2fa10141399b5c00a728da85e0026dbd6",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_TIER_NO_MATCH），位置 /period/lines/0/amount：数值 -1 不在任何档位内",
+        "code": "E_TIER_NO_MATCH",
+        "message": "数值 -1 不在任何档位内",
+        "path": "/period/lines/0/amount",
+        "via": []
+      }
+    },
+    "docs/v1/guide.md:995#block": {
+      "request": "964d75394daa450a8506a372beaf5da67710ae41f41ea4bd52873fb3ae0fb356",
+      "response": "717a40eb36e10aeb90343603861dcad60bda6642f8e6c4eb3bc6b2417c74e479",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#兼容写法 regularAmount：试听课鸽子课也按正式课分支金额折半（初中 80/h × 40 分钟 = 53.33 → 26.67）": {
+      "request": "a2b0b72737582bbc24bcd3695bddff6d1f1b58c120c525704c53b5546613317d",
+      "response": "8a63bafd14014dd6c8abbed9d856d288bdadbabc4988a2b99448b3f5c87b7c7c",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#年级时薪：高一 90 分钟 = 135": {
+      "request": "deee1dec374e7033cfde879ff99a562b6ba86eb68f28a102de171b2e5aab28f0",
+      "response": "9fbd4dfb1e31203929a024c25c336a8ea71afbd86cd475512ac82afe6b81523f",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#年级表缺少该年级：报错并定位到 lookup 节点": {
+      "request": "e4931016c97ebac54f795e4624e7daef620457639cfab4df57cd3b929d36ce23",
+      "response": "00ea1800196a19284f53c71f98b740427f766395026d77d1fb8c589ed2190f38",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_LOOKUP_MISSING），位置 /definitions/hourly/if/1（经由 /session/regular/amount/*/0 引用）：年级表「grades」中没有年级「senior_3」",
+        "code": "E_LOOKUP_MISSING",
+        "message": "年级表「grades」中没有年级「senior_3」",
+        "path": "/definitions/hourly/if/1",
+        "via": [
+          "/session/regular/amount/*/0"
+        ]
+      }
+    },
+    "example-grade-hourly.cases.json#方案第七节：当月正式课 120 课时 = 720": {
+      "request": "bbb93f7e493084c31d58f750c61f7d745f6d571d6afa25f935ea501504c8903d",
+      "response": "20ef7b7c5513078d76525778936c009c3b3aaa5e30e8de9aabf7322c2b41cb2b",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#方案第七节：自定义时薪学生 2 小时正式课 = 300": {
+      "request": "5a46c0f4c0d535299aa06816640a15c7e0ae92198bd10d50a58725371884123a",
+      "response": "d0f3b0de075951de50a044fadd0b01c6c681783d5d70fdd03eb29f4418dc591d",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#期间边界：半开区间，按冻结的本地日期归期": {
+      "request": "0fe5c05756c3625c36e9b1c6919713bf5ec69c48f67e6db6fb741f2531b5b0de",
+      "response": "4dafb4591d4ee4465b097efa0ffb83500dc3a1e8d7373cb1af662acb2a770db5",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#档位：61 课时 = 8": {
+      "request": "c0a914a94044eeb000e117f7372b047b9d615d4d407390d61e08cf0e78e42977",
+      "response": "e777fa1555541c752439ffe01782f1703904e3d019b535f51c8c83f1eca555f0",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#档位：恰好 100 课时 = 320，101 课时 = 340": {
+      "request": "598f5b8f3472bf8b799372ffb9793b79628c2061da0763cde407754e7bca87e7",
+      "response": "0f0ad2d54e022bf8d85f838f70ddeb37d9936ed79813a22aa3a0745aceffdd0e",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#档位：恰好 60 课时为 0": {
+      "request": "5f150da943f01b64365a357c118b3e61961651271b15a0e75ee24b5f681568a5",
+      "response": "c74a2a2f651679f659d8d518cc60cae4a06494259bfea749dfcc2b833f964911",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#没有年级也没有自定义时薪：空值报错，不当作 0": {
+      "request": "7cac9a49253d7fbcafb6f1301628cf09f77953adbae8c306d802493f97d03408",
+      "response": "c47431b240c226acba493b1b336faeeae3e613165e91ae371b628142e3db9de8",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_NULL），位置 /definitions/hourly/if/1/lookup/1（经由 /session/regular/amount/*/0 引用）：lookup 的年级代号是空值",
+        "code": "E_NULL",
+        "message": "lookup 的年级代号是空值",
+        "path": "/definitions/hourly/if/1/lookup/1",
+        "via": [
+          "/session/regular/amount/*/0"
+        ]
+      }
+    },
+    "example-grade-hourly.cases.json#试听按年级试听价": {
+      "request": "c35656f430489ef58931cfc1a1bcd9dec35ef8903e8ec58d3b96770e0ece1bf3",
+      "response": "abb99d6898357586d4d0022d906884dfd4daa9701550545ad97ad320e67eb95c",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#超课时口径：排除自定义时薪学生、试听、鸽子课": {
+      "request": "cb0b4e43fa28836aa0fbc01d3da8592091298f9e6a3f6a8bb5be505156bbcb6a",
+      "response": "908f3a5ccdb502f125c6bb9b04a3d2d1a7d34efca361cda90e3133fd3fde4009",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#转化奖励课按奖励课时计价": {
+      "request": "daddc492352d7dbe86b70514f42f2a36dd6bfd1e8f29c364ed38713b92223f29",
+      "response": "94f828b682a8ca4faed043f1aec7f5f7904e2c8f7731e404ad963ec8645a3959",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#转化奖励：扩科转化不创建权益": {
+      "request": "e61fa9924d296e3180c54393377d352cdc140c9e7beb751e24ec904e833bd355",
+      "response": "07f3a04ab4b4d8cb33a2fc2d135c3ae1ba8a388e00ba02847fe5247a04005c5c",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#转化奖励：新签转化创建权益，下一节正式课兑现，按创建时修订计价": {
+      "request": "55976b655fbebd3c7d087f9773e32af93d2833d0e014367d22782329113e0c51",
+      "response": "d5728699dccd4a892360af3b265317c5c0332417ee1ab5eb84348cf32ecb4968",
+      "ok": true
+    },
+    "example-grade-hourly.cases.json#鸽子课 = 正式课金额 × 50%": {
+      "request": "2f94a2f3263ae123d99baceefb186ea78d062434650269ea60a7c034fcb2cc16",
+      "response": "822e75befcad9506de0d31b2c61c0d817f953265e491fdf2184ed01f25c1b24f",
+      "ok": true
+    },
+    "example-grade-hourly.ttmrule#runTests": {
+      "request": "03c278f0298ab631bc9f045a721e2d0e11b5ad8934392b4ddff6f2081a09eade",
+      "response": "6f48481802f23fe7a4c8ef2e6eadab2361100584b616cc76286d5b681d7a5931",
+      "ok": true
+    },
+    "gates#E_LIMIT_DEPTH": {
+      "request": "510c92f1316d4ad657a4bd6dd75819b09e2554a7224655b81a844a1ab324f404",
+      "response": "9cba37b8ec218a0775c82af4be3c45ffc3ce202336f66be46ab3dd5b0ceb7140",
+      "ok": true
+    },
+    "gates#E_LIMIT_NODES": {
+      "request": "3e670158aee665a93aedd7f94013af35d6c53d39169550b59b50cc7648b22091",
+      "response": "075d6afcf3d9c8dad2c4f0d9136af5b0a781aa937d68708929fbccc7aeca9072",
+      "ok": true
+    },
+    "gates#E_LIMIT_SIZE": {
+      "request": "b047fdcebb6da8bbcdcf8a4feb25bd5da14ae057945f51d999f4c00bb4a1c3a0",
+      "response": "81520120f6b90a72e5dd86613172260a6c17aea7c186a47b20fa692c2b4b48b8",
+      "ok": true
+    },
+    "gates/capability-generic-stages.ttmrule#canonical": {
+      "request": "a02c77094050722f20353500942b1c0d60d93bde0952ee5b30feb924f692d505",
+      "response": "3ad53457113cdf957494b9b4a108688bca6da1aa30e3f76fe36349dc9cad9a2f",
+      "ok": true
+    },
+    "gates/capability-generic-stages.ttmrule#gate": {
+      "request": "41b2841dab6efa22263a8e2635ffbbf906255e43b09e61ba22864bc1762080a8",
+      "response": "7148b383b5abd6ea2721aa5ac5f9255c0abdd4e11a64321ebfcad93750a40e6a",
+      "ok": true
+    },
+    "gates/capability-grade-hourly.ttmrule#canonical": {
+      "request": "b622c7bac1970ef2e4fdcae46c7d15a53135c8f0c86f97c55541660089be74f8",
+      "response": "42a2b5c59a4247b3b19a2e4b21fdbf386932b979bea1f15534c8b7d1acb610a4",
+      "ok": true
+    },
+    "gates/capability-grade-hourly.ttmrule#gate": {
+      "request": "ddb8366218b08678dd4ac172dee391f5e34137c72a47cbe518738f5b16634cbe",
+      "response": "db5d580810b72733864a580a68adf7c55398a93b4a820ff334d847e6b920340c",
+      "ok": true
+    },
+    "gates/capability-ruixue.ttmrule#canonical": {
+      "request": "2dd90b68eda367472c34a5fe01e440b303b0651da4c655578266cb8e0ea1913f",
+      "response": "16c5ae42f7f5ff35b16aebc542e0ab168979baa85d63d160cb0b6946490eca2a",
+      "ok": true
+    },
+    "gates/capability-ruixue.ttmrule#gate": {
+      "request": "0190f8134266e1075837944e8579ce1e48c08f569eda96446f6c25440bf8b987",
+      "response": "ed1739f96bfd4b726c51cdf9f6b3d9d1d774ee1929239f8b6b12f87c0d3303ee",
+      "ok": true
+    },
+    "gates/capability-wenxiaoxing-fulltime.ttmrule#canonical": {
+      "request": "36bc93464ad9eef97dbf20e6eec20032652a75c1864add4c66a7016114bd3b00",
+      "response": "b74f5a9d370c3e593632d86dd29384b54229a3c5390902717e0cca4ef3f205c1",
+      "ok": true
+    },
+    "gates/capability-wenxiaoxing-fulltime.ttmrule#gate": {
+      "request": "5ed8ba39a7446fbba29c31dcf696a2883b63b88bb747674e465699ecf0be282a",
+      "response": "11d6c7dd3fa7b51d841fa43ffe852421ddf9884aa4d098349c2657f326f3cf81",
+      "ok": true
+    },
+    "gates/capability-wenxiaoxing-parttime.ttmrule#canonical": {
+      "request": "d9df231946582b8325477a5c6430d870e23428ec612e8a012979fc806a7fa4e5",
+      "response": "ae9bfb48233103ccaffbea16383027dd4b6004231aadda6fab1943f1b9c7c611",
+      "ok": true
+    },
+    "gates/capability-wenxiaoxing-parttime.ttmrule#gate": {
+      "request": "dbd8039d50d9aea8c05bfa4db5ccd818865cbde7d4c3d41126355de9a9e312c3",
+      "response": "08e866f9c6a3817da23e8cd6db908ee9219c6578f1bbf65022a1b208a1b146ab",
+      "ok": true
+    },
+    "gates/example-grade-hourly.ttmrule#canonical": {
+      "request": "03262dae00ffad2d5fd500966869db9e378b82c129f519ee7a9f958e1fb9f365",
+      "response": "80ad67b2ad8aeda9f2674039e3b70a679a123550a57495e353685cd52140d436",
+      "ok": true
+    },
+    "gates/example-grade-hourly.ttmrule#gate": {
+      "request": "99fe9a34e4979b3c4f1aa541534bac8fa018680219571316051af9a473503734",
+      "response": "a7e2cec22f705cf8ad1c4d7815d86a0783bfa9ffd6b7138ae004a4c373e89365",
+      "ok": true
+    },
+    "gates/gate-samples/gate-cumulative.ttmrule#canonical": {
+      "request": "ae7b3ae4663604e5b4ac85132eb298fbc2849763ed0dbbb34d7ea274aa41cfe5",
+      "response": "a4805171aedc45c7fe31b938516890c5af21f2dcae2774d03032ab85319552ee",
+      "ok": true
+    },
+    "gates/gate-samples/gate-cumulative.ttmrule#gate": {
+      "request": "a5c3c352d638fe8abbb093ad586595e12cecea8a9b777b88d694736efa8bd379",
+      "response": "78a26766d99a3ff11bf24386d3d5cd56d52088b19418959e9112b507f58cc158",
+      "ok": true
+    },
+    "gates/gate-samples/gate-grade-hourly.ttmrule#canonical": {
+      "request": "72dd709acfcd7b2c771522178e8ed2c664d975eb3151af998b6949dc199c4258",
+      "response": "a6a3a0f42cd1523c0fc776d732018f89e58b46bfad602ed10f872f231458888b",
+      "ok": true
+    },
+    "gates/gate-samples/gate-grade-hourly.ttmrule#gate": {
+      "request": "72291ee93919ae621028a7dfe19e5b3a2b10052369bd5786bc3de5ff360bd75b",
+      "response": "ca861340802a6cbd5d90ff903924634d9794e1bb108f79809156e126900192af",
+      "ok": true
+    },
+    "gates/gate-samples/official-grade-hourly.ttmrule#canonical": {
+      "request": "297d823f2b18288774938247b25d4170881e23679cfb260a48aade5dede34576",
+      "response": "0b4c9d5b9dad27e4fdd5e879b53367eceb89cf03e22f266496e89ca38e3f73ae",
+      "ok": true
+    },
+    "gates/gate-samples/official-grade-hourly.ttmrule#gate": {
+      "request": "6c4a064ec34a7952a2ec7c00133a5374a19e66a3b3b1743d341d1f14cf6d496e",
+      "response": "5757ed55894954a23696817804d37cd4b1e92492fb3cf0cdbc10533d0ccf8bbc",
+      "ok": true
+    },
+    "gates/gate.cases.json#中文回译": {
+      "request": "cbcac5b5bf1b03b071c2af0a6a0a2523b7d516650e35c13802b3b543b5743b3a",
+      "response": "619321aaf5c0091ceb1fe71c134580e8c4229507f8b2f91e42f2229eae95323e",
+      "ok": true
+    },
+    "gates/gate.cases.json#冒充官方：official. 开头的包从文件导入": {
+      "request": "6c4a064ec34a7952a2ec7c00133a5374a19e66a3b3b1743d341d1f14cf6d496e",
+      "response": "5757ed55894954a23696817804d37cd4b1e92492fb3cf0cdbc10533d0ccf8bbc",
+      "ok": true
+    },
+    "gates/gate.cases.json#冒充官方：source 写成 official 的包从分享码导入": {
+      "request": "1a2e4637fb0fdaf3eb2ef558c3fd82b0d972a322636891fd3f3655bd81abe4f3",
+      "response": "63dd6bf650185c6035ab811c0128da06bdabc58a93901fd557b5f064cb150c37",
+      "ok": true
+    },
+    "gates/gate.cases.json#危险键名 __proto__": {
+      "request": "8d43934654ac98bf2810dbabcd6c5744a491f70eee2533917302f142a5ca8539",
+      "response": "738d22450fcef5a26209064065b553b7f559e824d288836c35a771ce6f7b2356",
+      "ok": true
+    },
+    "gates/gate.cases.json#后台上传的包必须是官方身份": {
+      "request": "3cc5c684ef35a083a6dc28c58976eb5a7bc3af0d8fd32ebd5bbdd774edf6af96",
+      "response": "230229a0904fd11977e29be7e7f3b63f8fe32c464f7571b6bee93aabe78b3d4b",
+      "ok": true
+    },
+    "gates/gate.cases.json#官方包：后台上传，通过把关与平台语义测试集": {
+      "request": "b026ac8d68a041141e8bd0d4783673654b71a01541d28c9d5ad7ad6c98436b09",
+      "response": "4d6beaec140d4e67dcd7670f8ae644e3ecb647d44cb14219804496db8d7dc6b4",
+      "ok": true
+    },
+    "gates/gate.cases.json#官方包：官方目录，签名已验证": {
+      "request": "daea86d3e46714e8961f645042f5321eff78f0a0806139bcf9565e507b22b960",
+      "response": "f49f5eab805719d7263ff75acea3e29326a510972c882aa7ed0bd51bd6733aec",
+      "ok": true
+    },
+    "gates/gate.cases.json#官方目录：签名未通过（缺失、篡改或密钥已撤销）一律拒绝": {
+      "request": "1c71deb96162da10e2136db18a4c8ae73f0dfd9a9fd09f2c0e28a1b5142e2a26",
+      "response": "2b76cac383a1a9e6b8da1cddca312f1b5ccb02563f1d44d8d167cc27df3c29bd",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：修改自己的 user 包并升版本": {
+      "request": "cf054c8ed62962e7d21c229b00aa644ebbb23851de68ebb28df97fbc252727d4",
+      "response": "1d42b1be1543786c955242a77cfbb97a0cc204bbda3ee6459999a52858b65c14",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：冒充官方的包不能导入": {
+      "request": "27e7f1756de68c6bf23a755abdda8c3b406529de27e5b45f03bb2553144e96c4",
+      "response": "eea0f0ee92e442272e748ee57a72f0d44bd006053b589449a37bc9acc7c7a56a",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_IMPERSONATION），位置 /source：规则包自称官方（id 以 official. 开头或 source 为 official），但来自「导入 .ttmrule 文件」；官方规则包只能从服务器官方目录获取。如果这是你自己的规则，请把 source 改为 user，并去掉 id 中的 official 前缀",
+        "code": "E_IMPERSONATION",
+        "message": "规则包自称官方（id 以 official. 开头或 source 为 official），但来自「导入 .ttmrule 文件」；官方规则包只能从服务器官方目录获取。如果这是你自己的规则，请把 source 改为 user，并去掉 id 中的 official 前缀",
+        "path": "/source",
+        "via": []
+      }
+    },
+    "gates/gate.cases.json#导入身份：同 ID 但不是新版本（低于已有版本），另存为新 ID": {
+      "request": "1ba09a49a02f58d9b4ac4782157568a6befd98e501e5211f126082842e26458d",
+      "response": "60212702980225297727df55214ee0a32933ff2a5329a6d72050d7625bfe1327",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：同 ID 同版本不同内容，另存为新 ID": {
+      "request": "a7b563cc2054fae63892874a73b4769c5a43e5fdb8eb3838519dd1c75619addc",
+      "response": "d243f6c854bdc57ac5656f8d8b9727815c629fa5f7b862321cd2a76b566473e1",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：已有完全相同的版本，不重复导入": {
+      "request": "04c89a6a4fe7acddc05d05bc52f11ee29c2c5a6b9a9c322f9900d9f0d781f13b",
+      "response": "e5a6e3aea83e316c7c0e3b5377854a83b35cec2425375b7ec9c7be8442ace383",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：已有更低版本时作为新版本": {
+      "request": "aded5a512dc843b1f0078ad680f113c997e2c113c374bdd58a719f3631a2c733",
+      "response": "ff7a8e44cda436e38f5ab3faa28a016bd1a0efd304f7e7d0fac3e353d857561a",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：新规则包保留原 ID": {
+      "request": "e225639df617dad75d285a38248b9ac4ed74d7f6bb4243891befae04fee93a74",
+      "response": "06597079fad1180d4d16cbc9f0260cc6739cd331b0b44d9f70f87b0c7a172c47",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：自制规则包分配 user.<随机> ID": {
+      "request": "222d1825a0c69f9b570b5d31c9d81f3dd5935ec1fb397827155af4d4795a2286",
+      "response": "bbd8746d1dd9d5efa1b7e33ff76a90814fd16b79afc1904d6a3bac6256ca15fd",
+      "ok": true
+    },
+    "gates/gate.cases.json#导入身份：需要新 ID 但没有提供随机数": {
+      "request": "6f7cc18aaa276272e87342d32791fe97ad64d8833b32a7fe5b408c53efaf0226",
+      "response": "7699f778cb3e97042179d01e31923c808344ccaccd39948c3ef6eddc306e69cb",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_REQUEST），位置 /input/random：需要分配新的规则包 ID：请提供 random（32 位小写十六进制安全随机数）",
+        "code": "E_REQUEST",
+        "message": "需要分配新的规则包 ID：请提供 random（32 位小写十六进制安全随机数）",
+        "path": "/input/random",
+        "via": []
+      }
+    },
+    "gates/gate.cases.json#平台语义测试参数：官方包缺少 semanticParams": {
+      "request": "0e3760e3e9316e5e56a4be1fa18d8390dd5aaf98814ca1d4c537bc2c9d05c610",
+      "response": "e36294a752f32beab5c891345a33902f6a0d518f268add67a8f11c72556d3ad3",
+      "ok": true
+    },
+    "gates/gate.cases.json#平台语义测试参数：年级表缺列，被跳过的场景超过 20%": {
+      "request": "8e429841c08934e463f31ca3fc98375b5aad3761bdfae14e531c3c4331fd0a23",
+      "response": "9c39cee2a473d40bff3c33d6c26e42906871e05db54d9450a218aa72b117aca3",
+      "ok": true
+    },
+    "gates/gate.cases.json#平台语义测试参数：按参数声明校验": {
+      "request": "70c4cd5f47172ea4fb635f8a09bcb4e18e7f3a0ded10c24c88c3284c40b239f1",
+      "response": "04b1a75a611bee417732650aa0cc4e7f29050d6fa4cf34af7448eed0c88c986c",
+      "ok": true
+    },
+    "gates/gate.cases.json#循环引用": {
+      "request": "b965e13915d5d044d5c418be1cadaf0058dae3f1670afae8f124fa7529ea727d",
+      "response": "10bfbe1d3c05fc6f4cb169dbbdf6b29f2c8999c8eaeddcb0e2f4b9dfba90a07b",
+      "ok": true
+    },
+    "gates/gate.cases.json#投稿包：分享码导入，另外通过平台语义测试集": {
+      "request": "b5bf7afd82d330235a06ebf62e9e3fd2adf7b56284d6d5ebc9c7e1edebe6cc7d",
+      "response": "a9a195882fc1c373419cbffc16062cb7b46f5130b7021a82fc7c40f289eaf6b3",
+      "ok": true
+    },
+    "gates/gate.cases.json#指数形式的数字": {
+      "request": "17f4d76fde7e220dc6f2daa1709e42d56686d6cb45416c5a0f893e9e91c516ea",
+      "response": "5e6dc0ff70fe9e60280e2d33da3f65c820d6aab0c341df6e16bb059ba4b8fc57",
+      "ok": true
+    },
+    "gates/gate.cases.json#最小合法包：只有一个正式课分支和一条测试": {
+      "request": "672508f2902930c4717098cec970c5a74f01acb670509937502bcab32e1b0b28",
+      "response": "49784a28876b5cc0bc4c792f7a34f08e1fd45f22b5a50f9e3925b29fb308fc35",
+      "ok": true
+    },
+    "gates/gate.cases.json#期间明细标记：声明了替代按课计薪，期间明细必须写 mode": {
+      "request": "98cc2162be37b26749fff8785df2937e3f68d84e7fee3e86d5d11c044c54bd54",
+      "response": "9990c6ed35aed3b860da4239612dcdcb9f212f6c7f1b10de1710c1d1db6b950b",
+      "ok": true
+    },
+    "gates/gate.cases.json#期间明细标记：声明了替代按课计薪，至少一条 replace": {
+      "request": "e3b06ff7f4d328c3b2f43499ea6b392ff66ae6db7a41675fe57759bcd9705bfe",
+      "response": "d602197f5798260d61923efe119641294c0b82cb51799485cca079b21d4dbd3d",
+      "ok": true
+    },
+    "gates/gate.cases.json#期间明细标记：把统计全部课次的奖励标成 replace，就是重复计薪": {
+      "request": "b99adce2d079dacbe85bb4c4f06c2c26cc1faf7ff6344c93a6c0ad5ce641db89",
+      "response": "7dc1feec61ccd4ccbc955b9b3612784a917d447d410bfaa4ce755235f99efcd5",
+      "ok": true
+    },
+    "gates/gate.cases.json#期间明细标记：替代明细之外另加的奖励可以统计全部课次，不算重复计薪": {
+      "request": "e2909d9cc6cda43d0769ead5959f5b70191390d142b5ce179e985ccf698278d1",
+      "response": "211026c3cd6e0f5771f8525fe09eccb870f2a92774a1837963a9264b9bc37c04",
+      "ok": true
+    },
+    "gates/gate.cases.json#期间明细标记：没有替代声明不能写 replace": {
+      "request": "ac3522e6a987777a2ee54fa4eb12c2f1837ed35f98c9dc50e162c5630487f961",
+      "response": "ed401bc10d3f0087695108138035456156132e12c22a6c965baaa36d25257d9b",
+      "ok": true
+    },
+    "gates/gate.cases.json#模式与渠道不一致的请求被拒绝": {
+      "request": "4fae6fe80ee924f9fc7bf22d0a4fb0303379651979fb1b303115648ae9d0d592",
+      "response": "002adbaa59dbba38333892b453e91094a16f6b9f10d76b7d139cd19e1f738911",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_REQUEST），位置 /input/mode：official 模式只用于 official_catalog、admin 渠道",
+        "code": "E_REQUEST",
+        "message": "official 模式只用于 official_catalog、admin 渠道",
+        "path": "/input/mode",
+        "via": []
+      }
+    },
+    "gates/gate.cases.json#测试样例与实际计算不符": {
+      "request": "d5669e5a9d558f5a6a6f2930007de8bcc30b7705885fe7efbbc05955405c7e4a",
+      "response": "b418c3ed95397a046cab945afb663b9c2fda89e4f30a85242a21a6feb5013e26",
+      "ok": true
+    },
+    "gates/gate.cases.json#版本号不是三段式": {
+      "request": "ad150c9a02f6e41244c4bbdd22c0e605ce822aec9190afc4d8972a0d2b5232e1",
+      "response": "9c470d6616d8bb5ac671f8d2103a767602b30b150493b27b3ddcfd8fa30f037c",
+      "ok": true
+    },
+    "gates/gate.cases.json#版本规则：内容变了版本号却没变": {
+      "request": "543383785167cfdaacbb082ba9c07fcf51335bec48dff9e234df60841d388162",
+      "response": "f57702564295f20a3e37627d312716a931fe34b7bf3a6fa16ba2d510fdd4b050",
+      "ok": true
+    },
+    "gates/gate.cases.json#版本规则：只改文案升修订号": {
+      "request": "f7d434ff26d9a7c39f921bfc48808f759c5da8bb6354d78fa0a9fc8972094dfd",
+      "response": "b94434c975b682dabac91f7be8cff1e191ca2ed491bc209117467824cff4f2b5",
+      "ok": true
+    },
+    "gates/gate.cases.json#版本规则：改了默认档位却只升修订号": {
+      "request": "578d9f1865c0ba8a1632fa2fd652a729cdbefd33c5d9d069af96c5450131b0b1",
+      "response": "58b321908e90c30f7a78c1163dceecfe57fa29c69b8e5dc880e93ab2c591c8a6",
+      "ok": true
+    },
+    "gates/gate.cases.json#版本规则：改金额算法升次版本": {
+      "request": "b498211d81147cfbd73bc294fb89ff600c09478132bbe9369ca38bcb0f4e9d25",
+      "response": "b40d1f10bde26a59cbab5adc70fcb378d7f2be051201d7d2004f031796ed85e5",
+      "ok": true
+    },
+    "gates/gate.cases.json#用户包：文件导入，四道把关全部通过": {
+      "request": "72291ee93919ae621028a7dfe19e5b3a2b10052369bd5786bc3de5ff360bd75b",
+      "response": "ca861340802a6cbd5d90ff903924634d9794e1bb108f79809156e126900192af",
+      "ok": true
+    },
+    "gates/gate.cases.json#白名单之外的运算": {
+      "request": "d0d547dfbc67dab5f05ed5a8a274621f1982fabe5120bb95a6932d3c4269b924",
+      "response": "f2609241205e88c0aeab90e0604ac6b7ea641c387f93da419e59c78b82a06d1a",
+      "ok": true
+    },
+    "gates/gate.cases.json#第四道：月度试算（单节合计 − 被替代 + 期间明细）": {
+      "request": "4ab65505f24509094336e3ee94bec092fb2551abe8a9ddb72a637701d817ce94",
+      "response": "a2628be7b756f9522449eab039c371eb1a6a6c785492b2522208f48c16cade4a",
+      "ok": true
+    },
+    "gates/gate.cases.json#缺少测试样例": {
+      "request": "40ecf9c4fee3d48f4134e8bd66c839fc35ab6da7a8a3488e12f9b3bcc3a0d6b7",
+      "response": "50a975aebfd35cffb74881c8fbae20cf54683038662d0480fcb3d2eaa7d01433",
+      "ok": true
+    },
+    "gates/gate.cases.json#覆盖不足：方案第七节示例只写了两条测试": {
+      "request": "99fe9a34e4979b3c4f1aa541534bac8fa018680219571316051af9a473503734",
+      "response": "a7e2cec22f705cf8ad1c4d7815d86a0783bfa9ffd6b7138ae004a4c373e89365",
+      "ok": true
+    },
+    "gates/gate.cases.json#规则语言版本过高：先提示更新软件，不报不认识的字段": {
+      "request": "505973a3d99f032e0a7286e97cb6a0b5dc1902dc01cdab818060961712cfcc65",
+      "response": "8b50602e1eb2aee81f6c93f3fa9fcef98825e2bcf59cb229c666612cca0d49e6",
+      "ok": true
+    },
+    "gates/gate.cases.json#规范化：内容摘要与缩进、键顺序无关": {
+      "request": "9c4ca97b0e5d3e51c6fb55e111f48662d42847df3c64fcaa25d607dbfd737744",
+      "response": "a6a3a0f42cd1523c0fc776d732018f89e58b46bfad602ed10f872f231458888b",
+      "ok": true
+    },
+    "gates/gate.cases.json#规范化：官方与用户版本只差身份字段，金额算法摘要相同、内容摘要不同": {
+      "request": "297d823f2b18288774938247b25d4170881e23679cfb260a48aade5dede34576",
+      "response": "0b4c9d5b9dad27e4fdd5e879b53367eceb89cf03e22f266496e89ca38e3f73ae",
+      "ok": true
+    },
+    "gates/gate.cases.json#试算：单节课": {
+      "request": "746aa3e8c57031ff8f3432eac2079081568ae030803bc21bb16b27e1f152073a",
+      "response": "37fc291ca5990989a4a1814d5d4218f59df109f19b4d21b2e6f6a2f12cb682c7",
+      "ok": true
+    },
+    "gates/gate.cases.json#语义测试集：替代条件比期间统计口径窄，重复计薪": {
+      "request": "d2508ddd5d001bfef41c8964994e34e11113bc0775934630a653bf0bf2216f0b",
+      "response": "28326d63141e193832417b49704db8db3d6797acc2f0cd220c2d9d69b1c5722a",
+      "ok": true
+    },
+    "gates/gate.cases.json#语义测试集：课时增加期间合计反而减少": {
+      "request": "7f99fecd1a02bdbebeed5069f7f913b7be6c95a3b220a0fee664996120cc2598",
+      "response": "b3b1f9cb055039711a0f9d8f02308f1685d4af7be10bf1903154b36f2c65e3e0",
+      "ok": true
+    },
+    "gates/gate.cases.json#语义测试集：课时越长金额越少，且出现负数": {
+      "request": "f927170576d93638b3950088f7d97860fd6a4be9f0a39d8a2f240b263334e6cf",
+      "response": "da518ae8c14a307a97bfcf769bc099ee0751f0345253a06e159852ab9143cb31",
+      "ok": true
+    },
+    "gates/gate.cases.json#语义测试集：鸽子课付两倍": {
+      "request": "cc80500c698192bffa200af791c22e355102f0feb72a1d87ead27c45a8508649",
+      "response": "b1e0b70d30392590332000124eab5e52542c4433c22c807a11d21905aac3bc36",
+      "ok": true
+    },
+    "gates/gate.cases.json#超大数字": {
+      "request": "ec2018b2d0f37ea15234550a2b1422e29178d2f97cf843082beb80738aebc597",
+      "response": "bdfe947d9cce3a39903011fcbdda0370a6adbd2d11678d5aae30e8bf30e6fef0",
+      "ok": true
+    },
+    "gates/gate.cases.json#重复键": {
+      "request": "3024c2ae64ecfd3afe28f2ecd29e5cd6e7056261a6c8e12f112752249de84bb7",
+      "response": "aa6022c2f5031107e89e4df630be998dab226c2ea0f8800b7647b6555f429db2",
+      "ok": true
+    },
+    "gates/gate.cases.json#非法 Unicode：单独的高位代理项": {
+      "request": "2203849e454266157acdcbea92c5d7b1407b4ec7c94d647205eeff7f97f116b6",
+      "response": "f43a5c5e9194f560fa73f2f74534f625a3f1ede65ef5569a9e82ff14318303de",
+      "ok": true
+    },
+    "limits#E_LIMIT_DEPTH": {
+      "request": "0b1ee95cb4c0cdfb6dd73e2417ce0036686ae97978e1f37ddeb23de51ed4499d",
+      "response": "5a8caecdf498612980913298be4c4fd3c41e806f0d6f05adde46b4ddf16f3123",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_LIMIT_DEPTH），位置 /session/regular/amount：表达式嵌套 33 层（含 ref 展开），超过上限 32 层",
+        "code": "E_LIMIT_DEPTH",
+        "message": "表达式嵌套 33 层（含 ref 展开），超过上限 32 层",
+        "path": "/session/regular/amount",
+        "via": []
+      }
+    },
+    "limits#E_LIMIT_NODES": {
+      "request": "3e145705b84009eda96f4f950e93da7741911914450fad16a3df09108c40dd3e",
+      "response": "89c0a9ef64c9dbf838a23b65d68ab8bc5d54dc59593e7dd8834f0434ecfe67dc",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_LIMIT_NODES），位置 /session/regular/amount/+/4999：表达式节点超过上限 5000 个",
+        "code": "E_LIMIT_NODES",
+        "message": "表达式节点超过上限 5000 个",
+        "path": "/session/regular/amount/+/4999",
+        "via": []
+      }
+    },
+    "limits#E_LIMIT_SIZE": {
+      "request": "874819a9a32ef9368a6e2ee3432b9ee5082c671817e51dbbd9a38179b4490010",
+      "response": "3a651fbea34f5da0e21fb45838523f41e9f4fcc224de4c950bc8c79c667736ea",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_LIMIT_SIZE）：规则包大小 256.1 KB，超过上限 256 KB",
+        "code": "E_LIMIT_SIZE",
+        "message": "规则包大小 256.1 KB，超过上限 256 KB",
+        "path": "",
+        "via": []
+      }
+    },
+    "limits#E_LIMIT_TIERS": {
+      "request": "d8835d87d606853fb051a58ec80b280546f5151cad232bdf6464ecd25d451847",
+      "response": "20644b2554e28eff5b0b72b976c6dc9feb707ab59ac696485fd2466b79d60775",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_LIMIT_TIERS），位置 /session/regular/amount/tiered/1：档位有 51 档，超过上限 50 档",
+        "code": "E_LIMIT_TIERS",
+        "message": "档位有 51 档，超过上限 50 档",
+        "path": "/session/regular/amount/tiered/1",
+        "via": []
+      }
+    },
+    "limits#E_STEP_BUDGET 请求调低预算": {
+      "request": "d17fc1ce5a6f81a353f6846d23fc7632da2c623f37d26d5c9ae32e04423654bc",
+      "response": "1a776fef13c7850268b14892a9eee5d75af2ec4633920958af993d5cab2badff",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_STEP_BUDGET），位置 /monthly/0/amount/sum/2：计算步数超过上限 1000（含集合遍历），已中止。请减少集合汇总的嵌套或数据量",
+        "code": "E_STEP_BUDGET",
+        "message": "计算步数超过上限 1000（含集合遍历），已中止。请减少集合汇总的嵌套或数据量",
+        "path": "/monthly/0/amount/sum/2",
+        "via": []
+      }
+    },
+    "limits#E_STEP_BUDGET 默认预算": {
+      "request": "82b22b9737d3ff2df511a65f450d70d3ca0f65ad0873df2241d1174ac4ffabe1",
+      "response": "c60d07f030acf2bd345a8e3581e929b4a50a38e4301c6322577503d41654c22c",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_STEP_BUDGET），位置 /monthly/0/amount/sum/2/+/10：计算步数超过上限 200000（含集合遍历），已中止。请减少集合汇总的嵌套或数据量",
+        "code": "E_STEP_BUDGET",
+        "message": "计算步数超过上限 200000（含集合遍历），已中止。请减少集合汇总的嵌套或数据量",
+        "path": "/monthly/0/amount/sum/2/+/10",
+        "via": []
+      }
+    },
+    "limits#stepBudget 不得超过上限": {
+      "request": "d12de8472f29f5cdbc33af36f8c467d9e10a74221a4a6c21806874dd0369544b",
+      "response": "540fcedb13388f9b631c535fa7c848aaa4a77aa6f9267acc0b3cf9db0dbaa4f0",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_SCHEMA），位置 /options/stepBudget：options的「stepBudget」必须是1～200000的整数",
+        "code": "E_SCHEMA",
+        "message": "options的「stepBudget」必须是1～200000的整数",
+        "path": "/options/stepBudget",
+        "via": []
+      }
+    },
+    "limits#夹具超过 10000 节课": {
+      "request": "a401a6b43c49b8334343640f5588771e4a6d335d3f29447247fc3ab600eaa044",
+      "response": "ab9e79bb5c4987cac271febbd5884597aa0ab593095034496aecee0d709d0efb",
+      "ok": false,
+      "error": {
+        "aiText": "规则包错误（E_SCHEMA），位置 /fixtures/many/repeat：夹具的「repeat」必须是1～10000的整数",
+        "code": "E_SCHEMA",
+        "message": "夹具的「repeat」必须是1～10000的整数",
+        "path": "/fixtures/many/repeat",
+        "via": []
+      }
+    },
+    "official/legacy-convert.cases.json#complex_salary_rule_json 不是合法 JSON：按未配置处理并提示": {
+      "request": "8ba29b5ce4c9f337f1f81b8f966d4d23a0a53809cc0debeb59f1e2bc2f0aaad8",
+      "response": "bb32a8aae2b4687e842edf9a139562d6e39918f5ed4ba31275e395d8293808a3",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#全职规则未写 enabled 时旧代码视为开启：同样没有官方规则包": {
+      "request": "d6e92f179185e9a4ee703dbe95931b81ddab5ad4da4052bb9091127ac9fdc4f7",
+      "response": "3d11c95c9328c03e93a5047da2581f11c69b5c90e624056b1470b82d58ef8fe7",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#同时启用累计加价与超课时：没有对应的单个官方规则包": {
+      "request": "da8b17dd8c03a7215b3d3abc5de4f84f0dc180ef7fcb54ac25804056b62f0e51",
+      "response": "2ce26410ece8c5a7b7919a22e6d240513791ee4dce32e1e5d1fe8fde71d986bb",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#实库文小星：兼职 + 超课时 50 小时 +10（仅超出部分），全职未启用，自定义年级代号；没有自定义时薪学生": {
+      "request": "37f1486f413765e61ff9c9e456a16c8d1fc07264fa23da2413476ef48f0ebf79",
+      "response": "8ed894ced250eaf4e513c5846134779864322ac1231fb4ff752c338a54ab921c",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#实库睿学：complex_salary_rule_json 为空串按未配置；学生年级不在机构年级表时补入旧兜底价": {
+      "request": "ccda686f5b0b7847c8370226a1fdd8b812e7c2dd3af36333f203608e7e62964f",
+      "response": "90813c848ade15aca2a9e53aa7bb3d03e5d1c66f2aff9dbb39dd2e187b0e3e42",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#实库私课：年级时薪、无超课时、全职未启用 → 通用「年级时薪」；通用包支持自定义时薪，不需要重新归类": {
+      "request": "e164a5b48b0c4429d982d87afea6cbb21449778a3e8f149bccc7666ac669bca4",
+      "response": "eba40d9f988bc2254ffe6a3732643e4dc3fd6aa2e6639b0f002d64f7130bc107",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#年级时薪为负数时按旧兜底价、试听价为负数时按时薪三分之一、奖励课时为负数时不发": {
+      "request": "9372b05f72157ac4f6a51a214865e2ca4e889f100d7390ab7da987dc76c99bc0",
+      "response": "c469010d2331766c66ccbee97a6d20ac5f8c9315c99ba51267d61c97ad3c788e",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#文小星开启全职：没有官方规则包，可暂时保留旧算法或制作自制规则包": {
+      "request": "63ccd6358d7065b085f717350e43b67b9017595d9e958e3dc21a979405120b4a",
+      "response": "82337d005fc3db95bc16f395d1fe701cd0e09ed8907b9ff747534875cd002fde",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#文小星有自定义时薪学生：仍转换为文小星（兼职），并列出需要重新归类的学生（不静默丢弃）": {
+      "request": "450de7a49c34422bcbcffb138b9f26c872765cefd3f658070c52c6c2fe7f52ef",
+      "response": "26090b74d49cc92b9cdc94e054535e021603a241541078eee19d1e2df14e785c",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#用户自建机构名为「文小星」：提示可能是官方机构，供迁移助手询问是否关联": {
+      "request": "a50f06a8a4e6dc397daeee1880cb246e39ed2423e6e5d2aebc47c71ef2e1553a",
+      "response": "4a4536b8e1dce7c6e8044cb71dce45d38d1ab1df81840c2469c98b8cd4e3b3a7",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#用户自建机构名为「睿学教育」：提示可能是官方机构睿学": {
+      "request": "2b76e7638e173200888673c94f1f2f9c7a4f9136e0cb23a2855995d1a9d59804",
+      "response": "6a31291c19cdedda6143a670f79c124b02e99af92b5a0646c0b49355c9fc1ffd",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#用户自建机构开启超课时（全部课时）→ 通用「年级时薪 + 超课时」；试听价为空按 0": {
+      "request": "4aab3b82f7e043624f6cb2e9273f77a57ccdd474f784a9fdcbb354967bcafa70",
+      "response": "93140fcf95394ff351033dfa4bbb07b34ecc91c01d28bd9391c8bbe72983d0d7",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#用户自建的兼职/全职型机构、全职未开启：按通用「年级时薪」并提示": {
+      "request": "7780e0567e0c7dd8f9c4609d127fdd8d58b9316c1a2efbc63bece39ccb225eb7",
+      "response": "3dfcbdb24dfdb739db14bf46c4036d7b20784ed57896432b1715d14c9c46e4de",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#睿学一口价缺项按 0（与旧代码相同）；门槛相同的档位叠加后合并，负数档位丢弃": {
+      "request": "cfa64395fa14c25936bc38cb22a4e25420cd14816a8859a9e22fc670c6e05496",
+      "response": "7a3d1d4078cc331cd52aa6f745e30d316586d4e1162b4c84abbafbd781cea534",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#睿学只有一口价、没有加价档：加价档为空，正式课按基础时薪": {
+      "request": "ac6a897cab1b9c7b686b652dfe34c94c7198517fe11e91c6ac3c805816d1de77",
+      "response": "f1c0bfde13296d96213c6197bfb0917c0b1bad2d5bdf22dba3486284b0bb9f1f",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#睿学有自定义时薪学生：列出需要重新归类的学生": {
+      "request": "650add2f28d67265f886dfd05e049e5043527128bd1d6cb91669a470cfd9cb73",
+      "response": "da9cf63d9f5281ba493e336a22f32781262ac196152ba75b1307bb68ec73deaf",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#睿学累计加价规则未启用：旧代码按年级时薪计薪 → 通用「年级时薪」并提示": {
+      "request": "7f705003aa0ffeaa8f46dfc005d5e25b2b4d52af8812f925d9a3606203dec9b6",
+      "response": "f3ecab5ab3ea1c9b67b92b0a2d2275d343f63f5748c55bed48fa50f5640b5b1e",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#累计加价已启用但没有一口价：试听按年级试听价": {
+      "request": "6d92730420d293fe3720b186ea670af70e1d381da79e1306f243e14eece83470",
+      "response": "7ca3b54d70534613fe258d6bea1ea35d17fd6887314e0fded8db490edf85fa34",
+      "ok": true
+    },
+    "official/legacy-convert.cases.json#超课时已开启但月配额为空：旧代码不计超课时 → 通用「年级时薪」": {
+      "request": "bdbffc98e6471c842ef747ad95cf4f3c2654979dfa21cb2eabb861749bc3b480",
+      "response": "e2a43394bb162ee851d4eca71b69408d8c806f36bc98f80bb30e571af6f34941",
+      "ok": true
+    },
+    "official/official.grade-hourly-overtime.ttmrule#canonical": {
+      "request": "510b182036647dba7d9c70e90076634b57d646eba342e9787f88036d4f3ddbda",
+      "response": "ad39d8b26792cd1e3cf82ab7deeb9e878a991b2366005e36b07d9018218d778c",
+      "ok": true
+    },
+    "official/official.grade-hourly-overtime.ttmrule#explain": {
+      "request": "ebd88695c876c1c92aba574f3ad621d98aa4940b7c30a17e3a7ee9b7af7813ee",
+      "response": "7846e88708b837bd5afffd02df02455c5d7c004669a2b7819422b39ebc977c54",
+      "ok": true
+    },
+    "official/official.grade-hourly-overtime.ttmrule#gate": {
+      "request": "361655b7166cfa5221e9cd11cd4fa3fdd4ae2accc0f99428293c7a021e8e63c4",
+      "response": "9e559f59b74979cac6fb2215fcd545116fbad86fc60e1defc48bad3cbaea5672",
+      "ok": true
+    },
+    "official/official.grade-hourly.ttmrule#canonical": {
+      "request": "c515569332ed20b15ce4885322b61d40d4632c45fcba4b2765e3554e2e2dd5d1",
+      "response": "58c9e6c643b9b40fab95c31123dab9f6706599002a8003d08fe0913a47bfd9f0",
+      "ok": true
+    },
+    "official/official.grade-hourly.ttmrule#explain": {
+      "request": "7a709649d2310b594870d2c3e5f4f978ee3f271cb37ed7bfd44d5bac61c6d73b",
+      "response": "103abcadc6e379d43c6812c4aba7bd0b0571dcc9bd54f1195fe038427635a647",
+      "ok": true
+    },
+    "official/official.grade-hourly.ttmrule#gate": {
+      "request": "47c2061b3bcf7474ec4d9461b54c69d68d7ab48047d45327f32387a478e9420f",
+      "response": "fddd4ff902b595144c6c8784fbf4ae7e626b5c8f10e8ce5013cdd558c21b1c76",
+      "ok": true
+    },
+    "official/official.ruixue.ttmrule#canonical": {
+      "request": "87bdcfa322e3530740baa65ee4545257f3432af88db052699db7b8916886a5aa",
+      "response": "dc23b1f4901d77e35af4403e9ebc48133be56a2a38ce553898eb05dd7711061d",
+      "ok": true
+    },
+    "official/official.ruixue.ttmrule#explain": {
+      "request": "007212c6e35a14b29ded47e9fab886faa0dbeb130e343abcd187a2998635bd0e",
+      "response": "9c56ea619059988a052cbec51d21bc591de91fb952d0f41b715bba2714e615b6",
+      "ok": true
+    },
+    "official/official.ruixue.ttmrule#gate": {
+      "request": "7bb3536a26d16aa96196ca27552e7ca08e2fd7fbe1ba71b44d354f81a3389418",
+      "response": "eb5bec3aaa1fbb546b7e2784c07183c06da2739c7cb4915c2bf22a22a5aca2c1",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.legacy.cases.json#2026-07 超课时：90.5 小时 → (90.5 − 50) × 10 = 405（旧代码首页导出值）": {
+      "request": "bef107e244e243d90faad1347d14f10d0b02eaa26cec70df60940bb03df54743",
+      "response": "76a57884d6672f2c3de053d5211c4f3990fbbc56cd8413ab9dcb9743b0cf7644",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.legacy.cases.json#2026-08 超课时：149 小时 → 990（旧代码首页导出值）": {
+      "request": "f339d6f9467c9982e53f0517ea79f043c3921dd0c25a6273ad8e4b20bc44f21b",
+      "response": "e09e986a774737e48d060ded0580d52adeddd0716e41352af3aec4bf86a0d0e2",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.legacy.cases.json#2026-10 超课时：4210 分钟 → 201.67（旧代码首页导出值）；试听与转化奖励课不计入": {
+      "request": "916b6bc3b5e20325fae09192a98b1e1ee2d95260ad969967386ce524acb8511d",
+      "response": "f9d942d539df02789690151e9b100643e1739e86cd1255e494af89b8f8267903",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.legacy.cases.json#单节金额与旧记录一致：初二 1 小时、高三 1.5 小时、初三试听、高一奖励课 1.67 小时、高二 2 小时、高二鸽子课": {
+      "request": "87b96721adbe45d940aa129b564da2d63298da4437f921b2bb15ec3e180b00ff",
+      "response": "2efc5967ba022e0df41257877f8a57ff247a47ba5e6e0160195eb252e2b179bd",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.ttmrule#canonical": {
+      "request": "34fd9a40fae3dd7991825d4dcc451555598b00b7c1ec9065c5dafc7005619bf6",
+      "response": "dfc1ab3f283ba11383c2440b591c58550be7b4febda523f06af2af1b308b16c3",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.ttmrule#explain": {
+      "request": "37fb5f637b8f02b47be69122107adc108147796fa397960ccbd7a3e551e1b19e",
+      "response": "38a7787ad79321fb220a7a8507ddb75080062f7f72cac92207f8f74008f77a65",
+      "ok": true
+    },
+    "official/official.wenxiaoxing-parttime.ttmrule#gate": {
+      "request": "cc358cc2cd3fabb7e4fafce77151befc9ab92e7993cf768e58c267c7166f72b8",
+      "response": "febaa21ee1dd204b20382fa26d4a40ef2cfa5c3ff5b45e7b1f8425680b02a62f",
+      "ok": true
+    }
+  }
+}

@@ -1,0 +1,4921 @@
+{
+  "summary": {
+    "L1": {
+      "count": 4,
+      "settled": 0,
+      "adjusted": 0,
+      "beforeEffective": 0,
+      "afterEffective": 0,
+      "oldFen": 509775,
+      "newFen": 183834
+    },
+    "STALE": {
+      "count": 176,
+      "settled": 1,
+      "adjusted": 0,
+      "beforeEffective": 176,
+      "afterEffective": 0,
+      "oldFen": 2902254,
+      "newFen": 3531380
+    },
+    "STALE_EFFECTIVE": {
+      "count": 1,
+      "settled": 0,
+      "adjusted": 0,
+      "beforeEffective": 0,
+      "afterEffective": 1,
+      "oldFen": 2475,
+      "newFen": 2498
+    },
+    "STALE_REWARD": {
+      "count": 2,
+      "settled": 0,
+      "adjusted": 0,
+      "beforeEffective": 2,
+      "afterEffective": 0,
+      "oldFen": 25050,
+      "newFen": 25000
+    }
+  },
+  "evidence": [
+    {
+      "backup": "cloud-20261101-191008.sqlite",
+      "revision": 122,
+      "session": {
+        "duration_minutes": 40,
+        "status": "completed",
+        "updated_at": "2026-11-01T11:26:58.359397Z"
+      },
+      "institution": {
+        "updated_at": "2026-10-27T15:29:59.935318Z"
+      },
+      "rates": [
+        {
+          "grade_level": "junior_high",
+          "hourly_rate": 75,
+          "trial_rate": 24.75
+        },
+        {
+          "grade_level": "senior_1",
+          "hourly_rate": 85,
+          "trial_rate": 28.05
+        }
+      ],
+      "salary": [
+        {
+          "calculated_amount": 24.75,
+          "adjusted_amount": null,
+          "is_settled": 0,
+          "created_at": "2026-11-01T09:52:14.592083Z"
+        }
+      ]
+    },
+    {
+      "backup": "cloud-20261102-191008.sqlite",
+      "revision": 132,
+      "session": {
+        "duration_minutes": 40,
+        "status": "completed",
+        "updated_at": "2026-11-02T12:33:57.702606Z"
+      },
+      "institution": {
+        "updated_at": "2026-11-02T12:35:53.921583Z"
+      },
+      "rates": [
+        {
+          "grade_level": "junior_high",
+          "hourly_rate": 75,
+          "trial_rate": 24.75
+        },
+        {
+          "grade_level": "senior_1",
+          "hourly_rate": 85,
+          "trial_rate": 28.05
+        }
+      ],
+      "salary": [
+        {
+          "calculated_amount": 24.75,
+          "adjusted_amount": null,
+          "is_settled": 0,
+          "created_at": "2026-11-01T09:52:14.592083Z"
+        }
+      ]
+    },
+    {
+      "backup": "cloud-20261103-191008.sqlite",
+      "revision": 141,
+      "session": {
+        "duration_minutes": 40,
+        "status": "completed",
+        "updated_at": "2026-11-02T12:33:57.702606Z"
+      },
+      "institution": {
+        "updated_at": "2026-11-03T08:42:02.097461Z"
+      },
+      "rates": [
+        {
+          "grade_level": "junior_high",
+          "hourly_rate": 75,
+          "trial_rate": 24.975
+        },
+        {
+          "grade_level": "senior_1",
+          "hourly_rate": 85,
+          "trial_rate": 28.305
+        }
+      ],
+      "salary": [
+        {
+          "calculated_amount": 24.75,
+          "adjusted_amount": null,
+          "is_settled": 0,
+          "created_at": "2026-11-01T09:52:14.592083Z"
+        }
+      ]
+    }
+  ],
+  "audit": [
+    {
+      "account": "user-42672dab5554",
+      "category": "旧代码缺陷",
+      "code": "L1",
+      "kind": "year",
+      "line": "overtime_bonus",
+      "institutionId": "70dc875e-7ebe-4171-9e05-822513100e14",
+      "year": "2026",
+      "old": "158.75",
+      "new": "0.00",
+      "diff": "-158.75",
+      "reason": "首页「年」视图把全年课时 81.75 小时与月配额 50 小时比较；新框架逐月计算超课时再相加（只影响年视图显示，不影响已入账金额）",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "年视图显示改为逐月奖励之和；不改课次账目"
+    },
+    {
+      "account": "user-42672dab5554",
+      "kind": "session",
+      "institutionId": "2e020237-8bcd-4c56-83ba-c29908d857c2",
+      "sessionId": "add06b40-b4be-43fb-bb6d-f807d8ed53ec",
+      "studentId": "5274ea1a-0a5f-42f3-9be3-de1e4eed0cfb",
+      "date": "2026-09-12",
+      "lessonType": "trial",
+      "old": "28.34",
+      "new": "28.05",
+      "diff": "-0.29",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "28.05"
+        }
+      ],
+      "legacyRecompute": "28.05",
+      "legacyRecomputeCurrentGrade": "28.05",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-42672dab5554",
+      "kind": "session",
+      "institutionId": "2e020237-8bcd-4c56-83ba-c29908d857c2",
+      "sessionId": "eab07664-1238-4e7c-9840-e969fed1d58d",
+      "studentId": "5274ea1a-0a5f-42f3-9be3-de1e4eed0cfb",
+      "date": "2026-09-13",
+      "lessonType": "trial",
+      "old": "28.34",
+      "new": "28.05",
+      "diff": "-0.29",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "28.05"
+        }
+      ],
+      "legacyRecompute": "28.05",
+      "legacyRecomputeCurrentGrade": "28.05",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-42672dab5554",
+      "kind": "session",
+      "institutionId": "2e020237-8bcd-4c56-83ba-c29908d857c2",
+      "sessionId": "ff35e463-b34e-470e-bab0-5879711a4512",
+      "studentId": "5274ea1a-0a5f-42f3-9be3-de1e4eed0cfb",
+      "date": "2026-09-14",
+      "lessonType": "trial",
+      "old": "28.34",
+      "new": "28.05",
+      "diff": "-0.29",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "28.05"
+        }
+      ],
+      "legacyRecompute": "28.05",
+      "legacyRecomputeCurrentGrade": "28.05",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-42672dab5554",
+      "kind": "session",
+      "institutionId": "2e020237-8bcd-4c56-83ba-c29908d857c2",
+      "sessionId": "eeffd431-aaa9-451b-bdd9-67433059ab4d",
+      "studentId": "5274ea1a-0a5f-42f3-9be3-de1e4eed0cfb",
+      "date": "2026-09-17",
+      "lessonType": "trial",
+      "old": "28.34",
+      "new": "28.05",
+      "diff": "-0.29",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "28.05"
+        }
+      ],
+      "legacyRecompute": "28.05",
+      "legacyRecomputeCurrentGrade": "28.05",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-bfc774da3ccc",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "392a89c4-eb6f-4d6c-a415-97a9f3771da2",
+      "studentId": "a0973258-572d-4ac2-a4bb-16e356845658",
+      "date": "2026-10-21",
+      "lessonType": "trial",
+      "old": "31.67",
+      "new": "30.00",
+      "diff": "-1.67",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "30.00"
+        }
+      ],
+      "legacyRecompute": "30.00",
+      "legacyRecomputeCurrentGrade": "30.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-bfc774da3ccc",
+      "category": "旧代码缺陷",
+      "code": "L1",
+      "kind": "year",
+      "line": "overtime_bonus",
+      "institutionId": "inst-default",
+      "year": "2026",
+      "old": "317.50",
+      "new": "166.67",
+      "diff": "-150.83",
+      "reason": "首页「年」视图把全年课时 81.75 小时与月配额 50 小时比较；新框架逐月计算超课时再相加（只影响年视图显示，不影响已入账金额）",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "年视图显示改为逐月奖励之和；不改课次账目"
+    },
+    {
+      "account": "user-c0616c10e576",
+      "kind": "session",
+      "institutionId": "746dffa7-1e7e-433b-831c-c85ae64702fa",
+      "sessionId": "6d3c99a4-f110-469d-8e0c-3c8934af2db7",
+      "studentId": "bab39f55-f00c-4a64-9163-c9d1f96ede74",
+      "date": "2026-10-17",
+      "lessonType": "regular",
+      "old": "260.00",
+      "new": "130.00",
+      "diff": "-130.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "130.00"
+        }
+      ],
+      "legacyRecompute": "130.00",
+      "legacyRecomputeCurrentGrade": "130.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": true,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-ce2f6a2c4cdb",
+      "kind": "session",
+      "institutionId": "75f57991-be5d-4d99-a629-f16585da77bf",
+      "sessionId": "e4c33a07-d73f-4ba3-bd1b-1744c5dbe459",
+      "studentId": "64d3c9a2-1037-4b9c-8bff-caab54d023cb",
+      "date": "2026-11-01",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "24.98",
+      "diff": "0.23",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "24.98"
+        }
+      ],
+      "legacyRecompute": "24.98",
+      "legacyRecomputeCurrentGrade": "24.98",
+      "category": "应一致",
+      "code": "STALE_EFFECTIVE",
+      "reason": "已入账金额与按当前配置重算的结果不同，且课次在生效日 2026-11-01 之后：切换后会按新框架重算并改变金额，需要先核对价格",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "历史价格已由备份查实；待确认迁移参数或保留旧算法"
+    },
+    {
+      "account": "user-d6082a1098f9",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-2441-4663-8000-019f16632441",
+      "studentId": "0000019e-15f6-4072-8002-019cc07215f6",
+      "date": "2026-06-01",
+      "lessonType": "regular",
+      "old": "95.00",
+      "new": "100.00",
+      "diff": "5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "100.00"
+        }
+      ],
+      "legacyRecompute": "100.00",
+      "legacyRecomputeCurrentGrade": "100.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-d6082a1098f9",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-7744-4663-8010-018f16637744",
+      "studentId": "0000019e-15f6-4072-8002-019cc07215f6",
+      "date": "2026-06-08",
+      "lessonType": "regular",
+      "old": "95.00",
+      "new": "100.00",
+      "diff": "5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "100.00"
+        }
+      ],
+      "legacyRecompute": "100.00",
+      "legacyRecomputeCurrentGrade": "100.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-d6082a1098f9",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-b088-4682-8002-019d1682b088",
+      "studentId": "0000019f-4521-467d-8001-019e167d4521",
+      "date": "2026-06-21",
+      "lessonType": "conversion_reward",
+      "old": "125.25",
+      "new": "125.00",
+      "diff": "-0.25",
+      "lines": [
+        {
+          "lineId": "conversion_reward",
+          "amount": "125.00"
+        }
+      ],
+      "legacyRecompute": "125.00",
+      "legacyRecomputeCurrentGrade": "125.00",
+      "category": "旧代码缺陷",
+      "code": "STALE_REWARD",
+      "reason": "早期版本按「时薪 × 奖励课时」写入奖励课金额，现行旧代码先把奖励课时取整到分钟再计价；规则包按现行旧代码。该课在 2026-11-01 之前，迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-d6082a1098f9",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-8ab3-4a28-8000-019f3a288ab3",
+      "studentId": "0000019f-e5af-47aa-8000-019f17aae5af",
+      "date": "2026-06-27",
+      "lessonType": "conversion_reward",
+      "old": "125.25",
+      "new": "125.00",
+      "diff": "-0.25",
+      "lines": [
+        {
+          "lineId": "conversion_reward",
+          "amount": "125.00"
+        }
+      ],
+      "legacyRecompute": "125.00",
+      "legacyRecomputeCurrentGrade": "125.00",
+      "category": "旧代码缺陷",
+      "code": "STALE_REWARD",
+      "reason": "早期版本按「时薪 × 奖励课时」写入奖励课金额，现行旧代码先把奖励课时取整到分钟再计价；规则包按现行旧代码。该课在 2026-11-01 之前，迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-d6082a1098f9",
+      "category": "旧代码缺陷",
+      "code": "L1",
+      "kind": "year",
+      "line": "overtime_bonus",
+      "institutionId": "inst-default",
+      "year": "2026",
+      "old": "3516.67",
+      "new": "1596.67",
+      "diff": "-1920.00",
+      "reason": "首页「年」视图把全年课时 401.67 小时与月配额 50 小时比较；新框架逐月计算超课时再相加（只影响年视图显示，不影响已入账金额）",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "年视图显示改为逐月奖励之和；不改课次账目"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-1396-4b50-8019-01866b501396",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-06",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-2e70-4b50-801f-01806b502e70",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-07",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-5fb0-4b50-802b-01b46b505fb0",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-08",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-743b-4b50-8031-01ae6b50743b",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-09",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-91ae-4b50-8039-01a66b5091ae",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-10",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-1567-4b51-8057-01c86b511567",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-16",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-23ea-4b51-805b-01c46b5123ea",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-15",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-2c22-4b51-805d-01c26b512c22",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-14",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-32c3-4b51-805f-01c06b5132c3",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-13",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-c61d-4e31-8004-019b6e31c61d",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-17",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-8a58-4e29-8000-019f7e298a58",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-20",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-4e5e-422e-8006-0199822e4e5e",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-21",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-dc32-499d-8002-019d899ddc32",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-22",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-21c0-4e79-8004-019b8e7921c0",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-23",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-2396-42b7-8004-019b92b72396",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-24",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-778b-4880-8003-019c9880778b",
+      "studentId": "0000019f-eb37-4b3d-8000-019f6b3deb37",
+      "date": "2026-07-25",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "480.00",
+      "diff": "240.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "480.00"
+        }
+      ],
+      "legacyRecompute": "480.00",
+      "legacyRecomputeCurrentGrade": "480.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-6da2-4225-8004-019ba2256da2",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-07-27",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-6b56-4680-8004-019ba6806b56",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-07-28",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-87a5-4df9-8000-019fadf987a5",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-07-29",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-e22f-4392-8006-0199b392e22f",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-07-30",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-7436-4736-8004-019bb7367436",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-07-31",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-b954-4b1d-8002-019dbb1db954",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-01",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-87bb-4631-8002-019dc63187bb",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-03",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-6817-4b7d-8002-019dcb7d6817",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-04",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-cd87-407a-8002-019dd07acd87",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-05",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-7618-4598-8000-019fd5987618",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-06",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-b597-4605-8002-019dd605b597",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-06",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-1b43-4af8-8002-019ddaf81b43",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-07",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-26a3-4af8-8004-019bdaf826a3",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-07",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-75a2-4f0f-8001-019edf0f75a2",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-08",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-d82a-4957-8000-019fe957d82a",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-10",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-e2d5-4957-8002-019de957e2d5",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-10",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-38aa-4e5d-8002-019dee5d38aa",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-11",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-4be9-4e5d-8004-019bee5d4be9",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-11",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-583e-43ab-8000-019ff3ab583e",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-12",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-6255-43ab-8002-019df3ab6255",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-12",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-9390-48f6-8002-019df8f69390",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-13",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-d096-48f6-8004-019bf8f6d096",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-13",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-144e-4ef2-8000-019ffef2144e",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-14",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0000019f-2e6a-4ef2-8002-019dfef22e6a",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-14",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "000001a0-d51b-453f-8000-01a0053fd51b",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-15",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "244d4cc3-af8d-4e27-955f-e8976b2d556e",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-17",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "65cb2296-1573-4c59-98dc-0ce4c89f6fb7",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-17",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "c3997dac-000e-41f4-9fad-b79af7ac6b1f",
+      "studentId": "0000019f-8d8c-4c10-8000-019f9c108d8c",
+      "date": "2026-08-18",
+      "lessonType": "regular",
+      "old": "400.00",
+      "new": "360.00",
+      "diff": "-40.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "abd905a3-cef0-40cf-9ae0-e0208404fd5c",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-18",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "1cc0e546-99b2-43c7-b621-92d43653b233",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-19",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "8ac55042-0b16-4a26-bd85-eb9d202c18b0",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-20",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "be643f0f-912a-4796-800b-b371fc779248",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-21",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "73adf831-4b89-47df-bd0f-55a5b08dd885",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-24",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "fe00bb92-af08-4b20-afaf-6d6c973fe4b2",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-25",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "6ad6e1e8-a0ac-41fb-92f7-d1cc403c2e34",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-26",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "3694f983-cbd8-4d71-a989-d005d73ebbe5",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-08-27",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "64c9795f-f5ac-4bad-ac63-1c927f364821",
+      "studentId": "b4e9fdfc-66ff-4d64-8771-d1690f463f37",
+      "date": "2026-09-05",
+      "lessonType": "regular",
+      "old": "600.00",
+      "new": "450.00",
+      "diff": "-150.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "450.00"
+        }
+      ],
+      "legacyRecompute": "450.00",
+      "legacyRecomputeCurrentGrade": "450.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "d6363e6a-cc86-44ca-a3a0-648c8cb80552",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-09-06",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "a924e532-1dc2-4ce2-b5c7-1907d2b8b602",
+      "studentId": "b4e9fdfc-66ff-4d64-8771-d1690f463f37",
+      "date": "2026-09-12",
+      "lessonType": "regular",
+      "old": "600.00",
+      "new": "450.00",
+      "diff": "-150.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "450.00"
+        }
+      ],
+      "legacyRecompute": "450.00",
+      "legacyRecomputeCurrentGrade": "450.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "7100c52d-d0ed-4c29-911e-d4647a796eab",
+      "studentId": "0000019f-e956-4cc0-8008-0197ccc0e956",
+      "date": "2026-09-13",
+      "lessonType": "regular",
+      "old": "240.00",
+      "new": "360.00",
+      "diff": "120.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "360.00"
+        }
+      ],
+      "legacyRecompute": "360.00",
+      "legacyRecomputeCurrentGrade": "360.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0cf46ddc-8577-4f24-acc2-c71ed68060d7",
+      "studentId": "b4e9fdfc-66ff-4d64-8771-d1690f463f37",
+      "date": "2026-09-19",
+      "lessonType": "regular",
+      "old": "600.00",
+      "new": "450.00",
+      "diff": "-150.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "450.00"
+        }
+      ],
+      "legacyRecompute": "450.00",
+      "legacyRecomputeCurrentGrade": "450.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-bbd8-4b4f-8011-018e6b4fbbd8",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-04",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-c345-4b4f-8013-018c6b4fc345",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-05",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-0548-4b50-8015-018a6b500548",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-06",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-1d86-4b50-801b-01846b501d86",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-06",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-3e31-4b50-8023-01bc6b503e31",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-07",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-4fa9-4b50-8027-01b86b504fa9",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-08",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-6698-4b50-802d-01b26b506698",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-08",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-83ae-4b50-8035-01aa6b5083ae",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-10",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-a05b-4b50-803d-01a26b50a05b",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-10",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-ae9a-4b50-8041-01de6b50ae9a",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-11",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-bd2a-4b50-8045-01da6b50bd2a",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-12",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-d906-4b50-8047-01d86b50d906",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-13",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-ef60-4b50-804d-01d26b50ef60",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-15",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-4606-4b51-8063-01fc6b514606",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-15",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-55a5-4b51-8067-01f86b5155a5",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-14",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-5cca-4b51-8069-01f66b515cca",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-13",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-dd32-4dd9-8000-019f6dd9dd32",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-17",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-cf2e-4e31-8006-01996e31cf2e",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-17",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-9637-443b-8004-019b743b9637",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-18",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-f4d9-4a4c-8001-019e7a4cf4d9",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-19",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-f51f-4a68-8003-019c7a68f51f",
+      "studentId": "0000019f-ddd1-4b45-8008-01976b45ddd1",
+      "date": "2026-07-19",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-b105-4ac3-8006-01997ac3b105",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-07-25",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-afe7-4d13-8000-019f7d13afe7",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-20",
+      "lessonType": "regular",
+      "old": "80.00",
+      "new": "70.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-91ec-4e29-8002-019d7e2991ec",
+      "studentId": "0000019f-0665-4850-8001-019e78500665",
+      "date": "2026-07-20",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-99fa-4e29-8004-019b7e2999fa",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-20",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-01bc-422e-8000-019f822e01bc",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-07-21",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-2747-422e-8002-019d822e2747",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-22",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-69df-422e-800a-0195822e69df",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-21",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-7273-422e-800c-0193822e7273",
+      "studentId": "0000019f-ddd1-4b45-8008-01976b45ddd1",
+      "date": "2026-07-21",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-e810-499d-8004-019b899de810",
+      "studentId": "0000019f-0665-4850-8001-019e78500665",
+      "date": "2026-07-22",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-f757-499d-8006-0199899df757",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-22",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-114c-4e79-8000-019f8e79114c",
+      "studentId": "0000019f-0665-4850-8001-019e78500665",
+      "date": "2026-07-23",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-11bb-41a9-8000-019f91a911bb",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-24",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-6c3c-4341-8006-019993416c3c",
+      "studentId": "0000019f-0665-4850-8001-019e78500665",
+      "date": "2026-07-24",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-df3c-43d9-8008-019793d9df3c",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-24",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-e83c-43d9-800a-019593d9e83c",
+      "studentId": "0000019f-ddd1-4b45-8008-01976b45ddd1",
+      "date": "2026-07-24",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-68d6-4880-8000-019f988068d6",
+      "studentId": "0000019f-0665-4850-8001-019e78500665",
+      "date": "2026-07-25",
+      "lessonType": "regular",
+      "old": "112.50",
+      "new": "105.00",
+      "diff": "-7.50",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "105.00"
+        }
+      ],
+      "legacyRecompute": "105.00",
+      "legacyRecomputeCurrentGrade": "112.50",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-87ed-4880-8007-0198988087ed",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-25",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-5339-4986-8010-018f99865339",
+      "studentId": "0000019f-5325-4986-800f-019099865325",
+      "date": "2026-07-26",
+      "lessonType": "trial",
+      "old": "26.67",
+      "new": "23.30",
+      "diff": "-3.37",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "23.30"
+        }
+      ],
+      "legacyRecompute": "23.30",
+      "legacyRecomputeCurrentGrade": "23.30",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-8b3b-4dd1-8009-01969dd18b3b",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-26",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-a7fe-41be-8000-019fa1bea7fe",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-27",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-7ffd-4225-8008-0197a2257ffd",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-27",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-4be0-4680-8000-019fa6804be0",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-07-28",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-8c8b-4680-8008-0197a6808c8b",
+      "studentId": "0000019f-d637-4b48-800b-01946b48d637",
+      "date": "2026-07-28",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-f354-4920-8000-019fa920f354",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-29",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-9d98-4bed-8000-019fabed9d98",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-29",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-c2dc-4392-8000-019fb392c2dc",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-07-30",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-6531-4736-8000-019fb7366531",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-07-31",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-dd1f-4815-8008-0197b815dd1f",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-07-31",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-4f77-4b48-8004-019bbb484f77",
+      "studentId": "0000019f-0665-4850-8001-019e78500665",
+      "date": "2026-07-26",
+      "lessonType": "regular",
+      "old": "112.50",
+      "new": "105.00",
+      "diff": "-7.50",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "105.00"
+        }
+      ],
+      "legacyRecompute": "105.00",
+      "legacyRecomputeCurrentGrade": "112.50",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-ec0c-4dc8-8000-019fbdc8ec0c",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-08-02",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-b7f8-427e-8000-019fc27eb7f8",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-08-02",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-80ce-4631-8000-019fc63180ce",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-08-03",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-e502-463d-8008-0197c63de502",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-08-03",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-60f7-4b7d-8000-019fcb7d60f7",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-08-04",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-c69d-407a-8000-019fd07ac69d",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-08-05",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-ccfe-40e1-8008-0197d0e1ccfe",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-08-05",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-58f9-44c4-8000-019fd4c458f9",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-08-06",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-12af-4af8-8000-019fdaf812af",
+      "studentId": "0000019f-c96e-4b4d-800f-01906b4dc96e",
+      "date": "2026-08-07",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-202d-4b4e-8008-0197db4e202d",
+      "studentId": "0000019f-04f3-4b4b-800d-01926b4b04f3",
+      "date": "2026-08-07",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-7ebd-4f0f-8003-019cdf0f7ebd",
+      "studentId": "0000019f-84d7-4b44-8006-01996b4484d7",
+      "date": "2026-08-08",
+      "lessonType": "regular",
+      "old": "75.00",
+      "new": "70.00",
+      "diff": "-5.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "70.00"
+        }
+      ],
+      "legacyRecompute": "70.00",
+      "legacyRecomputeCurrentGrade": "75.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "0000019f-a1fc-4503-8000-019ff503a1fc",
+      "studentId": "0000019f-5325-4986-800f-019099865325",
+      "date": "2026-08-12",
+      "lessonType": "trial",
+      "old": "26.67",
+      "new": "23.30",
+      "diff": "-3.37",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "23.30"
+        }
+      ],
+      "legacyRecompute": "23.30",
+      "legacyRecomputeCurrentGrade": "23.30",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "kind": "session",
+      "institutionId": "inst-1784432043049-0",
+      "sessionId": "71109489-f1d9-4483-aa80-9e3507b237ef",
+      "studentId": "188be143-def4-44f7-a268-acbbb8e67f46",
+      "date": "2026-08-23",
+      "lessonType": "trial",
+      "old": "26.67",
+      "new": "25.00",
+      "diff": "-1.67",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-c0624b67e51a",
+      "category": "旧代码缺陷",
+      "code": "L1",
+      "kind": "year",
+      "line": "overtime_bonus",
+      "institutionId": "inst-1784432043049-0",
+      "year": "2026",
+      "old": "1104.83",
+      "new": "75.00",
+      "diff": "-1029.83",
+      "reason": "首页「年」视图把全年课时 160.48 小时与月配额 50 小时比较；新框架逐月计算超课时再相加（只影响年视图显示，不影响已入账金额）",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "年视图显示改为逐月奖励之和；不改课次账目"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-1105-4b5f-8009-0196eb5f1105",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-31",
+      "lessonType": "regular",
+      "old": "300.00",
+      "new": "400.00",
+      "diff": "100.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "400.00"
+        }
+      ],
+      "legacyRecompute": "400.00",
+      "legacyRecomputeCurrentGrade": "300.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-237a-4b5f-800b-0194eb5f237a",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-08-07",
+      "lessonType": "regular",
+      "old": "300.00",
+      "new": "400.00",
+      "diff": "100.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "400.00"
+        }
+      ],
+      "legacyRecompute": "400.00",
+      "legacyRecomputeCurrentGrade": "300.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-756b-4b68-8011-018eeb68756b",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-05-04",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-8926-4b68-8013-018ceb688926",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-05-11",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-bae5-4b68-8015-018aeb68bae5",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-05-18",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-de9b-4b68-8017-0188eb68de9b",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-05-25",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-f38c-4b68-8019-0186eb68f38c",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-06-02",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-05dd-4b69-801b-0184eb6905dd",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-06-08",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-160b-4b69-801d-0182eb69160b",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-06-15",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-2879-4b69-801f-0180eb692879",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-06-22",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-3ca5-4b69-8021-01beeb693ca5",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-06-29",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-531a-4b69-8023-01bceb69531a",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-06",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-71d9-4b69-8025-01baeb6971d9",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-10",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-8923-4b69-8027-01b8eb698923",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-13",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-90f0-4b69-8029-01b6eb6990f0",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-17",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-a295-4b69-802b-01b4eb69a295",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-20",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-7f4e24782408",
+      "kind": "session",
+      "institutionId": "inst-1786499122707-0",
+      "sessionId": "0000019f-ab57-4b69-802d-01b2eb69ab57",
+      "studentId": "0000019f-3ffa-4b5c-8007-0198eb5c3ffa",
+      "date": "2026-07-24",
+      "lessonType": "regular",
+      "old": "150.00",
+      "new": "200.00",
+      "diff": "50.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "200.00"
+        }
+      ],
+      "legacyRecompute": "200.00",
+      "legacyRecomputeCurrentGrade": "150.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "0f789b87-3182-4e09-81f6-2a8a671afeaa",
+      "studentId": "2ca841ad-95ea-4b41-831e-cdcf591a585d",
+      "date": "2026-09-06",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "c06c5175-b4f5-4116-953e-02ee397950e6",
+      "studentId": "2ca841ad-95ea-4b41-831e-cdcf591a585d",
+      "date": "2026-09-12",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "7d60f8bf-60a9-43f2-8ce1-1d600c447c73",
+      "studentId": "2ca841ad-95ea-4b41-831e-cdcf591a585d",
+      "date": "2026-09-12",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "cafff2ea-92b2-4b3c-b81b-4b58cd993d25",
+      "studentId": "2ca841ad-95ea-4b41-831e-cdcf591a585d",
+      "date": "2026-09-12",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "8b129492-ff8e-4171-b94e-4fb11807c79b",
+      "studentId": "2ca841ad-95ea-4b41-831e-cdcf591a585d",
+      "date": "2026-09-12",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "e6042461-eefb-437d-8fcc-b7617b250729",
+      "studentId": "aa66d9ec-82a0-43fb-a680-e934cb5fccd1",
+      "date": "2026-09-13",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "98a0b185-e4b5-49a8-9d5b-d102f29e53d6",
+      "studentId": "4c01e70e-45aa-40ec-b077-4c27a8421655",
+      "date": "2026-09-16",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "935c3675-4ef9-4032-9994-2d58073507a2",
+      "studentId": "2ca841ad-95ea-4b41-831e-cdcf591a585d",
+      "date": "2026-09-19",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "dd0260c6-da34-4369-8cf1-32aa98c85718",
+      "studentId": "aa66d9ec-82a0-43fb-a680-e934cb5fccd1",
+      "date": "2026-09-18",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-73e3104a36b0",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "1304c07e-42b0-4dcb-8b77-ff9b8ae0a942",
+      "studentId": "aa66d9ec-82a0-43fb-a680-e934cb5fccd1",
+      "date": "2026-09-20",
+      "lessonType": "trial",
+      "old": "24.75",
+      "new": "25.00",
+      "diff": "0.25",
+      "lines": [
+        {
+          "lineId": "trial",
+          "amount": "25.00"
+        }
+      ],
+      "legacyRecompute": "25.00",
+      "legacyRecomputeCurrentGrade": "25.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-86515924cda3",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "000001a0-24a8-4f42-8000-01a06f4224a8",
+      "studentId": "000001a0-abe5-4c84-8000-01a06c84abe5",
+      "date": "2026-09-05",
+      "lessonType": "regular",
+      "old": "90.00",
+      "new": "195.00",
+      "diff": "105.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "195.00"
+        }
+      ],
+      "legacyRecompute": "195.00",
+      "legacyRecomputeCurrentGrade": "195.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-86515924cda3",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "96d16708-1c04-479b-9b73-33ee25a36fdc",
+      "studentId": "000001a0-abe5-4c84-8000-01a06c84abe5",
+      "date": "2026-09-12",
+      "lessonType": "regular",
+      "old": "90.00",
+      "new": "195.00",
+      "diff": "105.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "195.00"
+        }
+      ],
+      "legacyRecompute": "195.00",
+      "legacyRecomputeCurrentGrade": "195.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-86515924cda3",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "2467a17c-017c-4e5d-b202-e57b05b33782",
+      "studentId": "000001a0-abe5-4c84-8000-01a06c84abe5",
+      "date": "2026-09-26",
+      "lessonType": "regular",
+      "old": "210.00",
+      "new": "195.00",
+      "diff": "-15.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "195.00"
+        }
+      ],
+      "legacyRecompute": "195.00",
+      "legacyRecomputeCurrentGrade": "195.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-86515924cda3",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "512545c7-b26d-4f0e-b252-33ec51b61b8d",
+      "studentId": "000001a0-abe5-4c84-8000-01a06c84abe5",
+      "date": "2026-10-03",
+      "lessonType": "regular",
+      "old": "210.00",
+      "new": "195.00",
+      "diff": "-15.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "195.00"
+        }
+      ],
+      "legacyRecompute": "195.00",
+      "legacyRecomputeCurrentGrade": "195.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-86515924cda3",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "ed8ee6aa-e4be-4eef-9ad0-d45c832598c7",
+      "studentId": "000001a0-abe5-4c84-8000-01a06c84abe5",
+      "date": "2026-10-07",
+      "lessonType": "regular",
+      "old": "140.00",
+      "new": "130.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "130.00"
+        }
+      ],
+      "legacyRecompute": "130.00",
+      "legacyRecomputeCurrentGrade": "130.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-86515924cda3",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "857397ac-27f7-4d4c-87a7-f54a217b5b6a",
+      "studentId": "000001a0-abe5-4c84-8000-01a06c84abe5",
+      "date": "2026-10-17",
+      "lessonType": "regular",
+      "old": "140.00",
+      "new": "130.00",
+      "diff": "-10.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "130.00"
+        }
+      ],
+      "legacyRecompute": "130.00",
+      "legacyRecomputeCurrentGrade": "130.00",
+      "reclassified": true,
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "e7a03342-3b7c-4e57-9896-ca57e0de0910",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-05",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "c85bc246-7562-42af-bfc4-821f6b3e0962",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-06",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "a5c9792c-5618-451b-9163-04d478960c20",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-12",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "d9053cd9-a46c-46f5-9217-9bf854996416",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-13",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "de6c7964-77bb-47ed-b248-ac3e39b9da94",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-19",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "8c1c5273-b44f-469e-a127-b9f22b7f0637",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-26",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "9e9b9e8b-22a0-4825-b0a3-c683d4c588ba",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-09-27",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "29133751-af0f-4ed8-a313-bbf263b056a7",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-04",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "c0ac28b7-a590-4b6b-9cd0-5e388e4506c4",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-01",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "6aba3e61-35f1-4d6b-bcf8-68f2a3ac2132",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-02",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "6ae8cb50-c556-4099-bf19-43c313c571e2",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-05",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "b3194fa8-f7a1-4861-8731-a3caf4f40695",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-07",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "2e1be958-92a0-48ee-8b5f-0e9ec63a45f4",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-11",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "dd206522-1945-413d-89c1-928ee5220faf",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-17",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    },
+    {
+      "account": "user-8101143bd23c",
+      "kind": "session",
+      "institutionId": "inst-default",
+      "sessionId": "253b595d-d969-4069-9b86-e88e0f56c5d4",
+      "studentId": "0f941c84-6176-4d0e-b3d5-edf8b7fd7536",
+      "date": "2026-10-18",
+      "lessonType": "regular",
+      "old": "120.00",
+      "new": "180.00",
+      "diff": "60.00",
+      "lines": [
+        {
+          "lineId": "regular",
+          "amount": "180.00"
+        }
+      ],
+      "legacyRecompute": "180.00",
+      "legacyRecomputeCurrentGrade": "180.00",
+      "category": "旧代码缺陷",
+      "code": "STALE",
+      "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算",
+      "settled": false,
+      "adjusted": false,
+      "disposition": "生效日前课次冻结 legacy-v0，保留原入账金额"
+    }
+  ]
+}

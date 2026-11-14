@@ -1,0 +1,119 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "sample.capability.wenxiaoxing-fulltime",
+  "name": "能力样例：全职底薪 + 任务课时分配 + 阶梯",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "引擎能力样例（非正式规则包）。表达现行 computeComplexSalaryBreakdown：当月正式课（非鸽子、非自定义时薪学生）不再按课计薪，改由期间阶段给出底薪加阶梯；按高中课时占比选底薪档（[0,0.3) 3500，[0.3,∞) 4000），总课时为 0 时底薪为 0；把各年级课时按客单价（第一档超额单价）从低到高、同价按年级代号依次排在课时轴上，0–50 小时为任务课时（含在底薪中），50–80、80–100、100+ 分别按各年级第 1、2、3 档单价计费。区间从 0 起连续覆盖（不再保留旧代码区间空隙不计费的缺陷 L5）。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表（按课参考价）", "type": "grade_columns",
+      "columns": [ { "key": "hourly", "label": "正式课时薪", "type": "money" } ],
+      "default": {
+        "elementary": { "hourly": 65 }, "junior_high": { "hourly": 80 },
+        "senior_1": { "hourly": 100 }, "senior_2": { "hourly": 110 }, "senior_3": { "hourly": 115 }
+      } },
+    { "key": "fullGrades", "label": "全职年级单价表", "type": "grade_columns",
+      "columns": [
+        { "key": "r1", "label": "第 1 档单价", "type": "money" },
+        { "key": "r2", "label": "第 2 档单价", "type": "money" },
+        { "key": "r3", "label": "第 3 档单价", "type": "money" },
+        { "key": "senior", "label": "计入高中课时", "type": "bool" }
+      ],
+      "default": {
+        "elementary": { "r1": 65, "r2": 80, "r3": 85, "senior": false },
+        "junior_high": { "r1": 80, "r2": 90, "r3": 95, "senior": false },
+        "senior_1": { "r1": 100, "r2": 105, "r3": 110, "senior": true },
+        "senior_2": { "r1": 110, "r2": 115, "r3": 120, "senior": true },
+        "senior_3": { "r1": 115, "r2": 120, "r3": 125, "senior": true }
+      } },
+    { "key": "baseTiers", "label": "底薪档（按高中占比）", "type": "tiers",
+      "fields": [ { "key": "value", "label": "底薪", "type": "money" } ],
+      "default": [ { "from": 0, "value": 3500 }, { "from": 0.3, "value": 4000 } ] },
+    { "key": "bands", "label": "课时区间（第 0 段为任务课时）", "type": "tiers",
+      "default": [ { "from": 0, "to": 50 }, { "from": 50, "to": 80 }, { "from": 80, "to": 100 }, { "from": 100 } ] }
+  ],
+  "definitions": {
+    "counted": { "and": [ { "==": [ { "var": "item.lesson.type" }, "regular" ] },
+                          { "not": { "var": "item.lesson.noShow" } },
+                          { "is_empty": { "var": "item.student.customHourlyRate" } } ] },
+    "totalHours": { "sum": [ { "var": "period.lessons" }, { "ref": "counted" }, { "var": "item.lesson.hours" } ] },
+    "seniorHours": { "sum": [ { "var": "period.lessons" },
+      { "and": [ { "ref": "counted" }, { "lookup": [ "fullGrades", { "var": "item.grade.key" }, "senior" ] } ] },
+      { "var": "item.lesson.hours" } ] },
+    "seniorRatio": { "if": [ { "==": [ { "ref": "totalHours" }, 0 ] }, 0, { "/": [ { "ref": "seniorHours" }, { "ref": "totalHours" } ] } ] },
+    "hoursByGrade": { "group_sum": [ { "var": "period.lessons" }, { "var": "item.grade.key" }, { "ref": "counted" }, { "var": "item.lesson.hours" } ] },
+    "ladderPieces": { "allocate": [
+      { "ref": "hoursByGrade" },
+      { "lookup": [ "fullGrades", { "var": "item.key" }, "r1" ] },
+      { "param": "bands" },
+      { "case": [ { "var": "item.band.index" },
+        0, 0,
+        1, { "lookup": [ "fullGrades", { "var": "item.key" }, "r1" ] },
+        2, { "lookup": [ "fullGrades", { "var": "item.key" }, "r2" ] },
+        { "lookup": [ "fullGrades", { "var": "item.key" }, "r3" ] } ] } ] }
+  },
+  "periodDefinition": { "type": "calendar_month", "timezone": "account_frozen" },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课",
+      "amount": { "*": [ { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                                   { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                                   { "var": "student.customHourlyRate" } ] },
+                         { "var": "lesson.hours" } ] } }
+  },
+  "period": {
+    "replaces": [ { "when": { "ref": "counted" }, "sessionLineIds": [ "regular" ] } ],
+    "lines": [
+      { "lineId": "fulltime_base", "line": "全职底薪", "mode": "replace", "settlement": "realtime",
+        "amount": { "if": [ { "==": [ { "ref": "totalHours" }, 0 ] }, 0, { "tier_pick": [ { "ref": "seniorRatio" }, { "param": "baseTiers" } ] } ] },
+        "detail": { "ref": "seniorRatio" } },
+      { "lineId": "fulltime_ladder", "line": "全职阶梯", "mode": "replace", "settlement": "realtime",
+        "amount": { "sum": [ { "ref": "ladderPieces" }, true, { "var": "item.amount" } ] },
+        "detail": { "ref": "ladderPieces" } }
+    ]
+  },
+  "tests": [
+    { "name": "未达任务课时也发底薪（40h，高中 10h）",
+      "month": { "key": "2026-08", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 1800, "date": "2026-08-03", "gradeKey": "junior_high" },
+        { "id": "b", "type": "regular", "minutes": 600, "date": "2026-08-04", "gradeKey": "senior_1" } ] },
+      "expect": { "全职底薪": 3500, "全职阶梯": 0, "$total": 3500, "$replacedCount": 2 } },
+    { "name": "高中占比 0.5 选 4000 档",
+      "month": { "key": "2026-08", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 1200, "date": "2026-08-03", "gradeKey": "junior_high" },
+        { "id": "b", "type": "regular", "minutes": 1200, "date": "2026-08-04", "gradeKey": "senior_1" } ] },
+      "expect": { "fulltime_base": 4000, "$total": 4000 } },
+    { "name": "高中占比恰好 0.3 落入 4000 档（from 含本值）",
+      "month": { "key": "2026-08", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 4200, "date": "2026-08-03", "gradeKey": "junior_high" },
+        { "id": "b", "type": "regular", "minutes": 1800, "date": "2026-08-04", "gradeKey": "senior_1" } ] },
+      "expect": { "fulltime_base": 4000 } },
+    { "name": "90h 全部高一：30×100 + 10×105 = 4050，合计 8050",
+      "month": { "key": "2026-08", "lessons": [ { "id": "a", "type": "regular", "minutes": 5400, "date": "2026-08-03", "gradeKey": "senior_1" } ] },
+      "expect": { "fulltime_base": 4000, "fulltime_ladder": 4050, "$total": 8050 } },
+    { "name": "任务课时优先抵扣低价年级（小学 30、初中 20、高一 40）",
+      "month": { "key": "2026-08", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 1800, "date": "2026-08-03", "gradeKey": "elementary" },
+        { "id": "b", "type": "regular", "minutes": 1200, "date": "2026-08-04", "gradeKey": "junior_high" },
+        { "id": "c", "type": "regular", "minutes": 2400, "date": "2026-08-05", "gradeKey": "senior_1" } ] },
+      "expect": { "fulltime_base": 4000, "fulltime_ladder": 4050, "$total": 8050 } },
+    { "name": "剩余低价课时先进入低区间（小学 60、高三 40）：10×65 + 20×115 + 20×120",
+      "month": { "key": "2026-08", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 3600, "date": "2026-08-03", "gradeKey": "elementary" },
+        { "id": "b", "type": "regular", "minutes": 2400, "date": "2026-08-04", "gradeKey": "senior_3" } ] },
+      "expect": { "fulltime_base": 4000, "fulltime_ladder": 5350, "$total": 9350 } },
+    { "name": "当月没有课：底薪 0",
+      "month": { "key": "2026-08", "lessons": [] },
+      "expect": { "fulltime_base": 0, "fulltime_ladder": 0, "$total": 0, "$replacedCount": 0 } },
+    { "name": "自定义时薪学生与鸽子课不进入全职计算，也不被替代",
+      "month": { "key": "2026-08", "lessons": [
+        { "id": "a", "type": "regular", "minutes": 5400, "date": "2026-08-03", "gradeKey": "senior_1" },
+        { "id": "b", "type": "regular", "minutes": 600, "date": "2026-08-04", "gradeKey": "senior_1", "student": { "customHourlyRate": 150 } },
+        { "id": "c", "type": "regular", "minutes": 600, "date": "2026-08-05", "gradeKey": "senior_1", "noShow": true } ] },
+      "expect": { "fulltime_ladder": 4050, "$replacedCount": 1 } },
+    { "name": "区间表没有从 0 起覆盖时报错（不静默少算）",
+      "params": { "bands": [ { "from": 50, "to": 80 }, { "from": 80 } ] },
+      "month": { "key": "2026-08", "lessons": [ { "id": "a", "type": "regular", "minutes": 5400, "date": "2026-08-03", "gradeKey": "senior_1" } ] },
+      "expectError": "E_ALLOCATE_UNCOVERED" }
+  ]
+}

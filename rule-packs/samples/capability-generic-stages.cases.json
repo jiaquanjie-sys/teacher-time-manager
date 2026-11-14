@@ -1,0 +1,154 @@
+{
+  "package": "capability-generic-stages.ttmrule",
+  "cases": [
+    {
+      "name": "季度边界：[10-01, 次年 01-01)，期末后 5 天锁定",
+      "op": "period",
+      "input": {
+        "period": { "date": "2026-12-31" }, "timezone": "Asia/Shanghai",
+        "students": { "s1": { "fields": { "renewed": true } }, "s2": { "fields": { "sample.capability.generic-stages:renewed:1": false } } },
+        "lessons": [
+          { "id": "q-first", "studentId": "s1", "type": "regular", "minutes": 3000, "date": "2026-10-01", "timezone": "Asia/Shanghai" },
+          { "id": "q-last", "studentId": "s2", "type": "regular", "minutes": 3000, "date": "2026-12-31", "timezone": "Asia/Shanghai" },
+          { "id": "next-q", "studentId": "s1", "type": "regular", "minutes": 600, "date": "2027-01-01", "timezone": "Asia/Shanghai" },
+          { "id": "prev-q", "studentId": "s1", "type": "regular", "minutes": 600, "date": "2026-09-30", "timezone": "Asia/Shanghai" }
+        ]
+      },
+      "expect": {
+        "period": { "key": "2026-Q4", "start": "2026-10-01", "end": "2027-01-01", "type": "calendar_quarter", "timezone": "Asia/Shanghai" },
+        "lessonCount": 2,
+        "excludedLessonIds": [ "next-q", "prev-q" ],
+        "amounts": { "quarter_bonus": "500.00", "renewal_bonus": "2.00" },
+        "lines": [
+          { "lineId": "quarter_bonus", "settlement": "lock_on_period_end", "lockOnOrAfter": "2027-01-06" },
+          { "lineId": "renewal_bonus", "settlement": "lock_on_settle" }
+        ]
+      }
+    },
+    {
+      "name": "扣款明细：kind=deduction 允许负数并带原因",
+      "op": "period",
+      "input": { "period": { "key": "2026-Q4" }, "timezone": "Asia/Shanghai", "fields": { "penalty": 50.5 }, "lessons": [] },
+      "expect": { "lines": [
+        { "lineId": "quarter_bonus", "amount": "0.00" },
+        { "lineId": "renewal_bonus", "amount": "0.00" },
+        { "lineId": "penalty", "kind": "deduction", "amount": "-50.50", "amountFen": -5050, "reason": "期间填写的扣款" } ], "total": "-50.50" }
+    },
+    {
+      "name": "规则声明了 Asia/Shanghai，期间按其他时区请求：报错",
+      "op": "period",
+      "input": { "period": { "key": "2026-Q4" }, "timezone": "Asia/Tokyo", "lessons": [] },
+      "expectError": "E_TIMEZONE"
+    },
+    {
+      "name": "课次冻结的时区与规则时区不同：引擎不换算，报错",
+      "op": "period",
+      "input": { "period": { "key": "2026-Q4" }, "timezone": "Asia/Shanghai",
+        "lessons": [ { "id": "a", "type": "regular", "minutes": 60, "date": "2026-10-02", "timezone": "Asia/Tokyo" } ] },
+      "expectError": "E_TIMEZONE"
+    },
+    {
+      "name": "期间键与边界不对齐：报错",
+      "op": "periodFor",
+      "input": { "key": "2026-Q5", "timezone": "Asia/Shanghai" },
+      "expectError": "E_PERIOD"
+    },
+    {
+      "name": "periodFor：按日期确定季度与锁定日",
+      "op": "periodFor",
+      "input": { "date": "2026-11-15", "timezone": "Asia/Shanghai" },
+      "expect": { "key": "2026-Q4", "start": "2026-10-01", "end": "2027-01-01", "lockOnOrAfter": "2027-01-06" }
+    },
+    {
+      "name": "权益：分 3 次兑现，第 2、3 节正式课各兑现 2 小时，按兑现时修订计价；30 天到期作废剩余",
+      "op": "obligations",
+      "input": {
+        "events": [
+          { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "revisionId": "rev-a", "studentId": "s1", "trial": { "kind": "new_sign", "converted": true } },
+          { "id": "l1", "type": "lesson_completed", "utc": "2026-11-02T02:00:00Z", "date": "2026-11-02", "revisionId": "rev-a", "studentId": "s1", "lesson": { "id": "l1", "type": "regular", "minutes": 60 } },
+          { "id": "l2", "type": "lesson_completed", "utc": "2026-11-03T02:00:00Z", "date": "2026-11-03", "revisionId": "rev-a", "studentId": "s1", "lesson": { "id": "l2", "type": "regular", "minutes": 60 } },
+          { "id": "trial-x", "type": "lesson_completed", "utc": "2026-11-04T02:00:00Z", "date": "2026-11-04", "revisionId": "rev-b", "studentId": "s1", "lesson": { "id": "trial-x", "type": "trial", "minutes": 40 } },
+          { "id": "l3", "type": "lesson_completed", "utc": "2026-11-05T02:00:00Z", "date": "2026-11-05", "revisionId": "rev-b", "studentId": "s1", "lesson": { "id": "l3", "type": "regular", "minutes": 60 } },
+          { "id": "l4", "type": "lesson_completed", "utc": "2026-12-01T02:00:00Z", "date": "2026-12-01", "revisionId": "rev-b", "studentId": "s1", "lesson": { "id": "l4", "type": "regular", "minutes": 60 } }
+        ]
+      },
+      "expect": {
+        "byId": { "signup_reward:conv": { "status": "expired", "remaining": 2, "redeemedCount": 2, "triggerCount": 3 } },
+        "obligations": [ { "id": "signup_reward:conv", "createdDate": "2026-11-01", "expiresOn": "2026-12-01", "total": 6 } ],
+        "redemptions": [
+          { "eventId": "l2", "installment": 1, "of": 3, "units": 2, "pricingVersion": "current", "pricingRevisionId": "rev-a" },
+          { "eventId": "l3", "installment": 2, "of": 3, "units": 2, "pricingVersion": "current", "pricingRevisionId": "rev-b" }
+        ],
+        "actions": [
+          { "eventId": "conv", "action": "created" },
+          { "eventId": "l2", "action": "redeemed" },
+          { "eventId": "l3", "action": "redeemed" },
+          { "eventId": "l4", "action": "expired" }
+        ]
+      }
+    },
+    {
+      "name": "权益：同一学生两项权益同时满足，按创建时间依次、每节课只兑现一项",
+      "op": "obligations",
+      "input": {
+        "events": [
+          { "id": "conv-b", "type": "trial_converted", "utc": "2026-11-01T03:00:00Z", "date": "2026-11-01", "studentId": "s1", "trial": { "kind": "new_sign" } },
+          { "id": "conv-a", "type": "trial_converted", "utc": "2026-11-01T04:00:00Z", "date": "2026-11-01", "studentId": "s1", "trial": { "kind": "new_sign" } },
+          { "id": "l1", "type": "lesson_completed", "utc": "2026-11-02T02:00:00Z", "date": "2026-11-02", "studentId": "s1", "lesson": { "id": "l1", "type": "regular", "minutes": 60 } },
+          { "id": "l2", "type": "lesson_completed", "utc": "2026-11-03T02:00:00Z", "date": "2026-11-03", "studentId": "s1", "lesson": { "id": "l2", "type": "regular", "minutes": 60 } },
+          { "id": "l3", "type": "lesson_completed", "utc": "2026-11-04T02:00:00Z", "date": "2026-11-04", "studentId": "s1", "lesson": { "id": "l3", "type": "regular", "minutes": 60 } }
+        ]
+      },
+      "expect": {
+        "redemptions": [
+          { "obligationId": "signup_reward:conv-b", "eventId": "l2" },
+          { "obligationId": "signup_reward:conv-b", "eventId": "l3" }
+        ],
+        "byId": {
+          "signup_reward:conv-b": { "remaining": 2, "triggerCount": 3 },
+          "signup_reward:conv-a": { "remaining": 6, "triggerCount": 3 }
+        }
+      }
+    },
+    {
+      "name": "权益：删除来源试听——取消剩余，已结算兑现冲销，未结算兑现撤销",
+      "op": "obligations",
+      "input": {
+        "obligations": [
+          { "id": "signup_reward:conv", "templateId": "signup_reward", "sourceEventId": "conv", "studentId": "s1",
+            "created": { "utc": "2026-11-01T02:00:00Z", "clock": 0, "id": "conv" }, "createdDate": "2026-11-01",
+            "unit": "hours", "total": 6, "remaining": 2, "installments": 3, "redeemedCount": 2, "triggerCount": 3,
+            "status": "active", "expiresOn": "2026-12-01",
+            "redemptions": [
+              { "eventId": "l2", "installment": 1, "units": 2, "settled": true, "status": "active" },
+              { "eventId": "l3", "installment": 2, "units": 2, "settled": false, "status": "active" } ] }
+        ],
+        "events": [
+          { "id": "del", "type": "source_deleted", "utc": "2026-11-10T02:00:00Z", "date": "2026-11-10", "sourceEventId": "conv" }
+        ]
+      },
+      "expect": {
+        "byId": { "signup_reward:conv": { "status": "cancelled", "remaining": 2 } },
+        "actions": [
+          { "eventId": "del", "action": "cancelled", "reason": "来源事件已删除" },
+          { "eventId": "del", "action": "reverse_redemption", "reason": "l2" },
+          { "eventId": "del", "action": "revoke_redemption", "reason": "l3" }
+        ],
+        "obligations": [ { "redemptions": [ { "eventId": "l2", "status": "reversed" }, { "eventId": "l3", "status": "revoked" } ] } ]
+      }
+    },
+    {
+      "name": "权益：学生换机构按声明保留",
+      "op": "obligations",
+      "input": {
+        "events": [
+          { "id": "conv", "type": "trial_converted", "utc": "2026-11-01T02:00:00Z", "date": "2026-11-01", "studentId": "s1", "trial": { "kind": "new_sign" } },
+          { "id": "move", "type": "student_moved", "utc": "2026-11-02T02:00:00Z", "date": "2026-11-02", "studentId": "s1", "toInstitutionId": "inst-b" }
+        ],
+        "asOf": "2026-11-15"
+      },
+      "expect": { "byId": { "signup_reward:conv": { "status": "active", "remaining": 6 } },
+                  "actions": [ { "action": "created" }, { "eventId": "move", "action": "kept", "reason": "学生已换机构" } ] }
+    }
+  ]
+}

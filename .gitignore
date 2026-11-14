@@ -1,0 +1,97 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Flutter
+app_flutter/.dart_tool/
+app_flutter/build/
+app_flutter/.flutter-plugins-dependencies
+
+# License issuer secrets / local license files
+tools/license-keys/*
+server/deploy/private-rule-signing/
+!tools/license-keys/.gitignore
+tools/licenses/*.ttmlic
+tools/licenses/*.json
+!tools/licenses/expired-unauthorized.ttmlic
+!tools/licenses/invalid-signature.ttmlic
+
+# Packaged issuer app (contains private key locally — do not commit keys)
+release/license-issuer/keys/
+release/license-issuer/output/
+release/*.zip
+# Issuer archives can include private keys; never commit packaged issuer zips.
+
+# Scaffold / local junk
+_tauri-scaffold
+tmp-*
+verify-out.txt
+_cleanup_*.ps1
+_restore_*.ps1
+packaging/
+app_flutter/windows/update/
+.android-sdk/
+app_flutter/android/key.properties
+app_flutter/android/*.jks
+app_flutter/config/push.local.json
+
+# Root temporary / diagnostic files
+/_tmp_*
+/.tmp_*
+/.mobile-*
+/.review-fix-*
+/.models-test*
+/_apply_*.py
+/_verify_*
+/.fix-autoreview.ps1
+/*.lnk
+
+# Local caches and tool data
+/.dart-local/
+/.npm-cache/
+/.tmp-appdata/
+__pycache__/
+*.pyc
+server/.deploy-deps/
+
+# Databases (account data, local server data)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+server/data/
+
+# Key material test directories
+server/deploy/_keytest/
+
+# Design handoff, screenshots and verification outputs
+outputs/
+
+# Package build output and packaged binaries
+packages/*/build/
+packages/*/.dart_tool/
+*.exe
+*.msi
+*.zip

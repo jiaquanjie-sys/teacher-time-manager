@@ -1,0 +1,318 @@
+{
+  "description": "旧计薪配置转换器（op legacyConvert）的共享用例：input 为数据库行原样，expect 为结果子集。Dart 与 Node 测试读取同一文件；paramsValid 为 true 时还要用对应官方规则包校验参数快照。",
+  "cases": [
+    {
+      "name": "实库文小星：兼职 + 超课时 50 小时 +10（仅超出部分），全职未启用，自定义年级代号；没有自定义时薪学生",
+      "paramsValid": true,
+      "input": {
+        "institution": {
+          "id": "inst-default", "name": "文小星", "salary_rule_kind": "parttime_fulltime",
+          "overtime_bonus_enabled": 1, "overtime_bonus_per_hour": 10, "overtime_bonus_scope": "excess_only", "monthly_hour_quota": 50,
+          "complex_salary_rule_json": "{\"enabled\":false,\"taskHours\":50.0,\"baseTiers\":[{\"ratioMin\":0.0,\"ratioMax\":0.3,\"baseSalary\":3500.0},{\"ratioMin\":0.3,\"ratioMax\":1.0,\"baseSalary\":4000.0}],\"ladderTiers\":[{\"fromHour\":50.0,\"toHour\":80.0,\"hourlyRate\":0.0}],\"gradeRates\":[]}",
+          "student_hour_bonus_rule_json": null
+        },
+        "gradeRates": [
+          { "grade_level": "grade-1782527741739-1", "grade_label": "初二", "hourly_rate": 75, "trial_rate": 26.67, "conversion_reward_hours": 1.67, "sort_order": 1, "billing_grade_level": "junior_high" },
+          { "grade_level": "junior_high", "grade_label": "初三", "hourly_rate": 75, "trial_rate": 26.67, "conversion_reward_hours": 1.67, "sort_order": 2, "billing_grade_level": "junior_high" },
+          { "grade_level": "senior_1", "grade_label": "高一", "hourly_rate": 90, "trial_rate": 30, "conversion_reward_hours": 1.67, "sort_order": 3, "billing_grade_level": "senior_1" },
+          { "grade_level": "senior_2", "grade_label": "高二", "hourly_rate": 95, "trial_rate": 31.67, "conversion_reward_hours": 1.67, "sort_order": 4, "billing_grade_level": "senior_2" },
+          { "grade_level": "senior_3", "grade_label": "高三", "hourly_rate": 100, "trial_rate": 33.33, "conversion_reward_hours": 1.67, "sort_order": 5, "billing_grade_level": "senior_3" }
+        ],
+        "students": [ { "id": "s1", "gradeKey": "grade-1782527741739-1" }, { "id": "s2", "gradeKey": "senior_3", "customHourlyRate": null } ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.wenxiaoxing-parttime", "version": "1.0.0" },
+        "params": {
+          "grades": {
+            "grade-1782527741739-1": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 },
+            "junior_high": { "hourly": 75, "trial": 26.67, "rewardHours": 1.67 },
+            "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 1.67 },
+            "senior_2": { "hourly": 95, "trial": 31.67, "rewardHours": 1.67 },
+            "senior_3": { "hourly": 100, "trial": 33.33, "rewardHours": 1.67 }
+          },
+          "noShowRate": 50, "trialNoShowRate": 0, "rewardNoShowRate": 0,
+          "overtimeEnabled": true, "monthlyQuota": 50, "overtimePerHour": 10, "overtimeScope": "excess_only"
+        },
+        "features": { "studentHourBonus": false, "trialFlat": false, "fulltime": false, "overtime": true },
+        "needsReclassification": [], "possibleOfficialMatch": null, "warnings": [], "reasons": [], "options": []
+      }
+    },
+    {
+      "name": "文小星有自定义时薪学生：仍转换为文小星（兼职），并列出需要重新归类的学生（不静默丢弃）",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-default", "name": "文小星", "salary_rule_kind": "parttime_fulltime", "overtime_bonus_enabled": 0 },
+        "gradeRates": [ { "grade_level": "senior_3", "grade_label": "高三", "hourly_rate": 100, "trial_rate": 33.33, "conversion_reward_hours": 0, "sort_order": 1 } ],
+        "students": [ { "id": "s-custom", "gradeKey": "senior_3", "customHourlyRate": 100 }, { "id": "s-zero", "customHourlyRate": 0 }, { "id": "s-negative", "customHourlyRate": -1 } ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.wenxiaoxing-parttime" },
+        "needsReclassification": [ { "studentId": "s-custom", "customHourlyRate": 100 }, { "studentId": "s-zero", "customHourlyRate": 0 } ],
+        "warnings": [ { "code": "W_NEEDS_RECLASSIFICATION" } ]
+      }
+    },
+    {
+      "name": "实库睿学：complex_salary_rule_json 为空串按未配置；学生年级不在机构年级表时补入旧兜底价",
+      "paramsValid": true,
+      "input": {
+        "institution": {
+          "id": "inst-ruixue", "name": "睿学", "salary_rule_kind": "student_hour_bonus",
+          "overtime_bonus_enabled": 0, "overtime_bonus_per_hour": 0, "overtime_bonus_scope": "excess_only", "monthly_hour_quota": null,
+          "complex_salary_rule_json": "",
+          "student_hour_bonus_rule_json": "{\"enabled\":true,\"tiers\":[{\"afterHours\":20.0,\"addPerHour\":15.0},{\"afterHours\":40.0,\"addPerHour\":5.0}],\"trialFlat\":{\"newSignConverted\":80.0,\"newSignUnconverted\":30.0,\"expandConverted\":50.0,\"expandUnconverted\":30.0}}"
+        },
+        "gradeRates": [
+          { "grade_level": "custom_1", "grade_label": "初二", "hourly_rate": 80, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 1, "billing_grade_level": "" },
+          { "grade_level": "custom_2", "grade_label": "初三", "hourly_rate": 85, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 2, "billing_grade_level": "" },
+          { "grade_level": "custom_3", "grade_label": "高一", "hourly_rate": 90, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 3, "billing_grade_level": "" },
+          { "grade_level": "custom_4", "grade_label": "高二", "hourly_rate": 95, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 4, "billing_grade_level": "" },
+          { "grade_level": "custom_5", "grade_label": "高三", "hourly_rate": 100, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 5, "billing_grade_level": "" }
+        ],
+        "students": [ { "id": "r1", "gradeKey": "senior_1" } ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.ruixue", "version": "1.0.0" },
+        "params": {
+          "grades": {
+            "custom_1": { "hourly": 80, "trial": 0, "rewardHours": 0 },
+            "custom_5": { "hourly": 100, "trial": 0, "rewardHours": 0 },
+            "senior_1": { "hourly": 90, "trial": 30, "rewardHours": 0 }
+          },
+          "bonusTiers": [ { "from": 20, "add": 15 }, { "from": 40, "add": 5 } ],
+          "trialFlatEnabled": true,
+          "flatNewSignConverted": 80, "flatNewSignUnconverted": 30, "flatExpandConverted": 50, "flatExpandUnconverted": 30,
+          "noShowRate": 50, "trialNoShowRate": 0, "rewardNoShowRate": 0
+        },
+        "features": { "studentHourBonus": true, "trialFlat": true, "fulltime": false, "overtime": false },
+        "grades": [
+          { "key": "custom_1" }, { "key": "custom_2" }, { "key": "custom_3" }, { "key": "custom_4" }, { "key": "custom_5" },
+          { "key": "senior_1", "label": "高一", "sortOrder": 6, "synthesized": true }
+        ],
+        "needsReclassification": [],
+        "warnings": [ { "code": "W_SYNTHESIZED_GRADE" } ]
+      }
+    },
+    {
+      "name": "睿学有自定义时薪学生：列出需要重新归类的学生",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-ruixue", "name": "睿学", "salary_rule_kind": "student_hour_bonus",
+          "student_hour_bonus_rule_json": "{\"enabled\":true,\"tiers\":[{\"afterHours\":20,\"addPerHour\":15}],\"trialFlat\":{\"newSignConverted\":80,\"newSignUnconverted\":30,\"expandConverted\":50,\"expandUnconverted\":30}}" },
+        "gradeRates": [ { "grade_level": "custom_3", "grade_label": "高一", "hourly_rate": 90, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 1 } ],
+        "students": [ { "id": "r-custom", "gradeKey": "custom_3", "customHourlyRate": "120" } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.ruixue" },
+                  "needsReclassification": [ { "studentId": "r-custom", "customHourlyRate": 120 } ],
+                  "warnings": [ { "code": "W_NEEDS_RECLASSIFICATION" } ] }
+    },
+    {
+      "name": "实库私课：年级时薪、无超课时、全职未启用 → 通用「年级时薪」；通用包支持自定义时薪，不需要重新归类",
+      "paramsValid": true,
+      "input": {
+        "institution": {
+          "id": "inst-1781430125464-0", "name": "私课", "salary_rule_kind": "grade_hourly",
+          "overtime_bonus_enabled": 0, "overtime_bonus_per_hour": 0, "overtime_bonus_scope": "excess_only", "monthly_hour_quota": null,
+          "complex_salary_rule_json": "{\"enabled\":false,\"taskHours\":50.0,\"baseTiers\":[{\"ratioMin\":0.0,\"ratioMax\":0.3,\"baseSalary\":3500.0}]}",
+          "student_hour_bonus_rule_json": null
+        },
+        "gradeRates": [
+          { "grade_level": "junior_high", "grade_label": "初中", "hourly_rate": 80, "trial_rate": 26.67, "conversion_reward_hours": 0, "sort_order": 1, "billing_grade_level": "" },
+          { "grade_level": "senior_1", "grade_label": "高一", "hourly_rate": 135, "trial_rate": 45, "conversion_reward_hours": 0, "sort_order": 2, "billing_grade_level": "" },
+          { "grade_level": "senior_2", "grade_label": "高二", "hourly_rate": 95, "trial_rate": 31.67, "conversion_reward_hours": 0, "sort_order": 3, "billing_grade_level": "" },
+          { "grade_level": "senior_3", "grade_label": "高三", "hourly_rate": 130, "trial_rate": 33.33, "conversion_reward_hours": 0, "sort_order": 4, "billing_grade_level": "" }
+        ],
+        "students": [ { "id": "p1", "gradeKey": "senior_1" }, { "id": "p2", "gradeKey": "senior_3", "customHourlyRate": 150 } ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.grade-hourly", "version": "1.0.0" },
+        "params": {
+          "grades": { "senior_1": { "hourly": 135, "trial": 45, "rewardHours": 0 }, "senior_3": { "hourly": 130, "trial": 33.33, "rewardHours": 0 } },
+          "customTrialDivisor": 3, "noShowRate": 50, "trialNoShowRate": 0, "rewardNoShowRate": 0
+        },
+        "needsReclassification": [], "possibleOfficialMatch": null, "warnings": []
+      }
+    },
+    {
+      "name": "用户自建机构名为「文小星」：提示可能是官方机构，供迁移助手询问是否关联",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "0b9c5005-f790-406c-b0cf-dbc1129a975d", "name": " 文小星 ", "salary_rule_kind": "grade_hourly", "overtime_bonus_enabled": 0 },
+        "gradeRates": [ { "grade_level": "junior_high", "grade_label": "初中", "hourly_rate": 75, "trial_rate": 24.75, "conversion_reward_hours": 125.25, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.grade-hourly" },
+                  "possibleOfficialMatch": { "name": "文小星", "institutionId": "inst-default" } }
+    },
+    {
+      "name": "用户自建机构名为「睿学教育」：提示可能是官方机构睿学",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-user-rx", "name": "睿学教育", "salary_rule_kind": "grade_hourly" },
+        "gradeRates": [ { "grade_level": "junior_high", "grade_label": "初中", "hourly_rate": 80, "trial_rate": 26.67, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "possibleOfficialMatch": { "institutionId": "inst-ruixue" } }
+    },
+    {
+      "name": "用户自建机构开启超课时（全部课时）→ 通用「年级时薪 + 超课时」；试听价为空按 0",
+      "paramsValid": true,
+      "input": {
+        "institution": {
+          "id": "inst-user-1", "salary_rule_kind": "grade_hourly",
+          "overtime_bonus_enabled": true, "overtime_bonus_per_hour": "12.5", "overtime_bonus_scope": "all_hours", "monthly_hour_quota": 40
+        },
+        "gradeRates": [
+          { "grade_level": "senior_2", "grade_label": "高二", "hourly_rate": 100, "trial_rate": null, "conversion_reward_hours": 0, "sort_order": 1 }
+        ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.grade-hourly-overtime" },
+        "params": { "grades": { "senior_2": { "hourly": 100, "trial": 0, "rewardHours": 0 } },
+                    "overtimeEnabled": true, "monthlyQuota": 40, "overtimePerHour": 12.5, "overtimeScope": "all_hours" },
+        "features": { "overtime": true }
+      }
+    },
+    {
+      "name": "用户自建的兼职/全职型机构、全职未开启：按通用「年级时薪」并提示",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-user-pt", "salary_rule_kind": "parttime_fulltime", "overtime_bonus_enabled": 0,
+          "complex_salary_rule_json": "{\"enabled\":false,\"taskHours\":50,\"baseTiers\":[{\"ratioMin\":0,\"ratioMax\":1,\"baseSalary\":3500}]}" },
+        "gradeRates": [ { "grade_level": "junior_high", "grade_label": "初中", "hourly_rate": 85, "trial_rate": 28.05, "conversion_reward_hours": 1.33, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.grade-hourly" },
+                  "params": { "grades": { "junior_high": { "hourly": 85, "trial": 28.05, "rewardHours": 1.33 } } },
+                  "warnings": [ { "code": "W_PARTTIME_AS_GENERIC" } ] }
+    },
+    {
+      "name": "超课时已开启但月配额为空：旧代码不计超课时 → 通用「年级时薪」",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-user-2", "salary_rule_kind": "grade_hourly", "overtime_bonus_enabled": 1, "overtime_bonus_per_hour": 10, "monthly_hour_quota": null },
+        "gradeRates": [ { "grade_level": "junior_high", "grade_label": "初中", "hourly_rate": 80, "trial_rate": 26.67, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.grade-hourly" }, "features": { "overtime": false } }
+    },
+    {
+      "name": "文小星开启全职：没有官方规则包，可暂时保留旧算法或制作自制规则包",
+      "input": {
+        "institution": {
+          "id": "inst-default", "name": "文小星", "salary_rule_kind": "parttime_fulltime",
+          "overtime_bonus_enabled": 1, "overtime_bonus_per_hour": 10, "monthly_hour_quota": 50,
+          "complex_salary_rule_json": "{\"enabled\":true,\"taskHours\":50.0,\"baseTiers\":[{\"ratioMin\":0.0,\"ratioMax\":0.3,\"baseSalary\":3500.0},{\"ratioMin\":0.3,\"ratioMax\":1.0,\"baseSalary\":4000.0}],\"ladderTiers\":[{\"fromHour\":50.0,\"toHour\":null,\"hourlyRate\":0.0}],\"gradeRates\":[]}"
+        },
+        "gradeRates": [ { "grade_level": "senior_1", "grade_label": "高一", "hourly_rate": 90, "trial_rate": 30, "conversion_reward_hours": 1.67, "sort_order": 1 } ]
+      },
+      "expect": {
+        "status": "no_official_package", "package": null, "params": null,
+        "features": { "fulltime": true, "overtime": false },
+        "reasons": [ { "code": "N_FULLTIME" } ], "options": [ "keep_legacy", "user_package" ]
+      }
+    },
+    {
+      "name": "全职规则未写 enabled 时旧代码视为开启：同样没有官方规则包",
+      "input": {
+        "institution": { "id": "inst-user-ft", "salary_rule_kind": "parttime_fulltime",
+          "complex_salary_rule_json": "{\"taskHours\":40,\"baseTiers\":[{\"ratioMin\":0,\"ratioMax\":1,\"baseSalary\":1000}]}" },
+        "gradeRates": []
+      },
+      "expect": { "status": "no_official_package", "reasons": [ { "code": "N_FULLTIME" } ] }
+    },
+    {
+      "name": "complex_salary_rule_json 不是合法 JSON：按未配置处理并提示",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-default", "salary_rule_kind": "fulltime", "complex_salary_rule_json": "{bad", "overtime_bonus_enabled": 0 },
+        "gradeRates": [ { "grade_level": "senior_1", "grade_label": "高一", "hourly_rate": 90, "trial_rate": 30, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.wenxiaoxing-parttime" },
+        "params": { "overtimeEnabled": false, "monthlyQuota": 0 },
+        "features": { "fulltime": false },
+        "warnings": [ { "code": "W_LEGACY_JSON_INVALID" } ]
+      }
+    },
+    {
+      "name": "睿学累计加价规则未启用：旧代码按年级时薪计薪 → 通用「年级时薪」并提示",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-ruixue", "salary_rule_kind": "student_hour_bonus",
+          "student_hour_bonus_rule_json": "{\"enabled\":false,\"tiers\":[{\"afterHours\":20,\"addPerHour\":15}],\"trialFlat\":{\"newSignConverted\":80,\"newSignUnconverted\":30,\"expandConverted\":50,\"expandUnconverted\":30}}" },
+        "gradeRates": [ { "grade_level": "custom_1", "grade_label": "初二", "hourly_rate": 80, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.grade-hourly" }, "warnings": [ { "code": "W_KIND_MISMATCH" } ] }
+    },
+    {
+      "name": "睿学一口价缺项按 0（与旧代码相同）；门槛相同的档位叠加后合并，负数档位丢弃",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-ruixue", "salary_rule_kind": "student_hour_bonus",
+          "student_hour_bonus_rule_json": "{\"enabled\":true,\"tiers\":[{\"afterHours\":20,\"addPerHour\":10},{\"afterHours\":20,\"addPerHour\":5},{\"afterHours\":-1,\"addPerHour\":5}],\"trialFlat\":{\"newSignConverted\":\"88\"}}" },
+        "gradeRates": [ { "grade_level": "custom_1", "grade_label": "初二", "hourly_rate": 80, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": {
+        "status": "converted",
+        "package": { "id": "official.ruixue" },
+        "params": { "bonusTiers": [ { "from": 20, "add": 15 } ], "trialFlatEnabled": true,
+                    "flatNewSignConverted": 88, "flatNewSignUnconverted": 0, "flatExpandConverted": 0, "flatExpandUnconverted": 0 },
+        "warnings": [ { "code": "W_TIER_MERGED" } ]
+      }
+    },
+    {
+      "name": "睿学只有一口价、没有加价档：加价档为空，正式课按基础时薪",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-ruixue", "salary_rule_kind": "student_hour_bonus",
+          "student_hour_bonus_rule_json": "{\"enabled\":true,\"tiers\":[],\"trialFlat\":{\"newSignConverted\":80,\"newSignUnconverted\":30,\"expandConverted\":50,\"expandUnconverted\":30}}" },
+        "gradeRates": [ { "grade_level": "custom_1", "grade_label": "初二", "hourly_rate": 80, "trial_rate": 0, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.ruixue" },
+                  "params": { "bonusTiers": [], "trialFlatEnabled": true },
+                  "features": { "studentHourBonus": false, "trialFlat": true }, "warnings": [] }
+    },
+    {
+      "name": "累计加价已启用但没有一口价：试听按年级试听价",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-ruixue", "salary_rule_kind": "student_hour_bonus",
+          "student_hour_bonus_rule_json": "{\"enabled\":true,\"tiers\":[{\"afterHours\":20,\"addPerHour\":15}]}" },
+        "gradeRates": [ { "grade_level": "custom_1", "grade_label": "初二", "hourly_rate": 80, "trial_rate": 20, "conversion_reward_hours": 0, "sort_order": 1 } ]
+      },
+      "expect": { "status": "converted", "package": { "id": "official.ruixue" },
+                  "params": { "trialFlatEnabled": false, "grades": { "custom_1": { "trial": 20 } } },
+                  "features": { "studentHourBonus": true, "trialFlat": false } }
+    },
+    {
+      "name": "同时启用累计加价与超课时：没有对应的单个官方规则包",
+      "input": {
+        "institution": { "id": "inst-x", "salary_rule_kind": "grade_hourly", "overtime_bonus_enabled": 1, "overtime_bonus_per_hour": 10, "monthly_hour_quota": 50,
+          "student_hour_bonus_rule_json": "{\"enabled\":true,\"tiers\":[{\"afterHours\":20,\"addPerHour\":15}]}" },
+        "gradeRates": []
+      },
+      "expect": { "status": "no_official_package", "package": null, "params": null,
+                  "reasons": [ { "code": "N_COMBINATION" } ], "options": [ "keep_legacy", "user_package" ] }
+    },
+    {
+      "name": "年级时薪为负数时按旧兜底价、试听价为负数时按时薪三分之一、奖励课时为负数时不发",
+      "paramsValid": true,
+      "input": {
+        "institution": { "id": "inst-user-3", "salary_rule_kind": "grade_hourly" },
+        "gradeRates": [
+          { "grade_level": "senior_3", "grade_label": "高三", "hourly_rate": -1, "trial_rate": -1, "conversion_reward_hours": -2, "sort_order": 1 },
+          { "grade_level": "custom_9", "grade_label": "小学", "hourly_rate": 50, "trial_rate": 16.666, "conversion_reward_hours": 1.666666, "sort_order": 2 }
+        ]
+      },
+      "expect": {
+        "status": "converted",
+        "params": { "grades": {
+          "senior_3": { "hourly": 100, "trial": 33.33, "rewardHours": 0 },
+          "custom_9": { "hourly": 50, "trial": 16.67, "rewardHours": 1.6667 } } },
+        "warnings": [ { "code": "W_NEGATIVE" }, { "code": "W_NEGATIVE" }, { "code": "W_NEGATIVE" } ]
+      }
+    }
+  ]
+}

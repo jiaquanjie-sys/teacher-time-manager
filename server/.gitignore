@@ -1,0 +1,8 @@
+.env
+data/
+*.json
+!package.json
+!src/vendor/salary-rules.manifest.json
+!test/fixtures/salary-engine-dart-responses.json
+.deploy-deps/
+deploy/*.tar

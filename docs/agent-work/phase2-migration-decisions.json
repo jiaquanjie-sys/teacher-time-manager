@@ -1,0 +1,29 @@
+{
+  "confirmedOn": "2026-11-07",
+  "releaseStatus": "published_0.2.37_build_38",
+  "decisions": [
+    {
+      "accountLabel": "user-ce2f6a2c4cdb",
+      "institutionId": "75f57991-be5d-4d99-a629-f16585da77bf",
+      "sessionId": "e4c33a07-d73f-4ba3-bd1b-1744c5dbe459",
+      "action": "keepLegacy",
+      "preservedAmountFen": 2475,
+      "reason": "用户确认保留原入账金额；该机构先保留旧算法，之后单独迁移",
+      "executionStatus": "pending_account_migration",
+      "futureBindingEffectiveDate": "绑定当月1日，按D26重新预演后确认",
+      "note": "上线与迁移执行清单，非客户端或服务器已生效的配置；不得当作账号迁移已提交"
+    },
+    {
+      "accountLabel": "user-d6082a1098f9",
+      "action": "initial_partial_switch",
+      "switchedInstitutionIds": ["inst-1781430125464-0", "inst-ruixue"],
+      "retainedInstitutionIds": ["inst-default"],
+      "retentionReason": "文小星有1名议价学生需要确认归类，先保留原归属及旧算法",
+      "executionStatus": "committed_and_received_by_running_client",
+      "operationId": "mig-dd5a3c58-bc98-4d70-8da1-8c16886b34e8",
+      "serverRevision": 3457,
+      "confirmedSessionAmountFen": 13000,
+      "originalSalaryRecordsUnchanged": 400
+    }
+  ]
+}

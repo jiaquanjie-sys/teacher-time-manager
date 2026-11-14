@@ -1,0 +1,43 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "fixture.ledger.current-pricing",
+  "name": "账本测试：转化奖励按兑现时计价，未声明鸽子课",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "权威复算与账本测试用（非正式规则包）。年级时薪；试听一口价；新签转化按年级奖励课时，下一节正式课兑现，按兑现时的规则与学生资料计价；没有声明鸽子课处理，鸽子课没有薪资；没有期间阶段。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money" },
+        { "key": "rewardHours", "label": "新签转化奖励课时", "type": "hours" }
+      ],
+      "default": {
+        "senior_1": { "hourly": 90, "rewardHours": 2 },
+        "senior_2": { "hourly": 100, "rewardHours": 2 }
+      } },
+    { "key": "trialFlat", "label": "试听课单价", "type": "money", "default": 30 }
+  ],
+  "definitions": {
+    "hourly": { "if": [ { "is_empty": { "var": "student.customHourlyRate" } },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] },
+                        { "var": "student.customHourlyRate" } ] }
+  },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课", "amount": { "param": "trialFlat" } },
+    "conversionReward": { "lineId": "conversion_reward", "line": "转化奖励",
+      "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.rewardHours" } ] } }
+  },
+  "conversionReward": {
+    "timing": "next_regular",
+    "pricingVersion": "current",
+    "hours": { "if": [ { "==": [ { "var": "trial.kind" }, "new_sign" ] },
+                       { "lookup": [ "grades", { "var": "grade.key" }, "rewardHours" ] }, 0 ] }
+  },
+  "tests": [
+    { "name": "高一 2 小时 = 180",
+      "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" } },
+      "expect": { "正式课": 180 } }
+  ]
+}

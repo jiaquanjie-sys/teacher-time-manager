@@ -1,0 +1,351 @@
+Resolving dependencies...
+Downloading packages...
+  archive 3.6.1 (4.5.1 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.1.0 available)
+  cross_file 0.3.5+4 (0.4.0 available)
+  dbus 0.7.14 (0.8.0 available)
+  ed25519_edwards 0.3.1 (0.3.2 available)
+  file_picker 11.0.3 (13.1.0 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_secure_storage 10.3.4 (11.2.0 available)
+  flutter_secure_storage_darwin 0.3.2 (0.4.3 available)
+  flutter_secure_storage_windows 4.1.0 (4.2.2 available)
+  hooks 2.1.0 (2.2.0 available)
+  jni 1.0.3 (1.1.0 available)
+  jni_flutter 1.0.2 (1.0.4+1 available)
+  lints 5.1.1 (6.1.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  objective_c 9.5.0 (9.6.2 available)
+  petitparser 7.0.2 (7.1.0 available)
+  platform 3.1.6 (3.2.0 available)
+  pub_semver 2.2.0 (2.2.1 available)
+  record_use 1.1.0 (1.1.1 available)
+  screen_retriever 0.2.2 (0.3.0 available)
+  sqlite3 2.9.4 (3.7.0 available)
+  sqlite3_flutter_libs 0.5.42 (0.6.0+eol available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.12 (0.7.15 available)
+  vector_math 2.4.2 (2.4.3 available)
+  vm_service 15.2.0 (15.3.0 available)
+  win32 5.15.0 (6.4.0 available)
+  window_manager 0.4.3 (0.5.2 available)
+  xml 6.6.1 (7.1.0 available)
+  yaml 3.1.3 (3.1.4 available)
+Got dependencies!
+32 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/teacher-time-manager/app_flutter/test/agenda_conflict_test.dart
+00:00 +0: D:/teacher-time-manager/app_flutter/test/agenda_conflict_test.dart: skipped tutoring occurrence is not busy and allows rebooking
+00:00 +1: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:00 +2: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:00 +3: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:00 +4: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +5: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +6: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +7: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +8: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +9: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +10: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +11: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +12: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +13: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +14: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +15: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +16: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +17: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +18: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +19: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +20: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +21: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +22: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +23: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +24: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +25: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +26: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +27: D:/teacher-time-manager/app_flutter/test/agenda_course_hit_test.dart: whole colored course opens actions and scrollbar has separate gutter
+00:01 +28: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +29: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +30: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +31: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +32: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +33: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +34: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +35: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +36: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +37: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +38: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +39: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +40: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +41: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +42: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +43: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +44: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +45: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +46: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +47: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +48: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +49: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +50: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +51: D:/teacher-time-manager/app_flutter/test/agenda_drag_clipboard_test.dart: long press drags whole colored card to another day and snaps to five minutes
+00:01 +52: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:01 +53: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +54: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +55: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +56: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +57: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +58: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +59: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +60: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +61: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +62: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +63: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +64: D:/teacher-time-manager/app_flutter/test/agenda_shortcuts_panel_test.dart: settings lists shortcuts, records a new combination and rejects duplicates
+00:02 +65: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +66: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +67: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +68: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +69: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +70: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +71: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +72: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +73: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +74: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:02 +75: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +76: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +77: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +78: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +79: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +80: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +81: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +82: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +83: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +84: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +85: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +86: D:/teacher-time-manager/app_flutter/test/cloud_login_options_test.dart: remembered credentials log in automatically; explicit logout stays signed out
+00:03 +87: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:03 +88: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: file-backed import takes a consistent database backup
+00:03 +89: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: file-backed import takes a consistent database backup
+00:03 +90: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: file-backed import takes a consistent database backup
+00:03 +91: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: file-backed import takes a consistent database backup
+00:03 +92: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: file-backed import takes a consistent database backup
+00:03 +93: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: file-backed import takes a consistent database backup
+00:03 +94: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +95: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +96: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +97: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +98: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +99: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +100: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +101: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:03 +102: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: AI response that never finishes has a bounded timeout
+00:03 +103: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: AI response that never finishes has a bounded timeout
+00:03 +104: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: AI response that never finishes has a bounded timeout
+00:03 +105: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: AI response that never finishes has a bounded timeout
+00:03 +106: D:/teacher-time-manager/app_flutter/test/audit_boundaries_test.dart: AI response that never finishes has a bounded timeout
+00:04 +107: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService writes current-1/current/+1 named days and records sync
+00:04 +108: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService writes current-1/current/+1 named days and records sync
+00:04 +109: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService writes current-1/current/+1 named days and records sync
+00:04 +110: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService writes current-1/current/+1 named days and records sync
+00:04 +111: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService writes current-1/current/+1 named days and records sync
+00:04 +112: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService writes current-1/current/+1 named days and records sync
+00:04 +113: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unpaid account sees read-only data and cannot upload
+00:04 +114: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unpaid account sees read-only data and cannot upload
+00:04 +115: D:/teacher-time-manager/app_flutter/test/holiday_display_test.dart: all Scheme A PNG assets are bundled
+00:04 +116: D:/teacher-time-manager/app_flutter/test/holiday_display_test.dart: all Scheme A PNG assets are bundled
+00:04 +117: D:/teacher-time-manager/app_flutter/test/holiday_display_test.dart: all Scheme A PNG assets are bundled
+00:04 +118: D:/teacher-time-manager/app_flutter/test/holiday_display_test.dart: all Scheme A PNG assets are bundled
+00:04 +119: D:/teacher-time-manager/app_flutter/test/holiday_display_test.dart: all Scheme A PNG assets are bundled
+00:04 +120: D:/teacher-time-manager/app_flutter/test/holiday_display_test.dart: all Scheme A PNG assets are bundled
+00:04 +121: D:/teacher-time-manager/app_flutter/test/holiday_calendar_service_test.dart: HolidayCalendarService force refresh fetches even after today was checked
+00:04 +122: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +123: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +124: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +125: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +126: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +127: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +128: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +129: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +130: D:/teacher-time-manager/app_flutter/test/import_task_service_test.dart: parsers I-010/I-011/I-013 relative dates and durations
+00:04 +131: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +132: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +133: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +134: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +135: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +136: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +137: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +138: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +139: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +140: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +141: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +142: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +143: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:04 +144: D:/teacher-time-manager/app_flutter/test/import_task_service_test.dart: I-030 preview does not write study projects until confirm
+00:04 +145: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:04 +146: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +147: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +148: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +149: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +150: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +151: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +152: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +153: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +154: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +155: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +156: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +157: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +157: D:/teacher-time-manager/app_flutter/test/migration_runner_test.dart: opens a copy of the existing Windows user data.db
+  Skip: Explicitly opt in with TTM_TEST_USER_DB=1 to inspect a user DB copy
+00:05 +157 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +158 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +159 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +160 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: builtin institutions are fixed and private lessons remain editable without reviews
+00:05 +161 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +162 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +163 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +164 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +165 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +166 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +167 ~1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:05 +168 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:05 +169 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +170 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +171 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +172 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +173 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +174 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +175 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +176 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +177 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +178 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +179 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +180 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +181 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +182 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +183 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +184 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +185 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +186 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +187 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +188 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +189 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +190 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +191 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +192 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +193 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +194 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +195 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +196 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +197 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +198 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:06 +199 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +200 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +201 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +202 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +203 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +204 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +205 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +206 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: person cards search Chinese, pinyin and initials, and open a fixed-person review
+00:07 +207 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +208 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +209 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +210 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +211 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +212 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +213 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +214 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +215 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +216 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +217 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +218 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +219 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +220 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +221 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +222 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +223 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +224 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +225 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +226 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +227 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +228 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +229 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +230 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +231 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +232 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +233 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +234 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +235 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +236 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +237 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +238 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +239 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +240 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +241 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +242 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +243 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +244 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:07 +245 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +246 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +247 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +248 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +249 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +250 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +251 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +252 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +253 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +254 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +255 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:08 +256 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +257 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +258 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +259 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +260 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +261 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +262 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: inline review feed supports sort, likes and anonymous comment replies
+00:08 +263 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_dashboard_metrics_test.dart: conversion reward details identify student and match summary amount
+00:08 +264 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_commands_test.dart: delete pending occurrence weekly pending session is reused as the only skip record
+00:08 +265 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +266 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +267 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +268 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +269 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +270 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +271 ~1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:08 +272 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:08 +273 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:08 +274 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +275 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +276 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +277 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +278 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +279 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +280 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +281 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +282 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +283 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: independent review navigation and modules isolate roles
+00:09 +284 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_service_test.dart: home occurrence completion grants one pending conversion reward
+00:09 +285 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_service_test.dart: home occurrence completion grants one pending conversion reward
+00:09 +286 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: review CRUD, validation, institution isolation, read-only and sync round trip
+00:09 +287 ~1: D:/teacher-time-manager/app_flutter/test/user_settings_test.dart: semester CRUD + U-001 snaps week1 to Monday when requested
+00:09 +288 ~1: D:/teacher-time-manager/app_flutter/test/user_settings_test.dart: semester CRUD + U-001 snaps week1 to Monday when requested
+00:09 +289 ~1: D:/teacher-time-manager/app_flutter/test/user_settings_test.dart: semester CRUD + U-001 snaps week1 to Monday when requested
+00:09 +290 ~1: D:/teacher-time-manager/app_flutter/test/user_settings_test.dart: semester CRUD + U-001 snaps week1 to Monday when requested
+00:09 +291 ~1: D:/teacher-time-manager/app_flutter/test/user_settings_test.dart: semester CRUD + U-001 snaps week1 to Monday when requested
+00:09 +292 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_service_test.dart: month summary counts trial duration as half hours
+00:09 +293 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_service_test.dart: month summary counts trial duration as half hours
+00:09 +294 ~1: D:/teacher-time-manager/app_flutter/test/tutoring_service_test.dart: month summary counts trial duration as half hours
+00:09 +295 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +296 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +297 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +298 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +299 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +300 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +301 ~1: D:/teacher-time-manager/app_flutter/test/institution_staff_reviews_test.dart: create review with stars and show summary; read-only hides mutations
+00:09 +302 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: error page shows db path and message
+00:09 +303 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: error page shows db path and message
+00:09 +304 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: error page shows db path and message
+00:09 +305 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: error page shows db path and message
+00:09 +306 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: error page shows db path and message
+00:10 +307 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: error page shows db path and message
+00:10 +308 ~1: D:/teacher-time-manager/app_flutter/test/widget_test.dart: placeholder shows section title
+00:10 +309 ~1: All tests passed!

@@ -1,0 +1,25 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart
+00:00 +0: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: large personal skins are excluded from migration and not deleted without archival
+00:02 +1 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: large personal skins are excluded from migration and not deleted without archival [E]
+  Bad state: No element
+  dart:core                                    List.first
+  test\legacy_cloud_migration_test.dart 77:41  main.<fn>
+  
+00:02 +1 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: cleanup resumes after interruption even if legacy database was already removed
+00:03 +2 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: workspace has no account strip outside settings
+00:03 +3 -1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:03 +4 -1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:04 +5 -1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: registration requires phone/name fields and submits them instead of email
+00:04 +6 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: new account saves and later edits upload with current revision
+00:04 +7 -1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: legacy login completes profile before workspace and updates remembered login to phone
+00:04 +8 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: custom shortcuts are stored in the cloud account snapshot
+00:04 +9 -1: D:/teacher-time-manager/app_flutter/test/phone_accounts_ui_test.dart: settings binds email and verifies current password
+00:04 +10 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: unpaid account sees read-only data and cannot upload
+00:04 +11 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: membership expiry replaces editable shell with read-only view
+00:04 +12 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: another device restores cloud pack before entering workspace
+00:04 +13 -1: D:/teacher-time-manager/app_flutter/test/cloud_workspace_test.dart: stale device retains its edits without overwriting cloud
+00:05 +14 -1: Some tests failed.
+
+Failing tests:
+  D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: large personal skins are excluded from migration and not deleted without archival

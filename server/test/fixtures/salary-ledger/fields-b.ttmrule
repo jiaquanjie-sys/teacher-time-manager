@@ -1,0 +1,35 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "fixture.ledger.fields-b",
+  "name": "账本测试：另一个声明同名字段的规则包",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "权威复算与账本测试用（非正式规则包）。年级时薪；学生「已续费」每节加价；学生补贴按小时（schemaVersion 2 改为金额，旧版是文本）；学生等级（由旧字段 level 改名而来，aliases 指向旧 key）；机构教师职级加价。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [ { "key": "hourly", "label": "正式课时薪", "type": "money" } ],
+      "default": { "senior_1": { "hourly": 90 } } },
+    { "key": "renewBonus", "label": "续费学生每节加价", "type": "money", "default": 10 }
+  ],
+  "customFields": [
+    { "key": "renewed", "owner": "student", "type": "bool", "label": "已续费" },
+    { "key": "allowance", "owner": "student", "type": "money", "schemaVersion": 2, "label": "学生补贴（每小时）" },
+    { "key": "studentLevel", "owner": "student", "type": "enum", "options": [ "A", "B" ], "aliases": [ "level" ], "label": "学生等级" },
+    { "key": "teacherRank", "owner": "institution", "type": "enum", "options": [ "junior", "senior" ], "label": "教师职级" }
+  ],
+  "session": {
+    "regular": { "lines": [
+      { "lineId": "regular", "line": "正式课",
+        "amount": { "*": [ { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] }, { "var": "lesson.hours" } ] } },
+      { "lineId": "renew", "line": "续费加价",
+        "amount": { "if": [ { "is_empty": { "field": "student.renewed" } }, 0, { "field": "student.renewed" }, { "param": "renewBonus" }, 0 ] } },
+      { "lineId": "allowance", "line": "学生补贴",
+        "amount": { "if": [ { "is_empty": { "field": "student.allowance" } }, 0, { "*": [ { "field": "student.allowance" }, { "var": "lesson.hours" } ] } ] } },
+      { "lineId": "level", "line": "等级加价",
+        "amount": { "if": [ { "is_empty": { "field": "student.studentLevel" } }, 0, { "==": [ { "field": "student.studentLevel" }, "A" ] }, 5, 0 ] } },
+      { "lineId": "rank", "line": "职级加价",
+        "amount": { "if": [ { "is_empty": { "field": "institution.teacherRank" } }, 0, { "==": [ { "field": "institution.teacherRank" }, "senior" ] }, 3, 0 ] } }
+    ] }
+  }
+}

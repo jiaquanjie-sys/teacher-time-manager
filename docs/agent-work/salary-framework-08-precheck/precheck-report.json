@@ -1,0 +1,1283 @@
+{
+  "tool": "salary-precheck@1",
+  "engine": "salary_rules@1.0.0",
+  "engineArtifactSha256": "0aef47e4051fc3e3b4d175df4df520ba0e5d3900a61a431debcf3f4d0a120c0f",
+  "officialPackages": {
+    "official.wenxiaoxing-parttime": {
+      "version": "1.0.0",
+      "contentHash": "9f9e214c66718fa81a7036e54c5722f5c0d481cd6f5ea784b239ee25c21417de"
+    },
+    "official.ruixue": {
+      "version": "1.0.0",
+      "contentHash": "7b6dc8c20beecc94d1e2ad526d8c931ac2d90ca7ab17c2cf5610ccf77f8af66a"
+    },
+    "official.grade-hourly": {
+      "version": "1.0.0",
+      "contentHash": "a1c42722f93bb910b509fe7a68a93e421cf876a59feb4b8260672244273ff1fb"
+    }
+  },
+  "asOfDate": "2026-11-06",
+  "timezone": "Asia/Shanghai",
+  "totals": {
+    "应一致": 0,
+    "方案有意改变": 0,
+    "旧代码缺陷": 5
+  },
+  "accounts": [
+    {
+      "label": "当前登录账号（实库副本）",
+      "source": "sqlite（副本）",
+      "schemaVersion": 52,
+      "lessonCount": 396,
+      "recordCount": 396,
+      "institutions": [
+        {
+          "id": "inst-default",
+          "name": "文小星",
+          "legacyKind": "parttime_fulltime",
+          "status": "converted",
+          "package": {
+            "id": "official.wenxiaoxing-parttime",
+            "name": "文小星（兼职）",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": true,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [
+            {
+              "code": "W_NEEDS_RECLASSIFICATION",
+              "message": "1 名学生有自定义时薪，需要先归到支持自定义时薪的机构规则"
+            }
+          ],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [
+            {
+              "studentId": "763e7218-0474-4575-bd34-3eb236fd2666",
+              "customHourlyRate": 100
+            }
+          ],
+          "params": {
+            "grades": {
+              "grade-1782527741739-1": {
+                "hourly": 75,
+                "rewardHours": 1.67,
+                "trial": 26.67
+              },
+              "junior_high": {
+                "hourly": 75,
+                "rewardHours": 1.67,
+                "trial": 26.67
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 1.67,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 1.67,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 1.67,
+                "trial": 33.33
+              }
+            },
+            "monthlyQuota": 50,
+            "noShowRate": 50,
+            "overtimeEnabled": true,
+            "overtimePerHour": 10,
+            "overtimeScope": "excess_only",
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 390,
+          "matched": 386,
+          "months": [
+            {
+              "month": "2026-06",
+              "lessons": 42,
+              "legacyTotal": "3452.18",
+              "newTotal": "3461.68",
+              "legacyPeriod": "0.00",
+              "newPeriod": "0.00",
+              "periodLines": []
+            },
+            {
+              "month": "2026-07",
+              "lessons": 96,
+              "legacyTotal": "8765.83",
+              "newTotal": "8765.83",
+              "legacyPeriod": "405.00",
+              "newPeriod": "405.00",
+              "periodLines": [
+                {
+                  "lineId": "overtime_bonus",
+                  "amount": "405.00"
+                }
+              ]
+            },
+            {
+              "month": "2026-08",
+              "lessons": 146,
+              "legacyTotal": "14540.00",
+              "newTotal": "14540.00",
+              "legacyPeriod": "990.00",
+              "newPeriod": "990.00",
+              "periodLines": [
+                {
+                  "lineId": "overtime_bonus",
+                  "amount": "990.00"
+                }
+              ]
+            },
+            {
+              "month": "2026-09",
+              "lessons": 40,
+              "legacyTotal": "3552.50",
+              "newTotal": "3552.50",
+              "legacyPeriod": "0.00",
+              "newPeriod": "0.00",
+              "periodLines": []
+            },
+            {
+              "month": "2026-10",
+              "lessons": 59,
+              "legacyTotal": "6498.33",
+              "newTotal": "6498.33",
+              "legacyPeriod": "201.67",
+              "newPeriod": "201.67",
+              "periodLines": [
+                {
+                  "lineId": "overtime_bonus",
+                  "amount": "201.67"
+                }
+              ]
+            },
+            {
+              "month": "2026-11",
+              "lessons": 7,
+              "legacyTotal": "730.00",
+              "newTotal": "730.00",
+              "legacyPeriod": "0.00",
+              "newPeriod": "0.00",
+              "periodLines": []
+            }
+          ],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 5
+          }
+        },
+        {
+          "id": "inst-ruixue",
+          "name": "睿学",
+          "legacyKind": "student_hour_bonus",
+          "status": "converted",
+          "package": {
+            "id": "official.ruixue",
+            "name": "睿学",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": true,
+            "trialFlat": true
+          },
+          "warnings": [
+            {
+              "code": "W_SYNTHESIZED_GRADE",
+              "message": "学生年级「senior_1」不在机构年级表中，旧代码按兜底时薪 90 元计薪（试听为其三分之一、无转化奖励），已补入年级表"
+            }
+          ],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "bonusTiers": [
+              {
+                "add": 15,
+                "from": 20
+              },
+              {
+                "add": 5,
+                "from": 40
+              }
+            ],
+            "flatExpandConverted": 50,
+            "flatExpandUnconverted": 30,
+            "flatNewSignConverted": 80,
+            "flatNewSignUnconverted": 30,
+            "grades": {
+              "custom_1": {
+                "hourly": 80,
+                "rewardHours": 0,
+                "trial": 0
+              },
+              "custom_2": {
+                "hourly": 85,
+                "rewardHours": 0,
+                "trial": 0
+              },
+              "custom_3": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 0
+              },
+              "custom_4": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 0
+              },
+              "custom_5": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 0
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              }
+            },
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialFlatEnabled": true,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 1,
+          "matched": 1,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "inst-1781430125464-0",
+          "name": "私课",
+          "legacyKind": "grade_hourly",
+          "status": "converted",
+          "package": {
+            "id": "official.grade-hourly",
+            "name": "年级时薪",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "customTrialDivisor": 3,
+            "grades": {
+              "junior_high": {
+                "hourly": 80,
+                "rewardHours": 0,
+                "trial": 26.67
+              },
+              "senior_1": {
+                "hourly": 135,
+                "rewardHours": 0,
+                "trial": 45
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 130,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 5,
+          "matched": 5,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        }
+      ],
+      "counts": {
+        "应一致": 0,
+        "方案有意改变": 0,
+        "旧代码缺陷": 5
+      },
+      "items": [
+        {
+          "kind": "session",
+          "institutionId": "inst-default",
+          "sessionId": "0000019f-2441-4663-8000-019f16632441",
+          "studentId": "0000019e-15f6-4072-8002-019cc07215f6",
+          "date": "2026-06-01",
+          "lessonType": "regular",
+          "old": "95.00",
+          "new": "100.00",
+          "diff": "5.00",
+          "lines": [
+            {
+              "lineId": "regular",
+              "amount": "100.00"
+            }
+          ],
+          "legacyRecompute": "100.00",
+          "legacyRecomputeCurrentGrade": "100.00",
+          "category": "旧代码缺陷",
+          "code": "STALE",
+          "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算"
+        },
+        {
+          "kind": "session",
+          "institutionId": "inst-default",
+          "sessionId": "0000019f-7744-4663-8010-018f16637744",
+          "studentId": "0000019e-15f6-4072-8002-019cc07215f6",
+          "date": "2026-06-08",
+          "lessonType": "regular",
+          "old": "95.00",
+          "new": "100.00",
+          "diff": "5.00",
+          "lines": [
+            {
+              "lineId": "regular",
+              "amount": "100.00"
+            }
+          ],
+          "legacyRecompute": "100.00",
+          "legacyRecomputeCurrentGrade": "100.00",
+          "category": "旧代码缺陷",
+          "code": "STALE",
+          "reason": "已入账金额是按当时的机构价格写入的，之后价格修改时旧代码没有重算未结算记录（盘点 L9 一类）；规则包与旧代码按当前价格重算的结果相同。生效日之前的课迁移时冻结为 legacy-v0、不重算"
+        },
+        {
+          "kind": "session",
+          "institutionId": "inst-default",
+          "sessionId": "0000019f-b088-4682-8002-019d1682b088",
+          "studentId": "0000019f-4521-467d-8001-019e167d4521",
+          "date": "2026-06-21",
+          "lessonType": "conversion_reward",
+          "old": "125.25",
+          "new": "125.00",
+          "diff": "-0.25",
+          "lines": [
+            {
+              "lineId": "conversion_reward",
+              "amount": "125.00"
+            }
+          ],
+          "legacyRecompute": "125.00",
+          "legacyRecomputeCurrentGrade": "125.00",
+          "category": "旧代码缺陷",
+          "code": "STALE_REWARD",
+          "reason": "早期版本按「时薪 × 奖励课时」写入奖励课金额，现行旧代码先把奖励课时取整到分钟再计价；规则包按现行旧代码。该课在 2026-11-01 之前，迁移时冻结为 legacy-v0、不重算"
+        },
+        {
+          "kind": "session",
+          "institutionId": "inst-default",
+          "sessionId": "0000019f-8ab3-4a28-8000-019f3a288ab3",
+          "studentId": "0000019f-e5af-47aa-8000-019f17aae5af",
+          "date": "2026-06-27",
+          "lessonType": "conversion_reward",
+          "old": "125.25",
+          "new": "125.00",
+          "diff": "-0.25",
+          "lines": [
+            {
+              "lineId": "conversion_reward",
+              "amount": "125.00"
+            }
+          ],
+          "legacyRecompute": "125.00",
+          "legacyRecomputeCurrentGrade": "125.00",
+          "category": "旧代码缺陷",
+          "code": "STALE_REWARD",
+          "reason": "早期版本按「时薪 × 奖励课时」写入奖励课金额，现行旧代码先把奖励课时取整到分钟再计价；规则包按现行旧代码。该课在 2026-11-01 之前，迁移时冻结为 legacy-v0、不重算"
+        },
+        {
+          "category": "旧代码缺陷",
+          "code": "L1",
+          "kind": "year",
+          "line": "overtime_bonus",
+          "institutionId": "inst-default",
+          "year": "2026",
+          "old": "3471.67",
+          "new": "1596.67",
+          "diff": "-1875.00",
+          "reason": "首页「年」视图把全年课时 397.17 小时与月配额 50 小时比较；新框架逐月计算超课时再相加（只影响年视图显示，不影响已入账金额）"
+        }
+      ],
+      "notes": [
+        {
+          "code": "L3",
+          "category": "旧代码缺陷",
+          "message": "1 名学生没有所属机构（其中 1 名有自定义时薪），旧代码按文小星（inst-default）的年级价与超课时口径归集；预检同样按文小星归属，迁移助手须按学生确认归属（D39）。涉及已完成课次 0 节",
+          "studentIds": [
+            "763e7218-0474-4575-bd34-3eb236fd2666"
+          ],
+          "sessionIds": []
+        },
+        {
+          "code": "N_TRIAL_KIND",
+          "message": "15 节已完成试听未标记新签/扩科，按新签处理（与旧代码相同）",
+          "sessionIds": [
+            "0000019f-c423-4669-805f-01c01669c423",
+            "0000019f-d828-466d-806d-01f2166dd828",
+            "0000019f-cf64-4670-8076-01e91670cf64",
+            "0000019f-86de-4673-8083-011c167386de",
+            "0000019f-451b-429a-8007-0198229a451b",
+            "0000019f-c3d9-4360-8006-01998360c3d9",
+            "0000019f-0d82-43e2-8007-019883e20d82",
+            "0000019f-168b-43e3-8008-019783e3168b",
+            "0000019f-a7ec-497a-8012-018d897aa7ec",
+            "0000019f-4abc-4cc1-8004-019b8cc14abc",
+            "0000019f-2a05-4cc3-8005-019a8cc32a05",
+            "0000019f-68e4-4ba9-8003-019caba968e4",
+            "0000019f-5353-4f5d-8003-019cdf5d5353",
+            "6d78daed-201e-480e-98c4-7f95af6f42b0",
+            "85a7da1a-a864-4fb1-b0ae-df4061810646"
+          ]
+        },
+        {
+          "code": "N_PENDING_REWARD",
+          "message": "1 笔待兑现的转化奖励：迁移时转为延迟权益，以 2026-11-01 生效的规则修订与学生资料作为 origin 计价快照（D38）",
+          "sessionIds": [
+            "0000019f-68e4-4ba9-8003-019caba968e4"
+          ]
+        },
+        {
+          "code": "N_RECLASSIFY",
+          "institutionId": "inst-default",
+          "message": "文小星：1 名学生有自定义时薪，「文小星（兼职）」规则包不使用自定义时薪，需要在迁移时归到支持自定义时薪的机构规则；预检把这些学生的 0 节课按归到通用「年级时薪」（同一年级价格表）预演，并从本机构的期间汇总中排除",
+          "studentIds": [
+            "763e7218-0474-4575-bd34-3eb236fd2666"
+          ],
+          "sessionIds": []
+        },
+        {
+          "code": "L12",
+          "category": "旧代码缺陷",
+          "institutionId": "inst-default",
+          "message": "文小星：32 节已完成课次的课时年级（课次快照）与学生当前年级不同。旧代码重算时会按当前年级改价（盘点 L12）；规则包按课次快照中的年级计价，与已入账金额一致，预检也按快照年级计算",
+          "sessionIds": [
+            "0000019f-339e-4663-8002-019d1663339e",
+            "0000019f-39e4-4663-8004-019b166339e4",
+            "0000019f-5ce8-4663-800a-019516635ce8",
+            "0000019f-663a-4663-800c-01931663663a",
+            "0000019f-6f6f-4663-800e-019116636f6f",
+            "0000019f-7fb9-4663-8012-018d16637fb9",
+            "0000019f-85cf-4663-8014-018b166385cf",
+            "0000019f-8e41-4663-8016-018916638e41",
+            "0000019f-9fd3-4663-8018-018716639fd3",
+            "0000019f-a72a-4663-801a-01851663a72a",
+            "0000019f-b702-4663-801e-01811663b702",
+            "0000019f-d9fa-4663-8024-01bb1663d9fa",
+            "0000019f-e3cb-4663-8026-01b91663e3cb",
+            "0000019f-efbc-4663-8028-01b71663efbc",
+            "0000019f-08d3-4664-802e-01b1166408d3",
+            "0000019f-11c0-4664-8030-01af166411c0",
+            "0000019f-2253-4664-8034-01ab16642253",
+            "0000019f-3214-4664-8036-01a916643214",
+            "0000019f-4503-4664-803a-01a516644503",
+            "0000019f-5efb-4664-803d-01a216645efb",
+            "0000019f-72cb-4664-8041-01de166472cb",
+            "0000019f-832c-4664-8045-01da1664832c",
+            "0000019f-07f1-4667-8055-01ca166707f1",
+            "0000019f-d061-4667-8059-01c61667d061",
+            "0000019f-9c89-4668-805d-01c216689c89",
+            "0000019f-79d2-466a-8062-01fd166a79d2",
+            "0000019f-05c9-466b-8065-01fa166b05c9",
+            "0000019f-9ee1-466b-8068-01f7166b9ee1",
+            "0000019f-107d-4673-8081-011e1673107d",
+            "0000019f-622b-4675-808c-01131675622b",
+            "0000019f-6b52-4675-808e-011116756b52",
+            "0000019f-b088-4682-8002-019d1682b088"
+          ]
+        }
+      ],
+      "legacyReference": {
+        "records": {
+          "compared": 396,
+          "different": []
+        },
+        "overtime": {
+          "compared": 13,
+          "different": []
+        },
+        "earnedSalary": {
+          "compared": 7,
+          "different": []
+        }
+      }
+    },
+    {
+      "label": "本机账号 fc729d66",
+      "source": "sqlite（副本）",
+      "schemaVersion": 49,
+      "lessonCount": 176,
+      "recordCount": 176,
+      "institutions": [
+        {
+          "id": "inst-default",
+          "name": "文小星",
+          "legacyKind": "parttime_fulltime",
+          "status": "converted",
+          "package": {
+            "id": "official.wenxiaoxing-parttime",
+            "name": "文小星（兼职）",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "grades": {
+              "junior_high": {
+                "hourly": 80,
+                "rewardHours": 0,
+                "trial": 26.67
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "monthlyQuota": 0,
+            "noShowRate": 50,
+            "overtimeEnabled": false,
+            "overtimePerHour": 0,
+            "overtimeScope": "excess_only",
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 3,
+          "matched": 3,
+          "months": [
+            {
+              "month": "2026-10",
+              "lessons": 3,
+              "legacyTotal": "80.01",
+              "newTotal": "80.01",
+              "legacyPeriod": "0.00",
+              "newPeriod": "0.00",
+              "periodLines": []
+            },
+            {
+              "month": "2026-11",
+              "lessons": 0,
+              "legacyTotal": "0.00",
+              "newTotal": "0.00",
+              "legacyPeriod": "0.00",
+              "newPeriod": "0.00",
+              "periodLines": []
+            }
+          ],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "inst-ruixue",
+          "name": "睿学",
+          "legacyKind": "student_hour_bonus",
+          "status": "converted",
+          "package": {
+            "id": "official.ruixue",
+            "name": "睿学",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": true,
+            "trialFlat": true
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "bonusTiers": [
+              {
+                "add": 15,
+                "from": 20
+              },
+              {
+                "add": 5,
+                "from": 40
+              }
+            ],
+            "flatExpandConverted": 50,
+            "flatExpandUnconverted": 30,
+            "flatNewSignConverted": 80,
+            "flatNewSignUnconverted": 30,
+            "grades": {},
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialFlatEnabled": true,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 0,
+          "matched": 0,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "0b9c5005-f790-406c-b0cf-dbc1129a975d",
+          "name": "文小星",
+          "legacyKind": "grade_hourly",
+          "status": "converted",
+          "package": {
+            "id": "official.grade-hourly",
+            "name": "年级时薪",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": {
+            "institutionId": "inst-default",
+            "message": "机构名称与官方机构「文小星」相同，可能就是该官方机构；迁移时可询问是否关联到官方机构（关联后按官方机构的规则包与评价身份）",
+            "name": "文小星"
+          },
+          "needsReclassification": [],
+          "params": {
+            "customTrialDivisor": 3,
+            "grades": {
+              "custom_5": {
+                "hourly": 70,
+                "rewardHours": 116.9,
+                "trial": 23.1
+              },
+              "junior_high": {
+                "hourly": 75,
+                "rewardHours": 125.25,
+                "trial": 24.75
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 113,
+          "matched": 113,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "8e8d2160-4b16-4448-b4f7-255b2616d24a",
+          "name": "学盟",
+          "legacyKind": "grade_hourly",
+          "status": "converted",
+          "package": {
+            "id": "official.grade-hourly",
+            "name": "年级时薪",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "customTrialDivisor": 3,
+            "grades": {
+              "custom_5": {
+                "hourly": 75,
+                "rewardHours": 125.25,
+                "trial": 24.75
+              },
+              "junior_high": {
+                "hourly": 80,
+                "rewardHours": 133.6,
+                "trial": 26.64
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 47,
+          "matched": 47,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "517f51a3-ca33-4970-bffc-4cd01d62f527",
+          "name": "掌门",
+          "legacyKind": "grade_hourly",
+          "status": "converted",
+          "package": {
+            "id": "official.grade-hourly",
+            "name": "年级时薪",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "customTrialDivisor": 3,
+            "grades": {
+              "custom_5": {
+                "hourly": 50,
+                "rewardHours": 83.5,
+                "trial": 16.5
+              },
+              "junior_high": {
+                "hourly": 80,
+                "rewardHours": 0,
+                "trial": 26.67
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 13,
+          "matched": 13,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "1ce50154-7fe5-449a-91de-fd96ed293a5d",
+          "name": "来米",
+          "legacyKind": "parttime_fulltime",
+          "status": "converted",
+          "package": {
+            "id": "official.grade-hourly",
+            "name": "年级时薪",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [
+            {
+              "code": "W_PARTTIME_AS_GENERIC",
+              "message": "用户自建的兼职/全职切换型机构，全职未开启：按通用「年级时薪」规则包转换；全职算法没有官方规则包，以后要开启全职时需暂留旧算法或制作自制规则包"
+            }
+          ],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "customTrialDivisor": 3,
+            "grades": {
+              "custom_5": {
+                "hourly": 75,
+                "rewardHours": 1.33,
+                "trial": 24.75
+              },
+              "junior_high": {
+                "hourly": 85,
+                "rewardHours": 1.33,
+                "trial": 28.05
+              },
+              "senior_1": {
+                "hourly": 95,
+                "rewardHours": 1.33,
+                "trial": 31.35
+              },
+              "senior_2": {
+                "hourly": 100,
+                "rewardHours": 1.33,
+                "trial": 33.33
+              },
+              "senior_3": {
+                "hourly": 105,
+                "rewardHours": 1.33,
+                "trial": 34.96
+              }
+            },
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 0,
+          "matched": 0,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        }
+      ],
+      "counts": {
+        "应一致": 0,
+        "方案有意改变": 0,
+        "旧代码缺陷": 0
+      },
+      "items": [],
+      "notes": [
+        {
+          "code": "N_TRIAL_KIND",
+          "message": "14 节已完成试听未标记新签/扩科，按新签处理（与旧代码相同）",
+          "sessionIds": [
+            "ee6cb6bf-9175-454b-8b46-6acf39496b67",
+            "d899cfbe-6ecb-416b-bd03-8c70a8f78281",
+            "7ec0d003-4825-4a03-8694-a5a0b446cb20",
+            "335d0658-7f80-4ae5-9e77-19ef87f54834",
+            "dfa0e0a9-5985-4bc6-be48-b13f726f7661",
+            "ae549105-5ce9-4c8d-8a3e-a26cd8356f77",
+            "c0ce761a-92a9-48ad-a63c-33f583982275",
+            "a645d283-bf8b-4368-9a89-06418cea6cc5",
+            "55f516d6-818f-4698-9a52-c2cf85e77b61",
+            "6ff5b01b-80e6-4e8e-8f77-99d5ed6a54c7",
+            "cfb6f0e7-6332-471e-b394-ffc3609af94d",
+            "5d761e48-9583-4604-aa90-f98989064c5e",
+            "03f0c483-e5c9-442a-807a-f1dee8e47665",
+            "d0eea148-aad8-47f4-93a1-c03335e95114"
+          ]
+        },
+        {
+          "code": "N_OFFICIAL_MATCH",
+          "institutionId": "0b9c5005-f790-406c-b0cf-dbc1129a975d",
+          "message": "文小星（0b9c5005-f790-406c-b0cf-dbc1129a975d）：机构名称与官方机构「文小星」相同，可能就是该官方机构；迁移时可询问是否关联到官方机构（关联后按官方机构的规则包与评价身份）"
+        }
+      ],
+      "legacyReference": {
+        "records": {
+          "compared": 176,
+          "different": []
+        },
+        "overtime": {
+          "compared": 13,
+          "different": []
+        },
+        "earnedSalary": {
+          "compared": 7,
+          "different": []
+        }
+      }
+    },
+    {
+      "label": "本机账号 ca133a3b",
+      "source": "sqlite（副本）",
+      "schemaVersion": 50,
+      "lessonCount": 0,
+      "recordCount": 0,
+      "institutions": [
+        {
+          "id": "inst-default",
+          "name": "文小星",
+          "legacyKind": "parttime_fulltime",
+          "status": "converted",
+          "package": {
+            "id": "official.wenxiaoxing-parttime",
+            "name": "文小星（兼职）",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "grades": {
+              "junior_high": {
+                "hourly": 80,
+                "rewardHours": 0,
+                "trial": 26.67
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "monthlyQuota": 0,
+            "noShowRate": 50,
+            "overtimeEnabled": false,
+            "overtimePerHour": 0,
+            "overtimeScope": "excess_only",
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 0,
+          "matched": 0,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "inst-ruixue",
+          "name": "睿学",
+          "legacyKind": "student_hour_bonus",
+          "status": "converted",
+          "package": {
+            "id": "official.ruixue",
+            "name": "睿学",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": true,
+            "trialFlat": true
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "bonusTiers": [
+              {
+                "add": 15,
+                "from": 20
+              },
+              {
+                "add": 5,
+                "from": 40
+              }
+            ],
+            "flatExpandConverted": 50,
+            "flatExpandUnconverted": 30,
+            "flatNewSignConverted": 80,
+            "flatNewSignUnconverted": 30,
+            "grades": {},
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialFlatEnabled": true,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 0,
+          "matched": 0,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        }
+      ],
+      "counts": {
+        "应一致": 0,
+        "方案有意改变": 0,
+        "旧代码缺陷": 0
+      },
+      "items": [],
+      "notes": []
+    },
+    {
+      "label": "本机账号 a006fcd5",
+      "source": "sqlite（副本）",
+      "schemaVersion": 49,
+      "lessonCount": 0,
+      "recordCount": 0,
+      "institutions": [
+        {
+          "id": "inst-default",
+          "name": "文小星",
+          "legacyKind": "parttime_fulltime",
+          "status": "converted",
+          "package": {
+            "id": "official.wenxiaoxing-parttime",
+            "name": "文小星（兼职）",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": false,
+            "trialFlat": false
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "grades": {
+              "junior_high": {
+                "hourly": 80,
+                "rewardHours": 0,
+                "trial": 26.67
+              },
+              "senior_1": {
+                "hourly": 90,
+                "rewardHours": 0,
+                "trial": 30
+              },
+              "senior_2": {
+                "hourly": 95,
+                "rewardHours": 0,
+                "trial": 31.67
+              },
+              "senior_3": {
+                "hourly": 100,
+                "rewardHours": 0,
+                "trial": 33.33
+              }
+            },
+            "monthlyQuota": 0,
+            "noShowRate": 50,
+            "overtimeEnabled": false,
+            "overtimePerHour": 0,
+            "overtimeScope": "excess_only",
+            "rewardNoShowRate": 0,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 0,
+          "matched": 0,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        },
+        {
+          "id": "inst-ruixue",
+          "name": "睿学",
+          "legacyKind": "student_hour_bonus",
+          "status": "converted",
+          "package": {
+            "id": "official.ruixue",
+            "name": "睿学",
+            "version": "1.0.0"
+          },
+          "features": {
+            "fulltime": false,
+            "overtime": false,
+            "studentHourBonus": true,
+            "trialFlat": true
+          },
+          "warnings": [],
+          "reasons": [],
+          "options": [],
+          "possibleOfficialMatch": null,
+          "needsReclassification": [],
+          "params": {
+            "bonusTiers": [
+              {
+                "add": 15,
+                "from": 20
+              },
+              {
+                "add": 5,
+                "from": 40
+              }
+            ],
+            "flatExpandConverted": 50,
+            "flatExpandUnconverted": 30,
+            "flatNewSignConverted": 80,
+            "flatNewSignUnconverted": 30,
+            "grades": {},
+            "noShowRate": 50,
+            "rewardNoShowRate": 0,
+            "trialFlatEnabled": true,
+            "trialNoShowRate": 0
+          },
+          "lessonCount": 0,
+          "matched": 0,
+          "months": [],
+          "counts": {
+            "应一致": 0,
+            "方案有意改变": 0,
+            "旧代码缺陷": 0
+          }
+        }
+      ],
+      "counts": {
+        "应一致": 0,
+        "方案有意改变": 0,
+        "旧代码缺陷": 0
+      },
+      "items": [],
+      "notes": []
+    }
+  ],
+  "confirmations": [
+    {
+      "code": "D41",
+      "title": "鸽子课",
+      "text": "官方规则包按课型分别设鸽子课计薪比例，都是可调参数：正式课默认 50%（正常金额先取整到分，再按比例取整，与旧代码相同），试听课默认 0%，转化奖励课默认 0%。"
+    },
+    {
+      "code": "CUSTOM",
+      "title": "自定义时薪（议价学生）",
+      "text": "文小星、睿学没有议价学生，这两个官方规则包不使用自定义时薪；通用「年级时薪」「年级时薪 + 超课时」明确支持。转换器把文小星、睿学中的议价学生列为「需要重新归类」，由迁移助手请用户归到支持的机构；预检按归到通用「年级时薪」预演。"
+    },
+    {
+      "code": "FULLTIME",
+      "title": "文小星全职",
+      "text": "不提供全职官方规则包。开启了全职的机构转换结果为「没有官方规则包」，可暂时保留旧算法或制作自制规则包（D17）；预检不比对这类机构。"
+    },
+    {
+      "code": "PARAMS",
+      "title": "官方规则细节可调",
+      "text": "超课时开关、月配额、每小时加价、计算方式，三种鸽子课比例，试听价、一口价、奖励课时、累计加价档位、自定义时薪试听比例都是参数；目录默认值：文小星兼职超课时开启、50 小时、每小时 +10 元。"
+    },
+    {
+      "code": "SETTLE",
+      "title": "期间金额的结算方式",
+      "text": "超课时奖励实时计算、不能结算。规则语言中结算方式不能由参数选择，需要结算后锁定时，请复制为自制规则包后修改。"
+    },
+    {
+      "code": "HISTORY",
+      "title": "6 月的历史记录",
+      "text": "2026-11-01 之前按旧价格或早期公式写入的记录冻结为 legacy-v0，不做调整。"
+    },
+    {
+      "code": "MATCH",
+      "title": "与官方机构同名的自建机构",
+      "text": "转换结果给出「可能是官方机构」提示，由迁移助手询问是否关联到官方机构。"
+    },
+    {
+      "code": "L1",
+      "title": "年视图超课时",
+      "text": "年视图改为逐月超课时之和，不再用全年课时与月配额比较（只影响显示）。"
+    }
+  ]
+}

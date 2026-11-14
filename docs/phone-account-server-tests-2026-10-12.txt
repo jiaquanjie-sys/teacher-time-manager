@@ -1,0 +1,25 @@
+✔ phone registration, name collisions, email binding and profile changes preserve account identity (905.6582ms)
+✔ legacy email user completes profile without creating a new account or losing snapshots (313.3535ms)
+✔ admin authentication, CSRF, operations, audit and client isolation (938.3286ms)
+✔ data requests enforce approval, isolation, fixed exports, optimistic imports and admin downloads (647.719ms)
+✔ legacy upload is atomic, idempotent and cannot migrate the same source to another account (445.9751ms)
+✔ redemption is once-only, binds account, stacks renewals and respects suspension (304.8133ms)
+✔ API independently blocks unpaid, expired and suspended uploads while allowing download (399.1837ms)
+✔ free trial is idempotent and expiry reminder is once per server day (234.9771ms)
+✔ five point migration is lossless, idempotent and preserves established staff (4.3575ms)
+✔ staff registration precedes reviews, approved cards exist without ratings, and reviews stay anonymous (552.5404ms)
+✔ accounts isolate snapshots, reject stale writes, persist data and revoke logout (591.1272ms)
+✔ closed registration, malformed body and session expiry are enforced (240.6315ms)
+✔ user write rejects session revocation during body upload (311.0874ms)
+✔ user write rejects session expiry during body upload (252.8522ms)
+✔ admin write rejects session revocation during body upload (233.6675ms)
+✔ admin write rejects session expiry during body upload (208.8071ms)
+✔ review media visibility, likes ordering, anonymous replies and atomic admin cascade deletion (343.0739ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1332.1832

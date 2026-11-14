@@ -1,0 +1,203 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:async';
+
+class CloudFailure implements Exception {
+  CloudFailure(this.message, [this.status = 0]);
+  final String message;
+  final int status;
+  @override
+  String toString() => message;
+}
+
+class CloudClient {
+  CloudClient(String address) : base = Uri.parse(address) {
+    if (base.scheme != 'https' &&
+        !(base.scheme == 'http' &&
+            ['127.0.0.1', 'localhost'].contains(base.host))) {
+      throw CloudFailure('云端服务必须使用 HTTPS');
+    }
+    if (base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment ||
+        (base.path.isNotEmpty && base.path != '/')) {
+      throw CloudFailure('请使用云端服务的根地址');
+    }
+  }
+  final Uri base;
+  String? token;
+  String? userId;
+  String? supportToken;
+
+  /// Sent as X-TTM-App-Version / X-TTM-Schema. Without both, the server treats
+  /// the client as the oldest supported schema.
+  String? appVersion;
+  int? schemaVersion;
+  Map<String, dynamic>? offlineAuthorization;
+  bool offlineReadOnly = false;
+  Future<Map<String, dynamic>> request(String method, String path,
+      [Map<String, dynamic>? payload]) async {
+    try {
+      return await _request(method, path, payload);
+    } on HandshakeException {
+      // Some network paths reset a full Dart TLS ClientHello. Retry only
+      // handshake failures, before any HTTP request could have been sent.
+      final relay = await HandshakeRelay.open(base);
+      try {
+        return await _request(method, path, payload, relay: relay);
+      } finally {
+        await relay.close();
+      }
+    } on SocketException {
+      throw CloudFailure('无法连接云端，请检查网络后重试');
+    }
+  }
+
+  Future<Map<String, dynamic>> _request(
+      String method, String path, Map<String, dynamic>? payload,
+      {HandshakeRelay? relay}) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    var opened = false;
+    if (relay != null) client.connectionFactory = relay.connect;
+    try {
+      return await (() async {
+        final req = await client.openUrl(method, base.resolve(path));
+        opened = true;
+        if (token != null) req.headers.set('Authorization', 'Bearer $token');
+        if (supportToken != null && path.startsWith('/v1/support/')) {
+          req.headers.set('X-TTM-Support-Token', supportToken!);
+        }
+        if (appVersion != null)
+          req.headers.set('X-TTM-App-Version', appVersion!);
+        if (schemaVersion != null) {
+          req.headers.set('X-TTM-Schema', '$schemaVersion');
+        }
+        if (payload != null) {
+          req.headers.contentType = ContentType.json;
+          req.add(utf8.encode(jsonEncode(payload)));
+        }
+        final res = await req.close();
+        final bytes = <int>[];
+        await for (final part in res) {
+          bytes.addAll(part);
+          if (bytes.length > 21 * 1024 * 1024) throw CloudFailure('云端资料过大');
+        }
+        final result = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        if (res.statusCode >= 400) {
+          throw CloudFailure(
+              result['message'] as String? ?? '云端请求失败', res.statusCode);
+        }
+        return result;
+      })()
+          .timeout(const Duration(seconds: 45));
+    } on CloudFailure {
+      rethrow;
+    } on HandshakeException {
+      if (relay == null) rethrow;
+      throw CloudFailure('云端安全连接失败，请检查网络或稍后重试');
+    } on SocketException {
+      // Android can report a TLS reset as SocketException rather than
+      // HandshakeException. openUrl has not returned, so no HTTP request could
+      // have been transmitted; the same safe handshake-only retry applies.
+      if (!opened && relay == null && base.scheme == 'https') {
+        throw const HandshakeException('Cloud connection establishment failed');
+      }
+      throw CloudFailure('无法连接云端，请检查网络后重试');
+    } on TimeoutException {
+      throw CloudFailure('云端连接超时，请检查网络后重试');
+    } on FormatException {
+      throw CloudFailure('云端响应格式无效，请稍后重试');
+    } on HttpException {
+      throw CloudFailure('云端连接中断，请稍后重试');
+    } catch (_) {
+      throw CloudFailure('无法连接云端，请检查网络后重试');
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
+/// A request-scoped, loopback-only byte relay. TLS remains end-to-end and
+/// SecureSocket still verifies the original hostname using trusted roots.
+class HandshakeRelay {
+  HandshakeRelay(this.server, this.target) {
+    server.listen((socket) {
+      if (_accepted || _closed) {
+        socket.destroy();
+        return;
+      }
+      _accepted = true;
+      unawaited(_forward(socket));
+    });
+  }
+  final ServerSocket server;
+  final Uri target;
+  final List<Socket> _sockets = [];
+  bool _closed = false, _accepted = false;
+  static Future<HandshakeRelay> open(Uri target) async => HandshakeRelay(
+      await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), target);
+
+  Future<void> _forward(Socket local) async {
+    _sockets.add(local);
+    try {
+      final remote = await Socket.connect(target.host, target.port,
+          timeout: const Duration(seconds: 15));
+      if (_closed) {
+        remote.destroy();
+        return;
+      }
+      _sockets.add(remote);
+      unawaited(_copy(remote, local));
+      var first = true;
+      await for (final bytes in local) {
+        if (first) {
+          first = false;
+          for (var i = 0; i < bytes.length; i += 32) {
+            remote.add(bytes.sublist(i, (i + 32).clamp(0, bytes.length)));
+            await remote.flush();
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+        } else {
+          remote.add(bytes);
+        }
+      }
+      remote.destroy();
+    } catch (_) {
+      local.destroy();
+    }
+  }
+
+  Future<void> _copy(Socket source, Socket destination) async {
+    try {
+      await for (final bytes in source) {
+        destination.add(bytes);
+      }
+    } catch (_) {/* The request reports the TLS/network error. */} finally {
+      destination.destroy();
+    }
+  }
+
+  Future<ConnectionTask<Socket>> connect(
+      Uri url, String? proxyHost, int? proxyPort) async {
+    final task =
+        await Socket.startConnect(InternetAddress.loopbackIPv4, server.port);
+    final secured = task.socket.then((socket) {
+      if (_closed) {
+        socket.destroy();
+        throw const SocketException('Request closed');
+      }
+      _sockets.add(socket);
+      return SecureSocket.secure(socket, host: target.host);
+    });
+    return ConnectionTask.fromSocket(secured, task.cancel);
+  }
+
+  Future<void> close() async {
+    _closed = true;
+    for (final socket in _sockets) {
+      socket.destroy();
+    }
+    await server.close();
+  }
+}

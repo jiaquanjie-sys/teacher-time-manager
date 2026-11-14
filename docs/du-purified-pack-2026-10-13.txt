@@ -1,0 +1,4 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/tool/diagnose_snapshot_test.dart
+00:00 +0: authorized snapshot restores and merges in isolated databases
+{"cleanup":{"removed":{"salary_institution_grade_rates":8},"detached":{"notification_jobs":327,"tutoring_sessions":217}},"classes":27,"sessions":663,"salaryRecords":412}
+00:00 +1: All tests passed!

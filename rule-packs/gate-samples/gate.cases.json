@@ -1,0 +1,394 @@
+{
+  "description": "四道把关、身份、版本、试算与平台语义测试集的共享用例（Dart 测试与服务端 Node 测试读取同一文件）。package 与 input 中形如 {\"@file\": 文件名, \"replace\": [[原文, 新文], ...]} 的值替换为该文件（相对本目录）做完文字替换后的文本。expect 为结果子集；expectCodes 为全部问题错误码去重排序后的列表；expectFailedChecks 为未通过的语义检查；expectContains 为结果规范化 JSON 中必须出现的文字；expectError 为整个请求的错误码。",
+  "cases": [
+    {
+      "name": "用户包：文件导入，四道把关全部通过",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "mode": "user", "channel": "file" },
+      "expect": { "accepted": true, "package": { "id": "sample.gate.grade-hourly", "version": "1.0.0" } },
+      "expectCodes": [],
+      "expectContains": ["超过 60 小时的部分每小时加 8 元", "超过 100 小时的部分每小时再加 12 元"]
+    },
+    {
+      "name": "投稿包：分享码导入，另外通过平台语义测试集",
+      "op": "gate", "package": { "@file": "gate-cumulative.ttmrule" },
+      "input": { "mode": "submission", "channel": "share" },
+      "expect": { "accepted": true },
+      "expectCodes": [],
+      "expectFailedChecks": []
+    },
+    {
+      "name": "官方包：后台上传，通过把关与平台语义测试集",
+      "op": "gate", "package": { "@file": "official-grade-hourly.ttmrule" },
+      "input": { "mode": "official", "channel": "admin" },
+      "expect": { "accepted": true, "package": { "id": "official.sample.grade-hourly", "source": "official" } },
+      "expectCodes": [],
+      "expectFailedChecks": []
+    },
+    {
+      "name": "官方包：官方目录，签名已验证",
+      "op": "gate", "package": { "@file": "official-grade-hourly.ttmrule" },
+      "input": { "mode": "official", "channel": "official_catalog", "signatureVerified": true },
+      "expect": { "accepted": true },
+      "expectCodes": []
+    },
+    {
+      "name": "官方目录：签名未通过（缺失、篡改或密钥已撤销）一律拒绝",
+      "op": "gate", "package": { "@file": "official-grade-hourly.ttmrule" },
+      "input": { "mode": "official", "channel": "official_catalog", "signatureVerified": false },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_SIGNATURE"]
+    },
+    {
+      "name": "冒充官方：official. 开头的包从文件导入",
+      "op": "gate", "package": { "@file": "official-grade-hourly.ttmrule" },
+      "input": { "mode": "user", "channel": "file" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_IMPERSONATION"],
+      "expectContains": ["官方规则包只能从服务器官方目录获取"]
+    },
+    {
+      "name": "冒充官方：source 写成 official 的包从分享码导入",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"source\": \"user\"", "\"source\": \"official\""]] },
+      "input": { "mode": "user", "channel": "share" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_IMPERSONATION"]
+    },
+    {
+      "name": "后台上传的包必须是官方身份",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "mode": "official", "channel": "admin" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_IDENTITY"]
+    },
+    {
+      "name": "模式与渠道不一致的请求被拒绝",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "mode": "official", "channel": "file" },
+      "expectError": "E_REQUEST"
+    },
+    {
+      "name": "重复键",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"id\":\"official.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":100}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expect": { "accepted": false, "package": null },
+      "expectCodes": ["E_JSON_DUPLICATE_KEY"],
+      "expectContains": ["第 1 行第 64 列"]
+    },
+    {
+      "name": "危险键名 __proto__",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"definitions\":{\"__proto__\":1},\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":100}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_JSON_DANGEROUS_KEY"]
+    },
+    {
+      "name": "非法 Unicode：单独的高位代理项",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏\\ud800样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":100}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_JSON_UNICODE"]
+    },
+    {
+      "name": "指数形式的数字",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":1e2}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_NUMBER_FORMAT"]
+    },
+    {
+      "name": "超大数字",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":1000000000000000}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_NUMBER_RANGE"]
+    },
+    {
+      "name": "循环引用",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"definitions\":{\"a\":{\"ref\":\"b\"},\"b\":{\"ref\":\"a\"}},\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"ref\":\"a\"}}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_CYCLE"],
+      "expectContains": ["a → b → a"]
+    },
+    {
+      "name": "白名单之外的运算",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"pow\":[2,3]}}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_UNKNOWN_OP"]
+    },
+    {
+      "name": "缺少测试样例",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":100}}}",
+      "input": { "mode": "user", "channel": "file" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_TESTS_MISSING"]
+    },
+    {
+      "name": "最小合法包：只有一个正式课分支和一条测试",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.minimal\",\"name\":\"最小样例\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":100}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "authored" },
+      "expect": { "accepted": true },
+      "expectCodes": []
+    },
+    {
+      "name": "规则语言版本过高：先提示更新软件，不报不认识的字段",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":2,\"id\":\"sample.future\",\"name\":\"未来样例\",\"version\":\"1.0.0\",\"newStage\":{},\"tests\":[{\"name\":\"t\",\"session\":{},\"expect\":{}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_LANGUAGE"],
+      "expectContains": ["请更新软件"]
+    },
+    {
+      "name": "版本号不是三段式",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":100}},\"tests\":[{\"name\":\"t\",\"session\":{\"lesson\":{\"type\":\"regular\",\"minutes\":60}},\"expect\":{\"regular\":100}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_SCHEMA"]
+    },
+    {
+      "name": "覆盖不足：方案第七节示例只写了两条测试",
+      "op": "gate", "package": { "@file": "../samples/example-grade-hourly.ttmrule" },
+      "input": { "mode": "user", "channel": "file" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_COVERAGE", "E_TESTS_STAGE"],
+      "expectContains": ["数值低于边界 60", "数值恰好等于边界 100", "单节课试听课分支"]
+    },
+    {
+      "name": "测试样例与实际计算不符",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"expect\": { \"正式课\": 150 }", "\"expect\": { \"正式课\": 160 }"]] },
+      "input": { "mode": "user", "channel": "file" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_TEST_FAILED"],
+      "expectContains": ["「正式课」预期 160，实际 150"]
+    },
+    {
+      "name": "版本规则：改了默认档位却只升修订号",
+      "op": "gate",
+      "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"version\": \"1.0.0\"", "\"version\": \"1.0.1\""], ["{ \"from\": 60, \"add\": 8 }", "{ \"from\": 60, \"add\": 9 }"], ["(100 − 60) × 8 = 320\", \"month\": { \"key\": \"2026-11\", \"lessons\": \"@fixture:h100\" }, \"expect\": { \"超课时奖励\": 320 }", "(100 − 60) × 9 = 360\", \"month\": { \"key\": \"2026-11\", \"lessons\": \"@fixture:h100\" }, \"expect\": { \"超课时奖励\": 360 }"], ["\"expect\": { \"超课时奖励\": 720 }", "\"expect\": { \"超课时奖励\": 780 }"]] },
+      "input": { "mode": "user", "channel": "file", "previous": { "@file": "gate-grade-hourly.ttmrule" } },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_VERSION_BUMP"]
+    },
+    {
+      "name": "版本规则：改金额算法升次版本",
+      "op": "gate",
+      "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"version\": \"1.0.0\"", "\"version\": \"1.1.0\""], ["{ \"from\": 60, \"add\": 8 }", "{ \"from\": 60, \"add\": 9 }"], ["(100 − 60) × 8 = 320\", \"month\": { \"key\": \"2026-11\", \"lessons\": \"@fixture:h100\" }, \"expect\": { \"超课时奖励\": 320 }", "(100 − 60) × 9 = 360\", \"month\": { \"key\": \"2026-11\", \"lessons\": \"@fixture:h100\" }, \"expect\": { \"超课时奖励\": 360 }"], ["\"expect\": { \"超课时奖励\": 720 }", "\"expect\": { \"超课时奖励\": 780 }"]] },
+      "input": { "mode": "user", "channel": "file", "previous": { "@file": "gate-grade-hourly.ttmrule" } },
+      "expect": { "accepted": true },
+      "expectCodes": []
+    },
+    {
+      "name": "版本规则：只改文案升修订号",
+      "op": "versionCheck",
+      "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"version\": \"1.0.0\"", "\"version\": \"1.0.1\""], ["\"line\": \"正式课\"", "\"line\": \"正式课课时费\""]] },
+      "input": { "previous": { "@file": "gate-grade-hourly.ttmrule" } },
+      "expect": { "passed": true, "bump": "patch", "contentChanged": true, "computationChanged": false }
+    },
+    {
+      "name": "版本规则：内容变了版本号却没变",
+      "op": "versionCheck",
+      "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"line\": \"正式课\"", "\"line\": \"正式课课时费\""]] },
+      "input": { "previous": { "@file": "gate-grade-hourly.ttmrule" } },
+      "expect": { "passed": false, "bump": "none" },
+      "expectCodes": ["E_VERSION_NOT_NEWER"]
+    },
+    {
+      "name": "第四道：月度试算（单节合计 − 被替代 + 期间明细）",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": {
+        "mode": "user", "channel": "file",
+        "params": { "overtime": [ { "from": 5, "add": 10 } ] },
+        "trial": { "stage": "month", "input": {
+          "period": { "key": "2026-11" }, "timezone": "Asia/Shanghai",
+          "students": { "s1": { "gradeKey": "junior_high" }, "s2": { "customHourlyRate": 150 } },
+          "lessons": [
+            { "id": "n1", "studentId": "s1", "type": "regular", "minutes": 120, "date": "2026-11-02", "utc": "2026-11-02T02:00:00Z" },
+            { "id": "n2", "studentId": "s1", "type": "regular", "minutes": 120, "date": "2026-11-03", "utc": "2026-11-03T02:00:00Z" },
+            { "id": "n3", "studentId": "s1", "type": "regular", "minutes": 120, "date": "2026-11-04", "utc": "2026-11-04T02:00:00Z" },
+            { "id": "n4", "studentId": "s1", "type": "regular", "minutes": 120, "date": "2026-11-05", "utc": "2026-11-05T02:00:00Z" },
+            { "id": "n5", "studentId": "s1", "type": "regular", "minutes": 120, "date": "2026-11-06", "utc": "2026-11-06T02:00:00Z" },
+            { "id": "c1", "studentId": "s2", "type": "regular", "minutes": 120, "date": "2026-11-07", "utc": "2026-11-07T02:00:00Z" },
+            { "id": "t1", "studentId": "s1", "type": "trial", "minutes": 40, "date": "2026-11-08", "utc": "2026-11-08T02:00:00Z" },
+            { "id": "o1", "studentId": "s1", "type": "regular", "minutes": 120, "date": "2026-10-30", "utc": "2026-10-30T02:00:00Z" }
+          ] } }
+      },
+      "expect": { "accepted": true, "gates": [
+        { "gate": "format", "status": "passed" },
+        { "gate": "tests", "status": "passed" },
+        { "gate": "translation", "status": "passed" },
+        { "gate": "trial", "status": "passed", "result": { "stage": "month", "summary": { "lessonCount": 7, "perLessonTotal": "1130.00", "replacedTotal": "0.00", "periodTotal": "50.00", "total": "1180.00", "totalFen": 118000 } } }
+      ] }
+    },
+    {
+      "name": "试算：单节课",
+      "op": "trial", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "stage": "session", "input": { "lesson": { "type": "regular", "minutes": 90 }, "grade": { "key": "senior_1" } } },
+      "expect": { "stage": "session", "result": { "amounts": { "regular": "150.00" } } }
+    },
+    {
+      "name": "规范化：内容摘要与缩进、键顺序无关",
+      "op": "canonical", "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\n", " "], ["  ", " "]] },
+      "expect": { "id": "sample.gate.grade-hourly", "version": "1.0.0", "language": 1,
+                  "contentHash": "48ad0ceca13c3a820f64e05b53ca4cb9043b063719c3bf8f897a6672e86a8bc2",
+                  "computationDigest": "2920a378df1ca18aba258beea25dd011926dd0063c449b1a0d0fa72414c35217" }
+    },
+    {
+      "name": "规范化：官方与用户版本只差身份字段，金额算法摘要相同、内容摘要不同",
+      "op": "canonical", "package": { "@file": "official-grade-hourly.ttmrule" },
+      "expect": { "contentHash": "cca7f2f3b27f506db0301d7b9ef15f7ebd3860feb513d13e9b0b9265efca2ffc",
+                  "computationDigest": "2920a378df1ca18aba258beea25dd011926dd0063c449b1a0d0fa72414c35217" }
+    },
+    {
+      "name": "导入身份：已有完全相同的版本，不重复导入",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "file", "existing": [ { "id": "sample.gate.grade-hourly", "version": "1.0.0", "contentHash": "48ad0ceca13c3a820f64e05b53ca4cb9043b063719c3bf8f897a6672e86a8bc2" } ] },
+      "expect": { "action": "duplicate", "packageId": "sample.gate.grade-hourly" }
+    },
+    {
+      "name": "中文回译",
+      "op": "translate", "package": { "@file": "gate-cumulative.ttmrule" },
+      "expectContains": ["从累计 本节课之前该生的累计正式课时（不分机构） 起", "未声明鸽子课分支：任何课型的鸽子课都没有薪资"]
+    },
+    {
+      "name": "导入身份：新规则包保留原 ID",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "file", "existing": [] },
+      "expect": { "action": "new", "packageId": "sample.gate.grade-hourly", "channel": "file" }
+    },
+    {
+      "name": "导入身份：已有更低版本时作为新版本",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "share", "existing": [ { "id": "sample.gate.grade-hourly", "version": "0.9.0", "contentHash": "1111111111111111111111111111111111111111111111111111111111111111" } ] },
+      "expect": { "action": "upgrade", "packageId": "sample.gate.grade-hourly" }
+    },
+    {
+      "name": "导入身份：同 ID 同版本不同内容，另存为新 ID",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "file", "random": "0123456789abcdef0123456789abcdef", "existing": [ { "id": "sample.gate.grade-hourly", "version": "1.0.0", "contentHash": "0000000000000000000000000000000000000000000000000000000000000000" } ] },
+      "expect": { "action": "renamed", "packageId": "user.0123456789abcdef0123456789abcdef", "originalId": "sample.gate.grade-hourly" },
+      "expectContains": ["已作为另一份规则包导入", "\\\"id\\\":\\\"user.0123456789abcdef0123456789abcdef\\\""]
+    },
+    {
+      "name": "导入身份：同 ID 但不是新版本（低于已有版本），另存为新 ID",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "file", "random": "fedcba9876543210fedcba9876543210", "existing": [ { "id": "sample.gate.grade-hourly", "version": "2.0.0", "contentHash": "0000000000000000000000000000000000000000000000000000000000000000" } ] },
+      "expect": { "action": "renamed", "packageId": "user.fedcba9876543210fedcba9876543210" }
+    },
+    {
+      "name": "导入身份：自制规则包分配 user.<随机> ID",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "authored", "random": "00112233445566778899aabbccddeeff", "existing": [] },
+      "expect": { "action": "assigned", "packageId": "user.00112233445566778899aabbccddeeff" }
+    },
+    {
+      "name": "导入身份：修改自己的 user 包并升版本",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"id\": \"sample.gate.grade-hourly\"", "\"id\": \"user.00112233445566778899aabbccddeeff\""], ["\"version\": \"1.0.0\"", "\"version\": \"1.1.0\""]] },
+      "input": { "channel": "authored", "existing": [ { "id": "user.00112233445566778899aabbccddeeff", "version": "1.0.0", "contentHash": "2222222222222222222222222222222222222222222222222222222222222222" } ] },
+      "expect": { "action": "upgrade", "packageId": "user.00112233445566778899aabbccddeeff" }
+    },
+    {
+      "name": "导入身份：需要新 ID 但没有提供随机数",
+      "op": "identity", "package": { "@file": "gate-grade-hourly.ttmrule" },
+      "input": { "channel": "authored", "existing": [] },
+      "expectError": "E_REQUEST"
+    },
+    {
+      "name": "导入身份：冒充官方的包不能导入",
+      "op": "identity", "package": { "@file": "official-grade-hourly.ttmrule" },
+      "input": { "channel": "file", "existing": [] },
+      "expectError": "E_IMPERSONATION"
+    },
+    {
+      "name": "语义测试集：鸽子课付两倍",
+      "op": "semanticSuite",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.semantic.noshow\",\"name\":\"鸽子课两倍\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"*\":[100,{\"var\":\"lesson.hours\"}]}},\"noShow\":{\"lineId\":\"no_show\",\"line\":\"鸽子课\",\"amount\":{\"*\":[{\"var\":\"normalAmount\"},2]}}}}",
+      "expect": { "passed": false, "version": "ttm-semantic-suite@2" },
+      "expectFailedChecks": ["no_show_not_above_normal"]
+    },
+    {
+      "name": "语义测试集：课时越长金额越少，且出现负数",
+      "op": "semanticSuite",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.semantic.decreasing\",\"name\":\"递减\",\"version\":\"1.0.0\",\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"-\":[100,{\"var\":\"lesson.minutes\"}]}}}}",
+      "expect": { "passed": false },
+      "expectFailedChecks": ["non_negative_base", "session_monotonic_duration"]
+    },
+    {
+      "name": "语义测试集：替代条件比期间统计口径窄，重复计薪",
+      "op": "semanticSuite",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.semantic.double\",\"name\":\"重复计薪\",\"version\":\"1.0.0\",\"periodDefinition\":{\"type\":\"calendar_month\",\"timezone\":\"account_frozen\"},\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"*\":[100,{\"var\":\"lesson.hours\"}]}}},\"monthly\":[{\"lineId\":\"fulltime\",\"line\":\"全职\",\"mode\":\"replace\",\"replaces\":{\"when\":{\"==\":[{\"var\":\"item.lesson.minutes\"},60]},\"sessionLineIds\":[\"regular\"]},\"settlement\":\"realtime\",\"amount\":{\"*\":[80,{\"sum\":[{\"var\":\"month.lessons\"},{\"and\":[{\"==\":[{\"var\":\"item.lesson.type\"},\"regular\"]},{\"not\":{\"var\":\"item.lesson.noShow\"}}]},{\"var\":\"item.lesson.hours\"}]}]}}]}",
+      "expect": { "passed": false },
+      "expectFailedChecks": ["replace_no_double_pay"]
+    },
+    {
+      "name": "语义测试集：课时增加期间合计反而减少",
+      "op": "semanticSuite",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.semantic.period\",\"name\":\"期间递减\",\"version\":\"1.0.0\",\"periodDefinition\":{\"type\":\"calendar_month\",\"timezone\":\"account_frozen\"},\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"*\":[100,{\"var\":\"lesson.hours\"}]}}},\"monthly\":[{\"lineId\":\"subsidy\",\"line\":\"补贴\",\"settlement\":\"realtime\",\"amount\":{\"max\":[0,{\"-\":[1000,{\"*\":[200,{\"sum\":[{\"var\":\"month.lessons\"},true,{\"var\":\"item.lesson.hours\"}]}]}]}]}}]}",
+      "expect": { "passed": false },
+      "expectFailedChecks": ["period_monotonic_hours"]
+    },
+    {
+      "name": "期间明细标记：替代明细之外另加的奖励可以统计全部课次，不算重复计薪",
+      "op": "semanticSuite",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.semantic.mixed\",\"name\":\"替代加另加\",\"version\":\"1.0.0\",\"periodDefinition\":{\"type\":\"calendar_month\",\"timezone\":\"account_frozen\"},\"definitions\":{\"counted\":{\"and\":[{\"==\":[{\"var\":\"item.lesson.type\"},\"regular\"]},{\"not\":{\"var\":\"item.lesson.noShow\"}},{\"is_empty\":{\"var\":\"item.student.customHourlyRate\"}}]},\"attended\":{\"and\":[{\"==\":[{\"var\":\"item.lesson.type\"},\"regular\"]},{\"not\":{\"var\":\"item.lesson.noShow\"}}]}},\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"*\":[100,{\"var\":\"lesson.hours\"}]}}},\"period\":{\"replaces\":[{\"when\":{\"ref\":\"counted\"},\"sessionLineIds\":[\"regular\"]}],\"lines\":[{\"lineId\":\"base\",\"line\":\"全职课时费\",\"mode\":\"replace\",\"settlement\":\"realtime\",\"amount\":{\"*\":[80,{\"sum\":[{\"var\":\"period.lessons\"},{\"ref\":\"counted\"},{\"var\":\"item.lesson.hours\"}]}]}},{\"lineId\":\"bonus\",\"line\":\"全勤奖\",\"mode\":\"add\",\"settlement\":\"realtime\",\"amount\":{\"*\":[5,{\"sum\":[{\"var\":\"period.lessons\"},{\"ref\":\"attended\"},{\"var\":\"item.lesson.hours\"}]}]}}]}}",
+      "expect": { "passed": true },
+      "expectFailedChecks": []
+    },
+    {
+      "name": "期间明细标记：把统计全部课次的奖励标成 replace，就是重复计薪",
+      "op": "semanticSuite",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.semantic.mixed\",\"name\":\"替代加另加\",\"version\":\"1.0.0\",\"periodDefinition\":{\"type\":\"calendar_month\",\"timezone\":\"account_frozen\"},\"definitions\":{\"counted\":{\"and\":[{\"==\":[{\"var\":\"item.lesson.type\"},\"regular\"]},{\"not\":{\"var\":\"item.lesson.noShow\"}},{\"is_empty\":{\"var\":\"item.student.customHourlyRate\"}}]},\"attended\":{\"and\":[{\"==\":[{\"var\":\"item.lesson.type\"},\"regular\"]},{\"not\":{\"var\":\"item.lesson.noShow\"}}]}},\"session\":{\"regular\":{\"lineId\":\"regular\",\"line\":\"正式课\",\"amount\":{\"*\":[100,{\"var\":\"lesson.hours\"}]}}},\"period\":{\"replaces\":[{\"when\":{\"ref\":\"counted\"},\"sessionLineIds\":[\"regular\"]}],\"lines\":[{\"lineId\":\"base\",\"line\":\"全职课时费\",\"mode\":\"replace\",\"settlement\":\"realtime\",\"amount\":{\"*\":[80,{\"sum\":[{\"var\":\"period.lessons\"},{\"ref\":\"counted\"},{\"var\":\"item.lesson.hours\"}]}]}},{\"lineId\":\"bonus\",\"line\":\"全勤奖\",\"mode\":\"replace\",\"settlement\":\"realtime\",\"amount\":{\"*\":[5,{\"sum\":[{\"var\":\"period.lessons\"},{\"ref\":\"attended\"},{\"var\":\"item.lesson.hours\"}]}]}}]}}",
+      "expect": { "passed": false },
+      "expectFailedChecks": ["replace_no_double_pay"],
+      "expectContains": ["如果这条明细本来就是在按课计薪之外另加的钱，请把它的 mode 改为 add"]
+    },
+    {
+      "name": "期间明细标记：声明了替代按课计薪，期间明细必须写 mode",
+      "op": "gate", "package": { "@file": "../samples/capability-wenxiaoxing-fulltime.ttmrule", "replace": [["\"mode\": \"replace\", ", ""]] },
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_SCHEMA"],
+      "expectContains": ["每条期间明细都必须写 mode", "/period/lines/0/mode"]
+    },
+    {
+      "name": "期间明细标记：声明了替代按课计薪，至少一条 replace",
+      "op": "gate", "package": { "@file": "../samples/capability-wenxiaoxing-fulltime.ttmrule", "replace": [["\"mode\": \"replace\"", "\"mode\": \"add\""]] },
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_SCHEMA"],
+      "expectContains": ["至少要有一条 mode 为 replace"]
+    },
+    {
+      "name": "期间明细标记：没有替代声明不能写 replace",
+      "op": "gate",
+      "package": "{\"format\":\"ttm-salary-rule\",\"language\":1,\"id\":\"sample.bad\",\"name\":\"坏样例\",\"version\":\"1.0.0\",\"periodDefinition\":{\"type\":\"calendar_month\",\"timezone\":\"account_frozen\"},\"period\":{\"lines\":[{\"lineId\":\"base\",\"line\":\"底薪\",\"mode\":\"replace\",\"settlement\":\"realtime\",\"amount\":3000}]},\"tests\":[{\"name\":\"t\",\"month\":{\"key\":\"2026-11\",\"lessons\":[]},\"expect\":{\"base\":3000}}]}",
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_SCHEMA"],
+      "expectContains": ["需要在 period.replaces 中声明"]
+    },
+    {
+      "name": "平台语义测试参数：官方包缺少 semanticParams",
+      "op": "gate", "package": { "@file": "official-grade-hourly.ttmrule", "replace": [["\"semanticParams\": { \"grades\": { \"junior_high\": { \"hourly\": 80, \"trial\": 30, \"rewardHours\": 1 }, \"senior_1\": { \"hourly\": 100, \"trial\": 40, \"rewardHours\": 1.5 } }, \"noShowRate\": 50, \"overtime\": [ { \"from\": 60, \"add\": 8 }, { \"from\": 100, \"add\": 12 } ] },", ""]] },
+      "input": { "mode": "official", "channel": "admin" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_SEMANTIC_PARAMS"]
+    },
+    {
+      "name": "平台语义测试参数：年级表缺列，被跳过的场景超过 20%",
+      "op": "gate", "package": { "@file": "official-grade-hourly.ttmrule", "replace": [["\"semanticParams\": { \"grades\": { \"junior_high\": { \"hourly\": 80, \"trial\": 30, \"rewardHours\": 1 }, \"senior_1\": { \"hourly\": 100, \"trial\": 40, \"rewardHours\": 1.5 } }, \"noShowRate\": 50, \"overtime\": [ { \"from\": 60, \"add\": 8 }, { \"from\": 100, \"add\": 12 } ] },", "\"semanticParams\": { \"grades\": { \"junior_high\": { \"hourly\": 80 } } },"]] },
+      "input": { "mode": "official", "channel": "admin" },
+      "expect": { "accepted": false },
+      "expectCodes": ["E_SEMANTIC_COVERAGE"],
+      "expectContains": ["因缺少数据被跳过，超过上限 20%", "年级表「grades」中年级「junior_high」的「trial」列没有填写"]
+    },
+    {
+      "name": "平台语义测试参数：按参数声明校验",
+      "op": "gate", "package": { "@file": "gate-grade-hourly.ttmrule", "replace": [["\"semanticParams\": { \"grades\"", "\"semanticParams\": { \"nope\": 1, \"grades\""]] },
+      "input": { "mode": "user", "channel": "file" },
+      "expectCodes": ["E_PARAM_UNKNOWN"],
+      "expectContains": ["/semanticParams/nope"]
+    }
+  ]
+}

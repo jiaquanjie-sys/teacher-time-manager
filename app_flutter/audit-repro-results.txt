@@ -1,0 +1,9 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/tool/audit_repro_test.dart
+00:00 +0: observed: history-free replacement leaves completed session without student
+00:00 +1: observed: normal hex-prefixed text cannot roundtrip
+00:00 +2: observed: all selected tables omit lesson prep
+00:00 +3: observed: partial migration is marked complete without remaining column
+00:00 +4: observed: cancelling earlier lesson leaves later bonus salary unchanged
+00:00 +5: observed: conflicting replacement rows delete original then write nothing
+00:00 +6: observed: failed AI batch leaves first schedule and second student saved
+00:00 +7: All tests passed!

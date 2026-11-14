@@ -1,0 +1,6 @@
+{
+  "latestVersion": "0.1.10",
+  "minRequiredVersion": "0.1.10",
+  "publishedAt": "2026-08-07T00:00:00Z",
+  "_comment": "把该文件放到可访问的 HTTPS 地址后，将 URL 填入 src-tauri/src/commands/license.rs 的 VERSION_MANIFEST_URL。为空则不启用满半年强制更新。"
+}

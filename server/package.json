@@ -1,0 +1,1 @@
+{"name":"teacher-time-cloud","private":true,"type":"module","engines":{"node":">=24.16.0 <25"},"scripts":{"start":"node src/server.mjs","test":"node --test test/*.test.mjs","build:salary-engine":"node tool/build-salary-engine.mjs"},"dependencies":{"sharp":"0.35.5"}}

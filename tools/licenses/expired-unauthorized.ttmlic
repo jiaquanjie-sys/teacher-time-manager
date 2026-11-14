@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "kid": "primary",
+  "payload": {
+    "licenseId": "LIC-EXPIRED-TEST",
+    "product": "teacher-time-manager",
+    "edition": "standard",
+    "scopeType": "person",
+    "issuedTo": "过期测试用户",
+    "schoolNote": "",
+    "issuedAt": "2025-12-10T09:02:11Z",
+    "expiresAt": "2026-07-08T09:02:11Z",
+    "termMonths": 1,
+    "maxDevices": 1,
+    "deviceBinding": "soft",
+    "minAppVersion": null,
+    "features": [
+      "all"
+    ],
+    "notes": "测试用过期授权（已过宽限期）"
+  },
+  "signature": "g44szbm9w8Cen8d+iAgb6KVDLjwCPLyn8v0IbtWerUINMvT7aQTruBUVmFFJ3+hvu0xQILm6SourNHWMAs3DAw=="
+}

@@ -1,0 +1,46 @@
+✔ phone registration, name collisions, email binding and profile changes preserve account identity (989.7434ms)
+✔ legacy email user completes profile without creating a new account or losing snapshots (294.2451ms)
+✔ admin authentication, CSRF, operations, audit and client isolation (976.0959ms)
+✔ data requests enforce approval, isolation, fixed exports, optimistic imports and admin downloads (749.3186ms)
+✔ legacy upload is atomic, idempotent and cannot migrate the same source to another account (423.4161ms)
+✔ redemption is once-only, binds account, stacks renewals and respects suspension (333.6823ms)
+✔ API independently blocks unpaid, expired and suspended uploads while allowing download (442.9707ms)
+✔ free trial is idempotent and expiry reminder is once per server day (227.2081ms)
+✔ five point migration is lossless, idempotent and preserves established staff (5.89ms)
+✔ staff registration precedes reviews, approved cards exist without ratings, and reviews stay anonymous (605.1702ms)
+✖ accounts isolate snapshots, reject stale writes, persist data and revoke logout (531.3194ms)
+✔ closed registration, malformed body and session expiry are enforced (223.0271ms)
+✔ user write rejects session revocation during body upload (350.8619ms)
+✔ user write rejects session expiry during body upload (251.1627ms)
+✔ admin write rejects session revocation during body upload (244.0747ms)
+✔ admin write rejects session expiry during body upload (218.3769ms)
+✔ review media visibility, likes ordering, anonymous replies and atomic admin cascade deletion (379.2229ms)
+✔ only administrators upload wallpapers; authenticated users select them without embedding files in snapshots (558.0532ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 17
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1397.1879
+
+✖ failing tests:
+
+test at ..\server\test\service.test.mjs:9:1
+✖ accounts isolate snapshots, reject stale writes, persist data and revoke logout (531.3194ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  undefined !== 1
+  
+      at TestContext.<anonymous> (file:///D:/teacher-time-manager/server/test/service.test.mjs:30:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,2956 @@
+{
+  "editions": [
+    {
+      "id": "jh-physics-pep",
+      "stage": "junior",
+      "subject": "物理",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "jh-phy-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-phy-8a-c1",
+              "title": "第一章 机械运动",
+              "sections": [
+                "长度和时间的测量",
+                "运动的描述",
+                "运动的快慢",
+                "测量平均速度"
+              ]
+            },
+            {
+              "id": "jh-phy-8a-c2",
+              "title": "第二章 声现象",
+              "sections": [
+                "声音的产生与传播",
+                "声音的特性",
+                "声的利用",
+                "噪声的危害和控制"
+              ]
+            },
+            {
+              "id": "jh-phy-8a-c3",
+              "title": "第三章 物态变化",
+              "sections": [
+                "温度",
+                "熔化和凝固",
+                "汽化和液化",
+                "升华和凝华"
+              ]
+            },
+            {
+              "id": "jh-phy-8a-c4",
+              "title": "第四章 光现象",
+              "sections": [
+                "光的直线传播",
+                "光的反射",
+                "平面镜成像",
+                "光的折射",
+                "光的色散"
+              ]
+            },
+            {
+              "id": "jh-phy-8a-c5",
+              "title": "第五章 透镜及其应用",
+              "sections": [
+                "透镜",
+                "生活中的透镜",
+                "凸透镜成像的规律",
+                "眼睛和眼镜",
+                "显微镜和望远镜"
+              ]
+            },
+            {
+              "id": "jh-phy-8a-c6",
+              "title": "第六章 质量与密度",
+              "sections": [
+                "质量",
+                "密度",
+                "测量固体和液体的密度",
+                "密度与社会生活"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "jh-phy-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-phy-8b-c1",
+              "title": "第七章 力",
+              "sections": [
+                "力",
+                "弹力",
+                "重力"
+              ]
+            },
+            {
+              "id": "jh-phy-8b-c2",
+              "title": "第八章 运动和力",
+              "sections": [
+                "牛顿第一定律",
+                "二力平衡",
+                "摩擦力",
+                "同一直线上二力的合成"
+              ]
+            },
+            {
+              "id": "jh-phy-8b-c3",
+              "title": "第九章 压强",
+              "sections": [
+                "压强",
+                "液体的压强",
+                "大气压强",
+                "流体压强与流速的关系"
+              ]
+            },
+            {
+              "id": "jh-phy-8b-c4",
+              "title": "第十章 浮力",
+              "sections": [
+                "浮力",
+                "阿基米德原理",
+                "物体的浮沉条件及其应用"
+              ]
+            },
+            {
+              "id": "jh-phy-8b-c5",
+              "title": "第十一章 功和机械能",
+              "sections": [
+                "功",
+                "功率",
+                "动能和势能",
+                "机械能及其转化"
+              ]
+            },
+            {
+              "id": "jh-phy-8b-c6",
+              "title": "第十二章 简单机械",
+              "sections": [
+                "杠杆",
+                "滑轮",
+                "机械效率"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "jh-phy-9",
+          "name": "九年级全一册",
+          "chapters": [
+            {
+              "id": "jh-phy-9-c1",
+              "title": "第十三章 内能",
+              "sections": [
+                "分子热运动",
+                "内能",
+                "比热容"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c2",
+              "title": "第十四章 内能的利用",
+              "sections": [
+                "热机",
+                "热机的效率",
+                "能量的转化和守恒"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c3",
+              "title": "第十五章 电流和电路",
+              "sections": [
+                "两种电荷",
+                "电流和电路",
+                "串联和并联",
+                "电流的测量",
+                "串并联电流规律"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c4",
+              "title": "第十六章 电压 电阻",
+              "sections": [
+                "电压",
+                "串并联电压规律",
+                "电阻",
+                "变阻器"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c5",
+              "title": "第十七章 欧姆定律",
+              "sections": [
+                "电流与电压和电阻的关系",
+                "欧姆定律",
+                "电阻的测量",
+                "欧姆定律的应用"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c6",
+              "title": "第十八章 电功率",
+              "sections": [
+                "电能 电功",
+                "电功率",
+                "测量小灯泡的电功率",
+                "焦耳定律"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c7",
+              "title": "第十九章 生活用电",
+              "sections": [
+                "家庭电路",
+                "家庭电路中电流过大的原因",
+                "安全用电"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c8",
+              "title": "第二十章 电与磁",
+              "sections": [
+                "磁现象 磁场",
+                "电生磁",
+                "电磁铁 电磁继电器",
+                "电动机",
+                "磁生电"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c9",
+              "title": "第二十一章 电磁波及其应用",
+              "sections": [
+                "电磁波",
+                "广播、电视和移动通信",
+                "信息之路"
+              ]
+            },
+            {
+              "id": "jh-phy-9-c10",
+              "title": "第二十二章 能源与可持续发展",
+              "sections": [
+                "能源",
+                "核能",
+                "太阳能",
+                "能源与可持续发展"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-math-pep",
+      "stage": "junior",
+      "subject": "数学",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "jh-math-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-math-7a-c1",
+              "title": "第一章 有理数"
+            },
+            {
+              "id": "jh-math-7a-c2",
+              "title": "第二章 整式的加减"
+            },
+            {
+              "id": "jh-math-7a-c3",
+              "title": "第三章 一元一次方程"
+            },
+            {
+              "id": "jh-math-7a-c4",
+              "title": "第四章 几何图形初步"
+            }
+          ]
+        },
+        {
+          "id": "jh-math-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-math-7b-c1",
+              "title": "第五章 相交线与平行线"
+            },
+            {
+              "id": "jh-math-7b-c2",
+              "title": "第六章 实数"
+            },
+            {
+              "id": "jh-math-7b-c3",
+              "title": "第七章 平面直角坐标系"
+            },
+            {
+              "id": "jh-math-7b-c4",
+              "title": "第八章 二元一次方程组"
+            },
+            {
+              "id": "jh-math-7b-c5",
+              "title": "第九章 不等式与不等式组"
+            },
+            {
+              "id": "jh-math-7b-c6",
+              "title": "第十章 数据的收集、整理与描述"
+            }
+          ]
+        },
+        {
+          "id": "jh-math-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-math-8a-c1",
+              "title": "第十一章 三角形"
+            },
+            {
+              "id": "jh-math-8a-c2",
+              "title": "第十二章 全等三角形"
+            },
+            {
+              "id": "jh-math-8a-c3",
+              "title": "第十三章 轴对称"
+            },
+            {
+              "id": "jh-math-8a-c4",
+              "title": "第十四章 整式的乘法与因式分解"
+            },
+            {
+              "id": "jh-math-8a-c5",
+              "title": "第十五章 分式"
+            }
+          ]
+        },
+        {
+          "id": "jh-math-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-math-8b-c1",
+              "title": "第十六章 二次根式"
+            },
+            {
+              "id": "jh-math-8b-c2",
+              "title": "第十七章 勾股定理"
+            },
+            {
+              "id": "jh-math-8b-c3",
+              "title": "第十八章 平行四边形"
+            },
+            {
+              "id": "jh-math-8b-c4",
+              "title": "第十九章 一次函数"
+            },
+            {
+              "id": "jh-math-8b-c5",
+              "title": "第二十章 数据的分析"
+            }
+          ]
+        },
+        {
+          "id": "jh-math-9a",
+          "name": "九年级上册",
+          "chapters": [
+            {
+              "id": "jh-math-9a-c1",
+              "title": "第二十一章 一元二次方程"
+            },
+            {
+              "id": "jh-math-9a-c2",
+              "title": "第二十二章 二次函数"
+            },
+            {
+              "id": "jh-math-9a-c3",
+              "title": "第二十三章 旋转"
+            },
+            {
+              "id": "jh-math-9a-c4",
+              "title": "第二十四章 圆"
+            },
+            {
+              "id": "jh-math-9a-c5",
+              "title": "第二十五章 概率初步"
+            }
+          ]
+        },
+        {
+          "id": "jh-math-9b",
+          "name": "九年级下册",
+          "chapters": [
+            {
+              "id": "jh-math-9b-c1",
+              "title": "第二十六章 反比例函数"
+            },
+            {
+              "id": "jh-math-9b-c2",
+              "title": "第二十七章 相似"
+            },
+            {
+              "id": "jh-math-9b-c3",
+              "title": "第二十八章 锐角三角函数"
+            },
+            {
+              "id": "jh-math-9b-c4",
+              "title": "第二十九章 投影与视图"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-chinese-bu",
+      "stage": "junior",
+      "subject": "语文",
+      "version": "部编版",
+      "books": [
+        {
+          "id": "jh-chi-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-chi-7a-c1",
+              "title": "第一单元 四季美景"
+            },
+            {
+              "id": "jh-chi-7a-c2",
+              "title": "第二单元 至爱亲情"
+            },
+            {
+              "id": "jh-chi-7a-c3",
+              "title": "第三单元 学习生活"
+            },
+            {
+              "id": "jh-chi-7a-c4",
+              "title": "第四单元 人生之舟"
+            },
+            {
+              "id": "jh-chi-7a-c5",
+              "title": "第五单元 动物与人"
+            },
+            {
+              "id": "jh-chi-7a-c6",
+              "title": "第六单元 想象之翼"
+            }
+          ]
+        },
+        {
+          "id": "jh-chi-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-chi-7b-c1",
+              "title": "第一单元 群星闪耀"
+            },
+            {
+              "id": "jh-chi-7b-c2",
+              "title": "第二单元 家国情怀"
+            },
+            {
+              "id": "jh-chi-7b-c3",
+              "title": "第三单元 凡人小事"
+            },
+            {
+              "id": "jh-chi-7b-c4",
+              "title": "第四单元 修身正己"
+            },
+            {
+              "id": "jh-chi-7b-c5",
+              "title": "第五单元 哲理之思"
+            },
+            {
+              "id": "jh-chi-7b-c6",
+              "title": "第六单元 科幻探险"
+            }
+          ]
+        },
+        {
+          "id": "jh-chi-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-chi-8a-c1",
+              "title": "第一单元 活动探究·新闻"
+            },
+            {
+              "id": "jh-chi-8a-c2",
+              "title": "第二单元 回忆性散文"
+            },
+            {
+              "id": "jh-chi-8a-c3",
+              "title": "第三单元 说明事物"
+            },
+            {
+              "id": "jh-chi-8a-c4",
+              "title": "第四单元 散文与诗歌"
+            },
+            {
+              "id": "jh-chi-8a-c5",
+              "title": "第五单元 文明的印迹"
+            },
+            {
+              "id": "jh-chi-8a-c6",
+              "title": "第六单元 活动探究·演讲"
+            }
+          ]
+        },
+        {
+          "id": "jh-chi-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-chi-8b-c1",
+              "title": "第一单元 民俗民风"
+            },
+            {
+              "id": "jh-chi-8b-c2",
+              "title": "第二单元 科技之光"
+            },
+            {
+              "id": "jh-chi-8b-c3",
+              "title": "第三单元 活动探究·散文"
+            },
+            {
+              "id": "jh-chi-8b-c4",
+              "title": "第四单元 小说之趣"
+            },
+            {
+              "id": "jh-chi-8b-c5",
+              "title": "第五单元 古典诗文"
+            },
+            {
+              "id": "jh-chi-8b-c6",
+              "title": "第六单元 活动探究·古诗"
+            }
+          ]
+        },
+        {
+          "id": "jh-chi-9a",
+          "name": "九年级上册",
+          "chapters": [
+            {
+              "id": "jh-chi-9a-c1",
+              "title": "第一单元 诗歌之韵"
+            },
+            {
+              "id": "jh-chi-9a-c2",
+              "title": "第二单元 议论之声"
+            },
+            {
+              "id": "jh-chi-9a-c3",
+              "title": "第三单元 小说人物"
+            },
+            {
+              "id": "jh-chi-9a-c4",
+              "title": "第四单元 活动探究·戏剧"
+            },
+            {
+              "id": "jh-chi-9a-c5",
+              "title": "第五单元 古典诗文"
+            },
+            {
+              "id": "jh-chi-9a-c6",
+              "title": "第六单元 小说与社会"
+            }
+          ]
+        },
+        {
+          "id": "jh-chi-9b",
+          "name": "九年级下册",
+          "chapters": [
+            {
+              "id": "jh-chi-9b-c1",
+              "title": "第一单元 古典诗文"
+            },
+            {
+              "id": "jh-chi-9b-c2",
+              "title": "第二单元 人物画廊"
+            },
+            {
+              "id": "jh-chi-9b-c3",
+              "title": "第三单元 小说天地"
+            },
+            {
+              "id": "jh-chi-9b-c4",
+              "title": "第四单元 议论文笔"
+            },
+            {
+              "id": "jh-chi-9b-c5",
+              "title": "第五单元 古典诗文"
+            },
+            {
+              "id": "jh-chi-9b-c6",
+              "title": "第六单元 走向社会"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-english-pep",
+      "stage": "junior",
+      "subject": "英语",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "jh-en-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-en-7a-c1",
+              "title": "Starter Units"
+            },
+            {
+              "id": "jh-en-7a-c2",
+              "title": "Unit 1 My name’s Gina"
+            },
+            {
+              "id": "jh-en-7a-c3",
+              "title": "Unit 2 This is my sister"
+            },
+            {
+              "id": "jh-en-7a-c4",
+              "title": "Unit 3 Is this your pencil"
+            },
+            {
+              "id": "jh-en-7a-c5",
+              "title": "Unit 4 Where’s my schoolbag"
+            },
+            {
+              "id": "jh-en-7a-c6",
+              "title": "Unit 5 Do you have a soccer ball"
+            },
+            {
+              "id": "jh-en-7a-c7",
+              "title": "Unit 6 Do you like bananas"
+            },
+            {
+              "id": "jh-en-7a-c8",
+              "title": "Unit 7 How much are these socks"
+            },
+            {
+              "id": "jh-en-7a-c9",
+              "title": "Unit 8 When is your birthday"
+            },
+            {
+              "id": "jh-en-7a-c10",
+              "title": "Unit 9 My favorite subject is science"
+            }
+          ]
+        },
+        {
+          "id": "jh-en-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-en-7b-c1",
+              "title": "Unit 1 Can you play the guitar"
+            },
+            {
+              "id": "jh-en-7b-c2",
+              "title": "Unit 2 What time do you go to school"
+            },
+            {
+              "id": "jh-en-7b-c3",
+              "title": "Unit 3 How do you get to school"
+            },
+            {
+              "id": "jh-en-7b-c4",
+              "title": "Unit 4 Don’t eat in class"
+            },
+            {
+              "id": "jh-en-7b-c5",
+              "title": "Unit 5 Why do you like pandas"
+            },
+            {
+              "id": "jh-en-7b-c6",
+              "title": "Unit 6 I’m watching TV"
+            },
+            {
+              "id": "jh-en-7b-c7",
+              "title": "Unit 7 It’s raining"
+            },
+            {
+              "id": "jh-en-7b-c8",
+              "title": "Unit 8 Is there a post office near here"
+            },
+            {
+              "id": "jh-en-7b-c9",
+              "title": "Unit 9 What does he look like"
+            },
+            {
+              "id": "jh-en-7b-c10",
+              "title": "Unit 10 I’d like some noodles"
+            },
+            {
+              "id": "jh-en-7b-c11",
+              "title": "Unit 11 How was your school trip"
+            },
+            {
+              "id": "jh-en-7b-c12",
+              "title": "Unit 12 What did you do last weekend"
+            }
+          ]
+        },
+        {
+          "id": "jh-en-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-en-8a-c1",
+              "title": "Unit 1 Where did you go on vacation"
+            },
+            {
+              "id": "jh-en-8a-c2",
+              "title": "Unit 2 How often do you exercise"
+            },
+            {
+              "id": "jh-en-8a-c3",
+              "title": "Unit 3 I’m more outgoing than my sister"
+            },
+            {
+              "id": "jh-en-8a-c4",
+              "title": "Unit 4 What’s the best movie theater"
+            },
+            {
+              "id": "jh-en-8a-c5",
+              "title": "Unit 5 Do you want to watch a game show"
+            },
+            {
+              "id": "jh-en-8a-c6",
+              "title": "Unit 6 I’m going to study computer science"
+            },
+            {
+              "id": "jh-en-8a-c7",
+              "title": "Unit 7 Will people have robots"
+            },
+            {
+              "id": "jh-en-8a-c8",
+              "title": "Unit 8 How do you make a banana milk shake"
+            },
+            {
+              "id": "jh-en-8a-c9",
+              "title": "Unit 9 Can you come to my party"
+            },
+            {
+              "id": "jh-en-8a-c10",
+              "title": "Unit 10 If you go to the party, you’ll have a great time"
+            }
+          ]
+        },
+        {
+          "id": "jh-en-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-en-8b-c1",
+              "title": "Unit 1 What’s the matter"
+            },
+            {
+              "id": "jh-en-8b-c2",
+              "title": "Unit 2 I’ll help to clean up the city parks"
+            },
+            {
+              "id": "jh-en-8b-c3",
+              "title": "Unit 3 Could you please clean your room"
+            },
+            {
+              "id": "jh-en-8b-c4",
+              "title": "Unit 4 Why don’t you talk to your parents"
+            },
+            {
+              "id": "jh-en-8b-c5",
+              "title": "Unit 5 What were you doing when the rainstorm came"
+            },
+            {
+              "id": "jh-en-8b-c6",
+              "title": "Unit 6 An old man tried to move the mountains"
+            },
+            {
+              "id": "jh-en-8b-c7",
+              "title": "Unit 7 What’s the highest mountain in the world"
+            },
+            {
+              "id": "jh-en-8b-c8",
+              "title": "Unit 8 Have you read Treasure Island yet"
+            },
+            {
+              "id": "jh-en-8b-c9",
+              "title": "Unit 9 Have you ever been to a museum"
+            },
+            {
+              "id": "jh-en-8b-c10",
+              "title": "Unit 10 I’ve had this bike for three years"
+            }
+          ]
+        },
+        {
+          "id": "jh-en-9",
+          "name": "九年级全一册",
+          "chapters": [
+            {
+              "id": "jh-en-9-c1",
+              "title": "Unit 1 How can we become good learners"
+            },
+            {
+              "id": "jh-en-9-c2",
+              "title": "Unit 2 I think that mooncakes are delicious"
+            },
+            {
+              "id": "jh-en-9-c3",
+              "title": "Unit 3 It must belong to Carla"
+            },
+            {
+              "id": "jh-en-9-c4",
+              "title": "Unit 4 What would you do"
+            },
+            {
+              "id": "jh-en-9-c5",
+              "title": "Unit 5 You’re supposed to shake hands"
+            },
+            {
+              "id": "jh-en-9-c6",
+              "title": "Unit 6 When was it invented"
+            },
+            {
+              "id": "jh-en-9-c7",
+              "title": "Unit 7 Teenagers should be allowed to choose their own clothes"
+            },
+            {
+              "id": "jh-en-9-c8",
+              "title": "Unit 8 It must be a book about robots"
+            },
+            {
+              "id": "jh-en-9-c9",
+              "title": "Unit 9 I like music that I can dance to"
+            },
+            {
+              "id": "jh-en-9-c10",
+              "title": "Unit 10 You’re supposed to write quickly"
+            },
+            {
+              "id": "jh-en-9-c11",
+              "title": "Unit 11 Sad movies make me cry"
+            },
+            {
+              "id": "jh-en-9-c12",
+              "title": "Unit 12 Life is full of the unexpected"
+            },
+            {
+              "id": "jh-en-9-c13",
+              "title": "Unit 13 We’re trying to save the earth"
+            },
+            {
+              "id": "jh-en-9-c14",
+              "title": "Unit 14 I remember meeting all of you in Grade 7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-chem-pep",
+      "stage": "junior",
+      "subject": "化学",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "jh-chem-9a",
+          "name": "九年级上册",
+          "chapters": [
+            {
+              "id": "jh-chem-9a-c1",
+              "title": "第一单元 走进化学世界"
+            },
+            {
+              "id": "jh-chem-9a-c2",
+              "title": "第二单元 我们周围的空气"
+            },
+            {
+              "id": "jh-chem-9a-c3",
+              "title": "第三单元 物质构成的奥秘"
+            },
+            {
+              "id": "jh-chem-9a-c4",
+              "title": "第四单元 自然界的水"
+            },
+            {
+              "id": "jh-chem-9a-c5",
+              "title": "第五单元 化学方程式"
+            },
+            {
+              "id": "jh-chem-9a-c6",
+              "title": "第六单元 碳和碳的氧化物"
+            },
+            {
+              "id": "jh-chem-9a-c7",
+              "title": "第七单元 燃料及其利用"
+            }
+          ]
+        },
+        {
+          "id": "jh-chem-9b",
+          "name": "九年级下册",
+          "chapters": [
+            {
+              "id": "jh-chem-9b-c1",
+              "title": "第八单元 金属和金属材料"
+            },
+            {
+              "id": "jh-chem-9b-c2",
+              "title": "第九单元 溶液"
+            },
+            {
+              "id": "jh-chem-9b-c3",
+              "title": "第十单元 酸和碱"
+            },
+            {
+              "id": "jh-chem-9b-c4",
+              "title": "第十一单元 盐 化肥"
+            },
+            {
+              "id": "jh-chem-9b-c5",
+              "title": "第十二单元 化学与生活"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-bio-pep",
+      "stage": "junior",
+      "subject": "生物",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "jh-bio-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-bio-7a-c1",
+              "title": "第一单元 生物和生物圈"
+            },
+            {
+              "id": "jh-bio-7a-c2",
+              "title": "第二单元 生物体的结构层次"
+            },
+            {
+              "id": "jh-bio-7a-c3",
+              "title": "第三单元 生物圈中的绿色植物"
+            }
+          ]
+        },
+        {
+          "id": "jh-bio-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-bio-7b-c1",
+              "title": "第四单元 生物圈中的人"
+            }
+          ]
+        },
+        {
+          "id": "jh-bio-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-bio-8a-c1",
+              "title": "第五单元 生物圈中的其他生物"
+            },
+            {
+              "id": "jh-bio-8a-c2",
+              "title": "第六单元 生物的多样性及其保护"
+            }
+          ]
+        },
+        {
+          "id": "jh-bio-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-bio-8b-c1",
+              "title": "第七单元 生物的生殖、发育与遗传"
+            },
+            {
+              "id": "jh-bio-8b-c2",
+              "title": "第八单元 生物的进化"
+            },
+            {
+              "id": "jh-bio-8b-c3",
+              "title": "第九单元 健康地生活"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-history-bu",
+      "stage": "junior",
+      "subject": "历史",
+      "version": "部编版",
+      "books": [
+        {
+          "id": "jh-his-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-his-7a-c1",
+              "title": "第一单元 史前时期"
+            },
+            {
+              "id": "jh-his-7a-c2",
+              "title": "第二单元 夏商周时期"
+            },
+            {
+              "id": "jh-his-7a-c3",
+              "title": "第三单元 秦汉时期"
+            },
+            {
+              "id": "jh-his-7a-c4",
+              "title": "第四单元 三国两晋南北朝时期"
+            }
+          ]
+        },
+        {
+          "id": "jh-his-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-his-7b-c1",
+              "title": "第一单元 隋唐时期"
+            },
+            {
+              "id": "jh-his-7b-c2",
+              "title": "第二单元 辽宋夏金元时期"
+            },
+            {
+              "id": "jh-his-7b-c3",
+              "title": "第三单元 明清时期"
+            }
+          ]
+        },
+        {
+          "id": "jh-his-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-his-8a-c1",
+              "title": "第一单元 中国开始沦为半殖民地半封建社会"
+            },
+            {
+              "id": "jh-his-8a-c2",
+              "title": "第二单元 近代化的早期探索与民族危机的加剧"
+            },
+            {
+              "id": "jh-his-8a-c3",
+              "title": "第三单元 资产阶级民主革命与中华民国的建立"
+            },
+            {
+              "id": "jh-his-8a-c4",
+              "title": "第四单元 新民主主义革命的开始"
+            },
+            {
+              "id": "jh-his-8a-c5",
+              "title": "第五单元 从国共合作到国共对立"
+            },
+            {
+              "id": "jh-his-8a-c6",
+              "title": "第六单元 中华民族的抗日战争"
+            },
+            {
+              "id": "jh-his-8a-c7",
+              "title": "第七单元 人民解放战争"
+            }
+          ]
+        },
+        {
+          "id": "jh-his-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-his-8b-c1",
+              "title": "第一单元 中华人民共和国的成立和巩固"
+            },
+            {
+              "id": "jh-his-8b-c2",
+              "title": "第二单元 社会主义制度的建立与社会主义建设的探索"
+            },
+            {
+              "id": "jh-his-8b-c3",
+              "title": "第三单元 中国特色社会主义道路"
+            },
+            {
+              "id": "jh-his-8b-c4",
+              "title": "第四单元 民族团结与祖国统一"
+            },
+            {
+              "id": "jh-his-8b-c5",
+              "title": "第五单元 国防建设与外交成就"
+            },
+            {
+              "id": "jh-his-8b-c6",
+              "title": "第六单元 科技文化与社会生活"
+            }
+          ]
+        },
+        {
+          "id": "jh-his-9a",
+          "name": "九年级上册",
+          "chapters": [
+            {
+              "id": "jh-his-9a-c1",
+              "title": "第一单元 古代亚非文明"
+            },
+            {
+              "id": "jh-his-9a-c2",
+              "title": "第二单元 古代欧洲文明"
+            },
+            {
+              "id": "jh-his-9a-c3",
+              "title": "第三单元 封建时代的欧洲"
+            },
+            {
+              "id": "jh-his-9a-c4",
+              "title": "第四单元 封建时代的亚洲国家"
+            },
+            {
+              "id": "jh-his-9a-c5",
+              "title": "第五单元 走向近代"
+            },
+            {
+              "id": "jh-his-9a-c6",
+              "title": "第六单元 资本主义制度的初步确立"
+            },
+            {
+              "id": "jh-his-9a-c7",
+              "title": "第七单元 工业革命和工人运动的兴起"
+            }
+          ]
+        },
+        {
+          "id": "jh-his-9b",
+          "name": "九年级下册",
+          "chapters": [
+            {
+              "id": "jh-his-9b-c1",
+              "title": "第一单元 殖民地人民的反抗与资本主义制度的扩展"
+            },
+            {
+              "id": "jh-his-9b-c2",
+              "title": "第二单元 第二次工业革命和近代科学文化"
+            },
+            {
+              "id": "jh-his-9b-c3",
+              "title": "第三单元 第一次世界大战和十月革命"
+            },
+            {
+              "id": "jh-his-9b-c4",
+              "title": "第四单元 苏联的社会主义建设"
+            },
+            {
+              "id": "jh-his-9b-c5",
+              "title": "第五单元 第二次世界大战"
+            },
+            {
+              "id": "jh-his-9b-c6",
+              "title": "第六单元 两极格局下的世界"
+            },
+            {
+              "id": "jh-his-9b-c7",
+              "title": "第七单元 冷战结束后的世界"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-geo-pep",
+      "stage": "junior",
+      "subject": "地理",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "jh-geo-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-geo-7a-c1",
+              "title": "第一章 地球和地图"
+            },
+            {
+              "id": "jh-geo-7a-c2",
+              "title": "第二章 陆地和海洋"
+            },
+            {
+              "id": "jh-geo-7a-c3",
+              "title": "第三章 天气与气候"
+            },
+            {
+              "id": "jh-geo-7a-c4",
+              "title": "第四章 居民与聚落"
+            },
+            {
+              "id": "jh-geo-7a-c5",
+              "title": "第五章 发展与合作"
+            }
+          ]
+        },
+        {
+          "id": "jh-geo-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-geo-7b-c1",
+              "title": "第六章 我们生活的大洲——亚洲"
+            },
+            {
+              "id": "jh-geo-7b-c2",
+              "title": "第七章 我们邻近的地区和国家"
+            },
+            {
+              "id": "jh-geo-7b-c3",
+              "title": "第八章 东半球其他的地区和国家"
+            },
+            {
+              "id": "jh-geo-7b-c4",
+              "title": "第九章 西半球的国家"
+            },
+            {
+              "id": "jh-geo-7b-c5",
+              "title": "第十章 极地地区"
+            }
+          ]
+        },
+        {
+          "id": "jh-geo-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-geo-8a-c1",
+              "title": "第一章 从世界看中国"
+            },
+            {
+              "id": "jh-geo-8a-c2",
+              "title": "第二章 中国的自然环境"
+            },
+            {
+              "id": "jh-geo-8a-c3",
+              "title": "第三章 中国的自然资源"
+            },
+            {
+              "id": "jh-geo-8a-c4",
+              "title": "第四章 中国的经济发展"
+            }
+          ]
+        },
+        {
+          "id": "jh-geo-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-geo-8b-c1",
+              "title": "第五章 中国的地理差异"
+            },
+            {
+              "id": "jh-geo-8b-c2",
+              "title": "第六章 北方地区"
+            },
+            {
+              "id": "jh-geo-8b-c3",
+              "title": "第七章 南方地区"
+            },
+            {
+              "id": "jh-geo-8b-c4",
+              "title": "第八章 西北地区"
+            },
+            {
+              "id": "jh-geo-8b-c5",
+              "title": "第九章 青藏地区"
+            },
+            {
+              "id": "jh-geo-8b-c6",
+              "title": "第十章 中国在世界中"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-morality-bu",
+      "stage": "junior",
+      "subject": "道德与法治",
+      "version": "部编版",
+      "books": [
+        {
+          "id": "jh-mor-7a",
+          "name": "七年级上册",
+          "chapters": [
+            {
+              "id": "jh-mor-7a-c1",
+              "title": "第一单元 成长的节拍"
+            },
+            {
+              "id": "jh-mor-7a-c2",
+              "title": "第二单元 友谊的天空"
+            },
+            {
+              "id": "jh-mor-7a-c3",
+              "title": "第三单元 师长情谊"
+            },
+            {
+              "id": "jh-mor-7a-c4",
+              "title": "第四单元 生命的思考"
+            }
+          ]
+        },
+        {
+          "id": "jh-mor-7b",
+          "name": "七年级下册",
+          "chapters": [
+            {
+              "id": "jh-mor-7b-c1",
+              "title": "第一单元 青春时光"
+            },
+            {
+              "id": "jh-mor-7b-c2",
+              "title": "第二单元 做情绪情感的主人"
+            },
+            {
+              "id": "jh-mor-7b-c3",
+              "title": "第三单元 在集体中成长"
+            },
+            {
+              "id": "jh-mor-7b-c4",
+              "title": "第四单元 走进法治天地"
+            }
+          ]
+        },
+        {
+          "id": "jh-mor-8a",
+          "name": "八年级上册",
+          "chapters": [
+            {
+              "id": "jh-mor-8a-c1",
+              "title": "第一单元 走进社会生活"
+            },
+            {
+              "id": "jh-mor-8a-c2",
+              "title": "第二单元 遵守社会规则"
+            },
+            {
+              "id": "jh-mor-8a-c3",
+              "title": "第三单元 勇担社会责任"
+            },
+            {
+              "id": "jh-mor-8a-c4",
+              "title": "第四单元 维护国家利益"
+            }
+          ]
+        },
+        {
+          "id": "jh-mor-8b",
+          "name": "八年级下册",
+          "chapters": [
+            {
+              "id": "jh-mor-8b-c1",
+              "title": "第一单元 坚持宪法至上"
+            },
+            {
+              "id": "jh-mor-8b-c2",
+              "title": "第二单元 理解权利义务"
+            },
+            {
+              "id": "jh-mor-8b-c3",
+              "title": "第三单元 人民当家作主"
+            },
+            {
+              "id": "jh-mor-8b-c4",
+              "title": "第四单元 崇尚法治精神"
+            }
+          ]
+        },
+        {
+          "id": "jh-mor-9a",
+          "name": "九年级上册",
+          "chapters": [
+            {
+              "id": "jh-mor-9a-c1",
+              "title": "第一单元 富强与创新"
+            },
+            {
+              "id": "jh-mor-9a-c2",
+              "title": "第二单元 民主与法治"
+            },
+            {
+              "id": "jh-mor-9a-c3",
+              "title": "第三单元 文明与家园"
+            },
+            {
+              "id": "jh-mor-9a-c4",
+              "title": "第四单元 和谐与梦想"
+            }
+          ]
+        },
+        {
+          "id": "jh-mor-9b",
+          "name": "九年级下册",
+          "chapters": [
+            {
+              "id": "jh-mor-9b-c1",
+              "title": "第一单元 我们共同的世界"
+            },
+            {
+              "id": "jh-mor-9b-c2",
+              "title": "第二单元 世界舞台上的中国"
+            },
+            {
+              "id": "jh-mor-9b-c3",
+              "title": "第三单元 少年的担当"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jh-it-generic",
+      "stage": "junior",
+      "subject": "信息技术",
+      "version": "通用/校本",
+      "books": [
+        {
+          "id": "jh-it-core",
+          "name": "核心模块",
+          "chapters": [
+            {
+              "id": "jh-it-core-c1",
+              "title": "信息与信息技术"
+            },
+            {
+              "id": "jh-it-core-c2",
+              "title": "计算机系统组成"
+            },
+            {
+              "id": "jh-it-core-c3",
+              "title": "操作系统基础"
+            },
+            {
+              "id": "jh-it-core-c4",
+              "title": "文档处理与排版"
+            },
+            {
+              "id": "jh-it-core-c5",
+              "title": "电子表格与数据处理"
+            },
+            {
+              "id": "jh-it-core-c6",
+              "title": "演示文稿设计"
+            },
+            {
+              "id": "jh-it-core-c7",
+              "title": "网络基础与安全"
+            },
+            {
+              "id": "jh-it-core-c8",
+              "title": "算法与程序入门"
+            },
+            {
+              "id": "jh-it-core-c9",
+              "title": "多媒体作品制作"
+            },
+            {
+              "id": "jh-it-core-c10",
+              "title": "人工智能初步体验"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-physics-pep",
+      "stage": "senior",
+      "subject": "物理",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "sh-phy-b1",
+          "name": "必修第一册",
+          "chapters": [
+            {
+              "id": "sh-phy-b1-c1",
+              "title": "第一章 运动的描述",
+              "sections": [
+                "质点 参考系",
+                "时间 位移",
+                "位置变化快慢的描述——速度",
+                "速度变化快慢的描述——加速度"
+              ]
+            },
+            {
+              "id": "sh-phy-b1-c2",
+              "title": "第二章 匀变速直线运动的研究",
+              "sections": [
+                "实验：探究小车速度随时间变化的规律",
+                "匀变速直线运动的速度与时间的关系",
+                "匀变速直线运动的位移与时间的关系",
+                "自由落体运动"
+              ]
+            },
+            {
+              "id": "sh-phy-b1-c3",
+              "title": "第三章 相互作用——力",
+              "sections": [
+                "重力与弹力",
+                "摩擦力",
+                "牛顿第三定律",
+                "力的等效与替代",
+                "力的合成和分解"
+              ]
+            },
+            {
+              "id": "sh-phy-b1-c4",
+              "title": "第四章 运动和力的关系",
+              "sections": [
+                "牛顿第一定律",
+                "加速度与力、质量的关系",
+                "牛顿第二定律",
+                "力学单位制",
+                "牛顿运动定律的应用",
+                "超重和失重"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sh-phy-b2",
+          "name": "必修第二册",
+          "chapters": [
+            {
+              "id": "sh-phy-b2-c1",
+              "title": "第五章 抛体运动",
+              "sections": [
+                "曲线运动",
+                "运动的合成与分解",
+                "实验：探究平抛运动的特点",
+                "抛体运动的规律"
+              ]
+            },
+            {
+              "id": "sh-phy-b2-c2",
+              "title": "第六章 圆周运动",
+              "sections": [
+                "圆周运动",
+                "向心力",
+                "向心加速度",
+                "生活中的圆周运动"
+              ]
+            },
+            {
+              "id": "sh-phy-b2-c3",
+              "title": "第七章 万有引力与宇宙航行",
+              "sections": [
+                "行星的运动",
+                "万有引力定律",
+                "万有引力理论的成就",
+                "宇宙航行",
+                "相对论简介"
+              ]
+            },
+            {
+              "id": "sh-phy-b2-c4",
+              "title": "第八章 机械能守恒定律",
+              "sections": [
+                "功与功率",
+                "重力势能",
+                "动能和动能定理",
+                "机械能守恒定律",
+                "实验验证机械能守恒定律"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sh-phy-b3",
+          "name": "必修第三册",
+          "chapters": [
+            {
+              "id": "sh-phy-b3-c1",
+              "title": "第九章 静电场及其应用",
+              "sections": [
+                "电荷",
+                "库仑定律",
+                "电场 电场强度",
+                "静电的防止和利用"
+              ]
+            },
+            {
+              "id": "sh-phy-b3-c2",
+              "title": "第十章 静电场中的能量",
+              "sections": [
+                "电势能和电势",
+                "电势差",
+                "电势差与电场强度的关系",
+                "电容器与电容",
+                "带电粒子在电场中的运动"
+              ]
+            },
+            {
+              "id": "sh-phy-b3-c3",
+              "title": "第十一章 电路及其应用",
+              "sections": [
+                "电源和电流",
+                "导体的电阻",
+                "实验：导体电阻率的测量",
+                "串联电路和并联电路",
+                "实验：练习使用多用电表"
+              ]
+            },
+            {
+              "id": "sh-phy-b3-c4",
+              "title": "第十二章 电能 能量守恒定律",
+              "sections": [
+                "电路中的能量转化",
+                "电功 焦耳定律",
+                "能量守恒定律",
+                "电源的电动势和内阻",
+                "闭合电路欧姆定律",
+                "实验测定电池电动势和内阻"
+              ]
+            },
+            {
+              "id": "sh-phy-b3-c5",
+              "title": "第十三章 电磁感应与电磁波初步",
+              "sections": [
+                "磁场 磁感线",
+                "磁感应强度 磁通量",
+                "电磁感应现象及应用",
+                "电磁振荡与电磁波"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sh-phy-x1",
+          "name": "选择性必修第一册",
+          "chapters": [
+            {
+              "id": "sh-phy-x1-c1",
+              "title": "第一章 动量守恒定律"
+            },
+            {
+              "id": "sh-phy-x1-c2",
+              "title": "第二章 机械振动"
+            },
+            {
+              "id": "sh-phy-x1-c3",
+              "title": "第三章 机械波"
+            },
+            {
+              "id": "sh-phy-x1-c4",
+              "title": "第四章 光"
+            }
+          ]
+        },
+        {
+          "id": "sh-phy-x2",
+          "name": "选择性必修第二册",
+          "chapters": [
+            {
+              "id": "sh-phy-x2-c1",
+              "title": "第一章 磁场"
+            },
+            {
+              "id": "sh-phy-x2-c2",
+              "title": "第二章 电磁感应"
+            },
+            {
+              "id": "sh-phy-x2-c3",
+              "title": "第三章 交变电流"
+            },
+            {
+              "id": "sh-phy-x2-c4",
+              "title": "第四章 电磁振荡与电磁波"
+            },
+            {
+              "id": "sh-phy-x2-c5",
+              "title": "第五章 传感器"
+            }
+          ]
+        },
+        {
+          "id": "sh-phy-x3",
+          "name": "选择性必修第三册",
+          "chapters": [
+            {
+              "id": "sh-phy-x3-c1",
+              "title": "第一章 分子动理论"
+            },
+            {
+              "id": "sh-phy-x3-c2",
+              "title": "第二章 气体、固体和液体"
+            },
+            {
+              "id": "sh-phy-x3-c3",
+              "title": "第三章 热力学定律"
+            },
+            {
+              "id": "sh-phy-x3-c4",
+              "title": "第四章 原子结构和波粒二象性"
+            },
+            {
+              "id": "sh-phy-x3-c5",
+              "title": "第五章 原子核"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-math-pepa",
+      "stage": "senior",
+      "subject": "数学",
+      "version": "人教A版",
+      "books": [
+        {
+          "id": "sh-math-b1",
+          "name": "必修第一册",
+          "chapters": [
+            {
+              "id": "sh-math-b1-c1",
+              "title": "第一章 集合与常用逻辑用语"
+            },
+            {
+              "id": "sh-math-b1-c2",
+              "title": "第二章 一元二次函数、方程和不等式"
+            },
+            {
+              "id": "sh-math-b1-c3",
+              "title": "第三章 函数的概念与性质"
+            },
+            {
+              "id": "sh-math-b1-c4",
+              "title": "第四章 指数函数与对数函数"
+            },
+            {
+              "id": "sh-math-b1-c5",
+              "title": "第五章 三角函数"
+            }
+          ]
+        },
+        {
+          "id": "sh-math-b2",
+          "name": "必修第二册",
+          "chapters": [
+            {
+              "id": "sh-math-b2-c1",
+              "title": "第六章 平面向量及其应用"
+            },
+            {
+              "id": "sh-math-b2-c2",
+              "title": "第七章 复数"
+            },
+            {
+              "id": "sh-math-b2-c3",
+              "title": "第八章 立体几何初步"
+            },
+            {
+              "id": "sh-math-b2-c4",
+              "title": "第九章 统计"
+            },
+            {
+              "id": "sh-math-b2-c5",
+              "title": "第十章 概率"
+            }
+          ]
+        },
+        {
+          "id": "sh-math-x1",
+          "name": "选择性必修第一册",
+          "chapters": [
+            {
+              "id": "sh-math-x1-c1",
+              "title": "第一章 空间向量与立体几何"
+            },
+            {
+              "id": "sh-math-x1-c2",
+              "title": "第二章 直线和圆的方程"
+            },
+            {
+              "id": "sh-math-x1-c3",
+              "title": "第三章 圆锥曲线的方程"
+            }
+          ]
+        },
+        {
+          "id": "sh-math-x2",
+          "name": "选择性必修第二册",
+          "chapters": [
+            {
+              "id": "sh-math-x2-c1",
+              "title": "第四章 数列"
+            },
+            {
+              "id": "sh-math-x2-c2",
+              "title": "第五章 一元函数的导数及其应用"
+            }
+          ]
+        },
+        {
+          "id": "sh-math-x3",
+          "name": "选择性必修第三册",
+          "chapters": [
+            {
+              "id": "sh-math-x3-c1",
+              "title": "第六章 计数原理"
+            },
+            {
+              "id": "sh-math-x3-c2",
+              "title": "第七章 随机变量及其分布"
+            },
+            {
+              "id": "sh-math-x3-c3",
+              "title": "第八章 成对数据的统计分析"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-chinese-bu",
+      "stage": "senior",
+      "subject": "语文",
+      "version": "统编版",
+      "books": [
+        {
+          "id": "sh-chi-b1",
+          "name": "必修上册",
+          "chapters": [
+            {
+              "id": "sh-chi-b1-c1",
+              "title": "第一单元 青春激扬"
+            },
+            {
+              "id": "sh-chi-b1-c2",
+              "title": "第二单元 劳动光荣"
+            },
+            {
+              "id": "sh-chi-b1-c3",
+              "title": "第三单元 生命的诗意"
+            },
+            {
+              "id": "sh-chi-b1-c4",
+              "title": "第四单元 家乡文化生活"
+            },
+            {
+              "id": "sh-chi-b1-c5",
+              "title": "第五单元 整本书阅读"
+            },
+            {
+              "id": "sh-chi-b1-c6",
+              "title": "第六单元 学习之道"
+            },
+            {
+              "id": "sh-chi-b1-c7",
+              "title": "第七单元 自然情怀"
+            },
+            {
+              "id": "sh-chi-b1-c8",
+              "title": "第八单元 语言家园"
+            }
+          ]
+        },
+        {
+          "id": "sh-chi-b2",
+          "name": "必修下册",
+          "chapters": [
+            {
+              "id": "sh-chi-b2-c1",
+              "title": "第一单元 中华文明之光"
+            },
+            {
+              "id": "sh-chi-b2-c2",
+              "title": "第二单元 良知与悲悯"
+            },
+            {
+              "id": "sh-chi-b2-c3",
+              "title": "第三单元 探索与创新"
+            },
+            {
+              "id": "sh-chi-b2-c4",
+              "title": "第四单元 信息时代的语文生活"
+            },
+            {
+              "id": "sh-chi-b2-c5",
+              "title": "第五单元 抱负与使命"
+            },
+            {
+              "id": "sh-chi-b2-c6",
+              "title": "第六单元 观察与批判"
+            },
+            {
+              "id": "sh-chi-b2-c7",
+              "title": "第七单元 责任与担当"
+            },
+            {
+              "id": "sh-chi-b2-c8",
+              "title": "第八单元 语言运用"
+            }
+          ]
+        },
+        {
+          "id": "sh-chi-x1",
+          "name": "选择性必修上册",
+          "chapters": [
+            {
+              "id": "sh-chi-x1-c1",
+              "title": "第一单元 理论指导"
+            },
+            {
+              "id": "sh-chi-x1-c2",
+              "title": "第二单元 文学阅读与写作"
+            },
+            {
+              "id": "sh-chi-x1-c3",
+              "title": "第三单元 中华传统文化经典研习"
+            }
+          ]
+        },
+        {
+          "id": "sh-chi-x2",
+          "name": "选择性必修中册",
+          "chapters": [
+            {
+              "id": "sh-chi-x2-c1",
+              "title": "第一单元 理论指导"
+            },
+            {
+              "id": "sh-chi-x2-c2",
+              "title": "第二单元 中国革命传统作品研习"
+            },
+            {
+              "id": "sh-chi-x2-c3",
+              "title": "第三单元 中国现当代作家作品研习"
+            }
+          ]
+        },
+        {
+          "id": "sh-chi-x3",
+          "name": "选择性必修下册",
+          "chapters": [
+            {
+              "id": "sh-chi-x3-c1",
+              "title": "第一单元 理论指导"
+            },
+            {
+              "id": "sh-chi-x3-c2",
+              "title": "第二单元 外国作家作品研习"
+            },
+            {
+              "id": "sh-chi-x3-c3",
+              "title": "第三单元 科学与文化论著研习"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-english-pep",
+      "stage": "senior",
+      "subject": "英语",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "sh-en-b1",
+          "name": "必修第一册",
+          "chapters": [
+            {
+              "id": "sh-en-b1-c1",
+              "title": "Unit 1 Teenage life"
+            },
+            {
+              "id": "sh-en-b1-c2",
+              "title": "Unit 2 Travelling around"
+            },
+            {
+              "id": "sh-en-b1-c3",
+              "title": "Unit 3 Sports and fitness"
+            },
+            {
+              "id": "sh-en-b1-c4",
+              "title": "Unit 4 Natural disasters"
+            },
+            {
+              "id": "sh-en-b1-c5",
+              "title": "Unit 5 Languages around the world"
+            }
+          ]
+        },
+        {
+          "id": "sh-en-b2",
+          "name": "必修第二册",
+          "chapters": [
+            {
+              "id": "sh-en-b2-c1",
+              "title": "Unit 1 Cultural heritage"
+            },
+            {
+              "id": "sh-en-b2-c2",
+              "title": "Unit 2 Wildlife protection"
+            },
+            {
+              "id": "sh-en-b2-c3",
+              "title": "Unit 3 The internet"
+            },
+            {
+              "id": "sh-en-b2-c4",
+              "title": "Unit 4 History and traditions"
+            },
+            {
+              "id": "sh-en-b2-c5",
+              "title": "Unit 5 Music"
+            }
+          ]
+        },
+        {
+          "id": "sh-en-b3",
+          "name": "必修第三册",
+          "chapters": [
+            {
+              "id": "sh-en-b3-c1",
+              "title": "Unit 1 Festivals and celebrations"
+            },
+            {
+              "id": "sh-en-b3-c2",
+              "title": "Unit 2 Morals and virtues"
+            },
+            {
+              "id": "sh-en-b3-c3",
+              "title": "Unit 3 Diverse cultures"
+            },
+            {
+              "id": "sh-en-b3-c4",
+              "title": "Unit 4 Space exploration"
+            },
+            {
+              "id": "sh-en-b3-c5",
+              "title": "Unit 5 The value of money"
+            }
+          ]
+        },
+        {
+          "id": "sh-en-x1",
+          "name": "选择性必修第一册",
+          "chapters": [
+            {
+              "id": "sh-en-x1-c1",
+              "title": "Unit 1 People of achievement"
+            },
+            {
+              "id": "sh-en-x1-c2",
+              "title": "Unit 2 Looking into the future"
+            },
+            {
+              "id": "sh-en-x1-c3",
+              "title": "Unit 3 Fascinating parks"
+            },
+            {
+              "id": "sh-en-x1-c4",
+              "title": "Unit 4 Body language"
+            },
+            {
+              "id": "sh-en-x1-c5",
+              "title": "Unit 5 Working the land"
+            }
+          ]
+        },
+        {
+          "id": "sh-en-x2",
+          "name": "选择性必修第二册",
+          "chapters": [
+            {
+              "id": "sh-en-x2-c1",
+              "title": "Unit 1 Science and scientists"
+            },
+            {
+              "id": "sh-en-x2-c2",
+              "title": "Unit 2 Bridging cultures"
+            },
+            {
+              "id": "sh-en-x2-c3",
+              "title": "Unit 3 Food and culture"
+            },
+            {
+              "id": "sh-en-x2-c4",
+              "title": "Unit 4 Journey across a vast land"
+            },
+            {
+              "id": "sh-en-x2-c5",
+              "title": "Unit 5 First aid"
+            }
+          ]
+        },
+        {
+          "id": "sh-en-x3",
+          "name": "选择性必修第三册",
+          "chapters": [
+            {
+              "id": "sh-en-x3-c1",
+              "title": "Unit 1 Art"
+            },
+            {
+              "id": "sh-en-x3-c2",
+              "title": "Unit 2 Healthy lifestyle"
+            },
+            {
+              "id": "sh-en-x3-c3",
+              "title": "Unit 3 Environmental protection"
+            },
+            {
+              "id": "sh-en-x3-c4",
+              "title": "Unit 4 Exploring literature"
+            },
+            {
+              "id": "sh-en-x3-c5",
+              "title": "Unit 5 Learning from nature"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-chem-pep",
+      "stage": "senior",
+      "subject": "化学",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "sh-chem-b1",
+          "name": "必修第一册",
+          "chapters": [
+            {
+              "id": "sh-chem-b1-c1",
+              "title": "第一章 物质及其变化"
+            },
+            {
+              "id": "sh-chem-b1-c2",
+              "title": "第二章 海水中的重要元素——钠和氯"
+            },
+            {
+              "id": "sh-chem-b1-c3",
+              "title": "第三章 铁 金属材料"
+            },
+            {
+              "id": "sh-chem-b1-c4",
+              "title": "第四章 物质结构 元素周期律"
+            },
+            {
+              "id": "sh-chem-b1-c5",
+              "title": "第五章 化工生产中的重要非金属元素"
+            }
+          ]
+        },
+        {
+          "id": "sh-chem-b2",
+          "name": "必修第二册",
+          "chapters": [
+            {
+              "id": "sh-chem-b2-c1",
+              "title": "第六章 化学反应与能量"
+            },
+            {
+              "id": "sh-chem-b2-c2",
+              "title": "第七章 有机化合物"
+            },
+            {
+              "id": "sh-chem-b2-c3",
+              "title": "第八章 化学与可持续发展"
+            }
+          ]
+        },
+        {
+          "id": "sh-chem-x1",
+          "name": "选择性必修1 化学反应原理",
+          "chapters": [
+            {
+              "id": "sh-chem-x1-c1",
+              "title": "第一章 化学反应与能量"
+            },
+            {
+              "id": "sh-chem-x1-c2",
+              "title": "第二章 化学反应速率与化学平衡"
+            },
+            {
+              "id": "sh-chem-x1-c3",
+              "title": "第三章 水溶液中的离子反应与平衡"
+            }
+          ]
+        },
+        {
+          "id": "sh-chem-x2",
+          "name": "选择性必修2 物质结构与性质",
+          "chapters": [
+            {
+              "id": "sh-chem-x2-c1",
+              "title": "第一章 原子结构与性质"
+            },
+            {
+              "id": "sh-chem-x2-c2",
+              "title": "第二章 分子结构与性质"
+            },
+            {
+              "id": "sh-chem-x2-c3",
+              "title": "第三章 晶体结构与性质"
+            }
+          ]
+        },
+        {
+          "id": "sh-chem-x3",
+          "name": "选择性必修3 有机化学基础",
+          "chapters": [
+            {
+              "id": "sh-chem-x3-c1",
+              "title": "第一章 有机化合物的结构特点与反应类型"
+            },
+            {
+              "id": "sh-chem-x3-c2",
+              "title": "第二章 烃及其衍生物的性质与应用"
+            },
+            {
+              "id": "sh-chem-x3-c3",
+              "title": "第三章 生物大分子及合成高分子"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-bio-pep",
+      "stage": "senior",
+      "subject": "生物",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "sh-bio-b1",
+          "name": "必修1 分子与细胞",
+          "chapters": [
+            {
+              "id": "sh-bio-b1-c1",
+              "title": "第1章 走近细胞"
+            },
+            {
+              "id": "sh-bio-b1-c2",
+              "title": "第2章 组成细胞的分子"
+            },
+            {
+              "id": "sh-bio-b1-c3",
+              "title": "第3章 细胞的基本结构"
+            },
+            {
+              "id": "sh-bio-b1-c4",
+              "title": "第4章 细胞的物质输入和输出"
+            },
+            {
+              "id": "sh-bio-b1-c5",
+              "title": "第5章 细胞的能量供应和利用"
+            },
+            {
+              "id": "sh-bio-b1-c6",
+              "title": "第6章 细胞的生命历程"
+            }
+          ]
+        },
+        {
+          "id": "sh-bio-b2",
+          "name": "必修2 遗传与进化",
+          "chapters": [
+            {
+              "id": "sh-bio-b2-c1",
+              "title": "第1章 遗传因子的发现"
+            },
+            {
+              "id": "sh-bio-b2-c2",
+              "title": "第2章 基因和染色体的关系"
+            },
+            {
+              "id": "sh-bio-b2-c3",
+              "title": "第3章 基因的本质"
+            },
+            {
+              "id": "sh-bio-b2-c4",
+              "title": "第4章 基因的表达"
+            },
+            {
+              "id": "sh-bio-b2-c5",
+              "title": "第5章 基因突变及其他变异"
+            },
+            {
+              "id": "sh-bio-b2-c6",
+              "title": "第6章 从杂交育种到基因工程"
+            },
+            {
+              "id": "sh-bio-b2-c7",
+              "title": "第7章 现代生物进化理论"
+            }
+          ]
+        },
+        {
+          "id": "sh-bio-x1",
+          "name": "选择性必修1 稳态与调节",
+          "chapters": [
+            {
+              "id": "sh-bio-x1-c1",
+              "title": "第1章 人体的内环境与稳态"
+            },
+            {
+              "id": "sh-bio-x1-c2",
+              "title": "第2章 神经调节"
+            },
+            {
+              "id": "sh-bio-x1-c3",
+              "title": "第3章 体液调节"
+            },
+            {
+              "id": "sh-bio-x1-c4",
+              "title": "第4章 免疫调节"
+            },
+            {
+              "id": "sh-bio-x1-c5",
+              "title": "第5章 植物生命活动的调节"
+            }
+          ]
+        },
+        {
+          "id": "sh-bio-x2",
+          "name": "选择性必修2 生物与环境",
+          "chapters": [
+            {
+              "id": "sh-bio-x2-c1",
+              "title": "第1章 种群及其动态"
+            },
+            {
+              "id": "sh-bio-x2-c2",
+              "title": "第2章 群落及其演替"
+            },
+            {
+              "id": "sh-bio-x2-c3",
+              "title": "第3章 生态系统及其稳定性"
+            },
+            {
+              "id": "sh-bio-x2-c4",
+              "title": "第4章 人与环境"
+            }
+          ]
+        },
+        {
+          "id": "sh-bio-x3",
+          "name": "选择性必修3 生物技术与工程",
+          "chapters": [
+            {
+              "id": "sh-bio-x3-c1",
+              "title": "第1章 发酵工程"
+            },
+            {
+              "id": "sh-bio-x3-c2",
+              "title": "第2章 细胞工程"
+            },
+            {
+              "id": "sh-bio-x3-c3",
+              "title": "第3章 基因工程"
+            },
+            {
+              "id": "sh-bio-x3-c4",
+              "title": "第4章 生物技术的安全性和伦理问题"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-history-bu",
+      "stage": "senior",
+      "subject": "历史",
+      "version": "统编版",
+      "books": [
+        {
+          "id": "sh-his-g1",
+          "name": "中外历史纲要（上）",
+          "chapters": [
+            {
+              "id": "sh-his-g1-c1",
+              "title": "第一单元 从中华文明起源到秦汉统一多民族封建国家的建立与巩固"
+            },
+            {
+              "id": "sh-his-g1-c2",
+              "title": "第二单元 三国两晋南北朝的民族交融与隋唐统一多民族封建国家的发展"
+            },
+            {
+              "id": "sh-his-g1-c3",
+              "title": "第三单元 辽宋夏金多民族政权的并立与元朝的统一"
+            },
+            {
+              "id": "sh-his-g1-c4",
+              "title": "第四单元 明清中国版图的奠定与面临的挑战"
+            },
+            {
+              "id": "sh-his-g1-c5",
+              "title": "第五单元 晚清时期的内忧外患与救亡图存"
+            },
+            {
+              "id": "sh-his-g1-c6",
+              "title": "第六单元 辛亥革命与中华民国的建立"
+            },
+            {
+              "id": "sh-his-g1-c7",
+              "title": "第七单元 中国共产党成立与新民主主义革命兴起"
+            },
+            {
+              "id": "sh-his-g1-c8",
+              "title": "第八单元 中华民族的抗日战争和人民解放战争"
+            },
+            {
+              "id": "sh-his-g1-c9",
+              "title": "第九单元 中华人民共和国成立和社会主义革命与建设"
+            },
+            {
+              "id": "sh-his-g1-c10",
+              "title": "第十单元 改革开放与社会主义现代化建设新时期"
+            }
+          ]
+        },
+        {
+          "id": "sh-his-g2",
+          "name": "中外历史纲要（下）",
+          "chapters": [
+            {
+              "id": "sh-his-g2-c1",
+              "title": "第一单元 古代文明的产生与发展"
+            },
+            {
+              "id": "sh-his-g2-c2",
+              "title": "第二单元 中古时期的世界"
+            },
+            {
+              "id": "sh-his-g2-c3",
+              "title": "第三单元 走向整体的世界"
+            },
+            {
+              "id": "sh-his-g2-c4",
+              "title": "第四单元 资本主义制度的确立"
+            },
+            {
+              "id": "sh-his-g2-c5",
+              "title": "第五单元 工业革命与马克思主义的诞生"
+            },
+            {
+              "id": "sh-his-g2-c6",
+              "title": "第六单元 世界殖民体系的形成与亚非拉民族独立运动"
+            },
+            {
+              "id": "sh-his-g2-c7",
+              "title": "第七单元 世界大战、十月革命与国际秩序的演变"
+            },
+            {
+              "id": "sh-his-g2-c8",
+              "title": "第八单元 20世纪下半叶世界的新变化"
+            },
+            {
+              "id": "sh-his-g2-c9",
+              "title": "第九单元 当代世界的发展特点和主要趋势"
+            }
+          ]
+        },
+        {
+          "id": "sh-his-x1",
+          "name": "选择性必修1 国家制度与社会治理",
+          "chapters": [
+            {
+              "id": "sh-his-x1-c1",
+              "title": "第一单元 官吏制度与士人政治"
+            },
+            {
+              "id": "sh-his-x1-c2",
+              "title": "第二单元 法律与教化"
+            },
+            {
+              "id": "sh-his-x1-c3",
+              "title": "第三单元 民族关系与国家认同"
+            },
+            {
+              "id": "sh-his-x1-c4",
+              "title": "第四单元 基层治理与社会保障"
+            },
+            {
+              "id": "sh-his-x1-c5",
+              "title": "第五单元 货币与赋税制度"
+            },
+            {
+              "id": "sh-his-x1-c6",
+              "title": "第六单元 基层组织与社会治理"
+            }
+          ]
+        },
+        {
+          "id": "sh-his-x2",
+          "name": "选择性必修2 经济与社会生活",
+          "chapters": [
+            {
+              "id": "sh-his-x2-c1",
+              "title": "第一单元 食物生产与社会生活"
+            },
+            {
+              "id": "sh-his-x2-c2",
+              "title": "第二单元 生产工具与劳作"
+            },
+            {
+              "id": "sh-his-x2-c3",
+              "title": "第三单元 商业贸易与日常生活"
+            },
+            {
+              "id": "sh-his-x2-c4",
+              "title": "第四单元 村落、城镇与居住环境"
+            },
+            {
+              "id": "sh-his-x2-c5",
+              "title": "第五单元 交通与社会变迁"
+            },
+            {
+              "id": "sh-his-x2-c6",
+              "title": "第六单元 医疗与公共卫生"
+            }
+          ]
+        },
+        {
+          "id": "sh-his-x3",
+          "name": "选择性必修3 文化交流与传播",
+          "chapters": [
+            {
+              "id": "sh-his-x3-c1",
+              "title": "第一单元 源远流长的中华文化"
+            },
+            {
+              "id": "sh-his-x3-c2",
+              "title": "第二单元 丰富多样的世界文化"
+            },
+            {
+              "id": "sh-his-x3-c3",
+              "title": "第三单元 人口迁徙、文化交融与认同"
+            },
+            {
+              "id": "sh-his-x3-c4",
+              "title": "第四单元 商路、贸易与文化交流"
+            },
+            {
+              "id": "sh-his-x3-c5",
+              "title": "第五单元 战争与文化交锋"
+            },
+            {
+              "id": "sh-his-x3-c6",
+              "title": "第六单元 文化的传承与保护"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-geo-pep",
+      "stage": "senior",
+      "subject": "地理",
+      "version": "人教版",
+      "books": [
+        {
+          "id": "sh-geo-b1",
+          "name": "必修第一册",
+          "chapters": [
+            {
+              "id": "sh-geo-b1-c1",
+              "title": "第一章 宇宙中的地球"
+            },
+            {
+              "id": "sh-geo-b1-c2",
+              "title": "第二章 地球上的大气"
+            },
+            {
+              "id": "sh-geo-b1-c3",
+              "title": "第三章 地球上的水"
+            },
+            {
+              "id": "sh-geo-b1-c4",
+              "title": "第四章 地球上的植被与土壤"
+            },
+            {
+              "id": "sh-geo-b1-c5",
+              "title": "第五章 地球上的自然环境"
+            }
+          ]
+        },
+        {
+          "id": "sh-geo-b2",
+          "name": "必修第二册",
+          "chapters": [
+            {
+              "id": "sh-geo-b2-c1",
+              "title": "第一章 人口"
+            },
+            {
+              "id": "sh-geo-b2-c2",
+              "title": "第二章 乡村和城镇"
+            },
+            {
+              "id": "sh-geo-b2-c3",
+              "title": "第三章 产业区位因素"
+            },
+            {
+              "id": "sh-geo-b2-c4",
+              "title": "第四章 交通运输与布局"
+            },
+            {
+              "id": "sh-geo-b2-c5",
+              "title": "第五章 环境与发展"
+            }
+          ]
+        },
+        {
+          "id": "sh-geo-x1",
+          "name": "选择性必修1 自然地理基础",
+          "chapters": [
+            {
+              "id": "sh-geo-x1-c1",
+              "title": "第一章 地球的运动"
+            },
+            {
+              "id": "sh-geo-x1-c2",
+              "title": "第二章 地表形态的塑造"
+            },
+            {
+              "id": "sh-geo-x1-c3",
+              "title": "第三章 大气的运动"
+            },
+            {
+              "id": "sh-geo-x1-c4",
+              "title": "第四章 水循环与陆地水体"
+            },
+            {
+              "id": "sh-geo-x1-c5",
+              "title": "第五章 自然环境的整体性与差异性"
+            }
+          ]
+        },
+        {
+          "id": "sh-geo-x2",
+          "name": "选择性必修2 区域发展",
+          "chapters": [
+            {
+              "id": "sh-geo-x2-c1",
+              "title": "第一章 区域与区域发展"
+            },
+            {
+              "id": "sh-geo-x2-c2",
+              "title": "第二章 资源、环境与区域发展"
+            },
+            {
+              "id": "sh-geo-x2-c3",
+              "title": "第三章 城市、产业与区域发展"
+            },
+            {
+              "id": "sh-geo-x2-c4",
+              "title": "第四章 区际联系与区域协调发展"
+            }
+          ]
+        },
+        {
+          "id": "sh-geo-x3",
+          "name": "选择性必修3 资源、环境与国家安全",
+          "chapters": [
+            {
+              "id": "sh-geo-x3-c1",
+              "title": "第一章 自然资源与国家安全"
+            },
+            {
+              "id": "sh-geo-x3-c2",
+              "title": "第二章 生态环境安全"
+            },
+            {
+              "id": "sh-geo-x3-c3",
+              "title": "第三章 环境保护与国家安全"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-politics-bu",
+      "stage": "senior",
+      "subject": "思想政治",
+      "version": "统编版",
+      "books": [
+        {
+          "id": "sh-pol-b1",
+          "name": "必修1 中国特色社会主义",
+          "chapters": [
+            {
+              "id": "sh-pol-b1-c1",
+              "title": "第一课 社会主义从空想到科学、从理论到实践的发展"
+            },
+            {
+              "id": "sh-pol-b1-c2",
+              "title": "第二课 只有社会主义才能救中国"
+            },
+            {
+              "id": "sh-pol-b1-c3",
+              "title": "第三课 只有中国特色社会主义才能发展中国"
+            },
+            {
+              "id": "sh-pol-b1-c4",
+              "title": "第四课 只有坚持和发展中国特色社会主义才能实现中华民族伟大复兴"
+            }
+          ]
+        },
+        {
+          "id": "sh-pol-b2",
+          "name": "必修2 经济与社会",
+          "chapters": [
+            {
+              "id": "sh-pol-b2-c1",
+              "title": "第一课 我国的基本经济制度"
+            },
+            {
+              "id": "sh-pol-b2-c2",
+              "title": "第二课 我国的社会主义市场经济体制"
+            },
+            {
+              "id": "sh-pol-b2-c3",
+              "title": "第三课 我国的个人收入分配"
+            },
+            {
+              "id": "sh-pol-b2-c4",
+              "title": "第四课 我国的社会保障"
+            }
+          ]
+        },
+        {
+          "id": "sh-pol-b3",
+          "name": "必修3 政治与法治",
+          "chapters": [
+            {
+              "id": "sh-pol-b3-c1",
+              "title": "第一课 历史和人民的选择"
+            },
+            {
+              "id": "sh-pol-b3-c2",
+              "title": "第二课 中国共产党的先进性"
+            },
+            {
+              "id": "sh-pol-b3-c3",
+              "title": "第三课 人民民主专政的社会主义国家"
+            },
+            {
+              "id": "sh-pol-b3-c4",
+              "title": "第四课 人民代表大会制度"
+            },
+            {
+              "id": "sh-pol-b3-c5",
+              "title": "第五课 中国共产党领导的多党合作和政治协商制度"
+            },
+            {
+              "id": "sh-pol-b3-c6",
+              "title": "第六课 民族区域自治制度"
+            },
+            {
+              "id": "sh-pol-b3-c7",
+              "title": "第七课 基层群众自治制度"
+            },
+            {
+              "id": "sh-pol-b3-c8",
+              "title": "第八课 全面依法治国"
+            },
+            {
+              "id": "sh-pol-b3-c9",
+              "title": "第九课 法治中国建设"
+            }
+          ]
+        },
+        {
+          "id": "sh-pol-b4",
+          "name": "必修4 哲学与文化",
+          "chapters": [
+            {
+              "id": "sh-pol-b4-c1",
+              "title": "第一课 时代精神的精华"
+            },
+            {
+              "id": "sh-pol-b4-c2",
+              "title": "第二课 探究世界的本质"
+            },
+            {
+              "id": "sh-pol-b4-c3",
+              "title": "第三课 把握世界的规律"
+            },
+            {
+              "id": "sh-pol-b4-c4",
+              "title": "第四课 探索认识的奥秘"
+            },
+            {
+              "id": "sh-pol-b4-c5",
+              "title": "第五课 寻觅社会的真谛"
+            },
+            {
+              "id": "sh-pol-b4-c6",
+              "title": "第六课 实现人生的价值"
+            },
+            {
+              "id": "sh-pol-b4-c7",
+              "title": "第七课 继承发展中华优秀传统文化"
+            },
+            {
+              "id": "sh-pol-b4-c8",
+              "title": "第八课 学习借鉴外来文化的有益成果"
+            },
+            {
+              "id": "sh-pol-b4-c9",
+              "title": "第九课 发展中国特色社会主义文化"
+            }
+          ]
+        },
+        {
+          "id": "sh-pol-x1",
+          "name": "选择性必修1 当代国际政治与经济",
+          "chapters": [
+            {
+              "id": "sh-pol-x1-c1",
+              "title": "第一单元 各具特色的国家"
+            },
+            {
+              "id": "sh-pol-x1-c2",
+              "title": "第二单元 世界多极化"
+            },
+            {
+              "id": "sh-pol-x1-c3",
+              "title": "第三单元 经济全球化"
+            },
+            {
+              "id": "sh-pol-x1-c4",
+              "title": "第四单元 国际组织"
+            }
+          ]
+        },
+        {
+          "id": "sh-pol-x2",
+          "name": "选择性必修2 法律与生活",
+          "chapters": [
+            {
+              "id": "sh-pol-x2-c1",
+              "title": "第一单元 民事权利与义务"
+            },
+            {
+              "id": "sh-pol-x2-c2",
+              "title": "第二单元 家庭与婚姻"
+            },
+            {
+              "id": "sh-pol-x2-c3",
+              "title": "第三单元 就业与创业"
+            },
+            {
+              "id": "sh-pol-x2-c4",
+              "title": "第四单元 社会争议解决"
+            }
+          ]
+        },
+        {
+          "id": "sh-pol-x3",
+          "name": "选择性必修3 逻辑与思维",
+          "chapters": [
+            {
+              "id": "sh-pol-x3-c1",
+              "title": "第一单元 树立科学思维观念"
+            },
+            {
+              "id": "sh-pol-x3-c2",
+              "title": "第二单元 遵循逻辑思维规则"
+            },
+            {
+              "id": "sh-pol-x3-c3",
+              "title": "第三单元 运用辩证思维方法"
+            },
+            {
+              "id": "sh-pol-x3-c4",
+              "title": "第四单元 提高创新思维能力"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sh-it-generic",
+      "stage": "senior",
+      "subject": "信息技术",
+      "version": "通用/校本",
+      "books": [
+        {
+          "id": "sh-it-core",
+          "name": "必修与选修概要",
+          "chapters": [
+            {
+              "id": "sh-it-core-c1",
+              "title": "数据与计算"
+            },
+            {
+              "id": "sh-it-core-c2",
+              "title": "信息系统与社会"
+            },
+            {
+              "id": "sh-it-core-c3",
+              "title": "数据管理与分析"
+            },
+            {
+              "id": "sh-it-core-c4",
+              "title": "网络基础与安全"
+            },
+            {
+              "id": "sh-it-core-c5",
+              "title": "算法设计与程序实现"
+            },
+            {
+              "id": "sh-it-core-c6",
+              "title": "人工智能初步"
+            },
+            {
+              "id": "sh-it-core-c7",
+              "title": "开源硬件项目设计"
+            },
+            {
+              "id": "sh-it-core-c8",
+              "title": "多媒体技术应用"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "defaultCustomTopics": [
+    {
+      "id": "custom-topic-error-book",
+      "label": "错题本专题复习"
+    },
+    {
+      "id": "custom-topic-exam",
+      "label": "阶段测/月考讲评"
+    },
+    {
+      "id": "custom-topic-method",
+      "label": "解题方法与审题训练"
+    },
+    {
+      "id": "custom-topic-experiment",
+      "label": "实验探究与实验题专项"
+    },
+    {
+      "id": "custom-topic-formula",
+      "label": "公式定理梳理与默写"
+    }
+  ]
+}

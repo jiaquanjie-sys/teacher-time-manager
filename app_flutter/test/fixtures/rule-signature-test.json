@@ -1,0 +1,47 @@
+{
+  "note": "测试专用：密钥在生成本文件时临时创建，私钥未保存，不能用于生产",
+  "trustedKeys": [
+    {
+      "keyId": "ed25519:1aa8655a57f3fc8d",
+      "publicKey": "qq21S6a85yiIm4HmeRbbgmh+IRfI7KhDNzSWn8w86xA=",
+      "status": "active"
+    },
+    {
+      "keyId": "ed25519:0907fa3d21fc46be",
+      "publicKey": "yECJNpbuyJhoAC4t5vLESLIOj/67c4LrwQbRjQFvjLo=",
+      "status": "retired"
+    },
+    {
+      "keyId": "ed25519:1c49ee5e312901f7",
+      "publicKey": "J0Pi40LhsLnRTw4y3bIP7e2okVfHleH4J2Pzpb58dew=",
+      "status": "active"
+    }
+  ],
+  "revokedKeyIds": [
+    "ed25519:1c49ee5e312901f7"
+  ],
+  "package": {
+    "packageId": "official.sample.grade-hourly",
+    "version": "1.0.0",
+    "contentHash": "cca7f2f3b27f506db0301d7b9ef15f7ebd3860feb513d13e9b0b9265efca2ffc",
+    "content": "{\"conversionReward\":{\"hours\":{\"if\":[{\"==\":[{\"var\":\"trial.kind\"},\"new_sign\"]},{\"lookup\":[\"grades\",{\"var\":\"grade.key\"},\"rewardHours\"]},0]},\"pricingVersion\":\"origin\",\"timing\":\"next_regular\"},\"definitions\":{\"hourly\":{\"if\":[{\"is_empty\":{\"var\":\"student.customHourlyRate\"}},{\"lookup\":[\"grades\",{\"var\":\"grade.key\"},\"hourly\"]},{\"var\":\"student.customHourlyRate\"}]}},\"description\":\"通过全部四道把关的样例（非正式规则包）。有自定义时薪的学生按自定义时薪，否则按年级时薪；试听按年级试听价；新签转化按年级奖励课时，在下一节正式课兑现；鸽子课：试听课不计薪，其他课型按正常金额的鸽子课比例；当月非自定义时薪学生的正式课超过 60 课时的部分每小时加 8 元，超过 100 课时的部分每小时再加 12 元，结算后锁定。\",\"fixtures\":{\"h100\":{\"lesson\":{\"date\":\"2026-11-02\",\"gradeKey\":\"junior_high\",\"minutes\":120,\"type\":\"regular\"},\"repeat\":50},\"h120\":{\"lesson\":{\"date\":\"2026-11-02\",\"gradeKey\":\"junior_high\",\"minutes\":120,\"type\":\"regular\"},\"repeat\":60},\"h50\":{\"lesson\":{\"date\":\"2026-11-02\",\"gradeKey\":\"junior_high\",\"minutes\":120,\"type\":\"regular\"},\"repeat\":25},\"h60\":{\"lesson\":{\"date\":\"2026-11-02\",\"gradeKey\":\"junior_high\",\"minutes\":120,\"type\":\"regular\"},\"repeat\":30}},\"format\":\"ttm-salary-rule\",\"id\":\"official.sample.grade-hourly\",\"language\":1,\"monthly\":[{\"amount\":{\"tiered\":[{\"sum\":[{\"var\":\"month.lessons\"},{\"and\":[{\"==\":[{\"var\":\"item.lesson.type\"},\"regular\"]},{\"not\":{\"var\":\"item.lesson.noShow\"}},{\"is_empty\":{\"var\":\"item.student.customHourlyRate\"}}]},{\"var\":\"item.lesson.hours\"}]},{\"param\":\"overtime\"},\"excess_only\"]},\"line\":\"超课时奖励\",\"lineId\":\"overtime_bonus\",\"mode\":\"add\",\"settlement\":\"lock_on_settle\"}],\"name\":\"官方把关样例：年级时薪 + 转化奖励 + 月度超课时\",\"parameters\":[{\"columns\":[{\"key\":\"hourly\",\"label\":\"正式课时薪\",\"type\":\"money\"},{\"key\":\"trial\",\"label\":\"试听课单价\",\"type\":\"money\"},{\"key\":\"rewardHours\",\"label\":\"新签转化奖励课时\",\"type\":\"hours\"}],\"default\":{\"junior_high\":{\"hourly\":80,\"rewardHours\":1,\"trial\":30},\"senior_1\":{\"hourly\":100,\"rewardHours\":1.5,\"trial\":40}},\"key\":\"grades\",\"label\":\"年级价格表\",\"type\":\"grade_columns\"},{\"default\":50,\"key\":\"noShowRate\",\"label\":\"鸽子课计薪比例\",\"type\":\"percent\"},{\"default\":[{\"add\":8,\"from\":60},{\"add\":12,\"from\":100}],\"fields\":[{\"key\":\"add\",\"label\":\"每小时加价\",\"type\":\"money\"}],\"key\":\"overtime\",\"label\":\"超课时奖励档位\",\"type\":\"tiers\"}],\"periodDefinition\":{\"timezone\":\"account_frozen\",\"type\":\"calendar_month\"},\"semanticParams\":{\"grades\":{\"junior_high\":{\"hourly\":80,\"rewardHours\":1,\"trial\":30},\"senior_1\":{\"hourly\":100,\"rewardHours\":1.5,\"trial\":40}},\"noShowRate\":50,\"overtime\":[{\"add\":8,\"from\":60},{\"add\":12,\"from\":100}]},\"session\":{\"conversionReward\":{\"amount\":{\"*\":[{\"ref\":\"hourly\"},{\"var\":\"lesson.rewardHours\"}]},\"line\":\"转化奖励\",\"lineId\":\"conversion_reward\"},\"noShow\":{\"amount\":{\"case\":[{\"var\":\"lesson.type\"},\"trial\",0,{\"*\":[{\"var\":\"normalAmount\"},{\"/\":[{\"param\":\"noShowRate\"},100]}]}]},\"line\":\"鸽子课\",\"lineId\":\"no_show\"},\"regular\":{\"amount\":{\"*\":[{\"ref\":\"hourly\"},{\"var\":\"lesson.hours\"}]},\"line\":\"正式课\",\"lineId\":\"regular\"},\"trial\":{\"amount\":{\"lookup\":[\"grades\",{\"var\":\"grade.key\"},\"trial\"]},\"line\":\"试听课\",\"lineId\":\"trial\"}},\"source\":\"official\",\"tests\":[{\"expect\":{\"正式课\":150},\"name\":\"年级时薪：高一 90 分钟 = 150\",\"session\":{\"grade\":{\"key\":\"senior_1\"},\"lesson\":{\"minutes\":90,\"type\":\"regular\"}}},{\"expect\":{\"regular\":300},\"name\":\"自定义时薪优先：150 元/小时 × 2 小时 = 300\",\"session\":{\"grade\":{\"key\":\"senior_1\"},\"lesson\":{\"minutes\":120,\"type\":\"regular\"},\"student\":{\"customHourlyRate\":150}}},{\"expect\":{\"试听课\":30},\"name\":\"试听课按年级试听价：初中 30\",\"session\":{\"grade\":{\"key\":\"junior_high\"},\"lesson\":{\"minutes\":40,\"type\":\"trial\"}}},{\"expect\":{\"转化奖励\":150},\"name\":\"转化奖励课：高一 1.5 小时 × 100 = 150\",\"session\":{\"grade\":{\"key\":\"senior_1\"},\"lesson\":{\"rewardHours\":1.5,\"type\":\"conversion_reward\"}}},{\"expect\":{\"正式课\":null,\"鸽子课\":100},\"name\":\"正式课鸽子课：高一 2 小时 200 的 50% = 100\",\"session\":{\"grade\":{\"key\":\"senior_1\"},\"lesson\":{\"minutes\":120,\"noShow\":true,\"type\":\"regular\"}}},{\"expect\":{\"鸽子课\":0},\"name\":\"试听课鸽子课不计薪\",\"session\":{\"grade\":{\"key\":\"junior_high\"},\"lesson\":{\"minutes\":40,\"noShow\":true,\"type\":\"trial\"}}},{\"expect\":{\"超课时奖励\":0},\"month\":{\"key\":\"2026-11\",\"lessons\":\"@fixture:h50\"},\"name\":\"当月 50 课时：低于两档门槛，奖励 0\"},{\"expect\":{\"超课时奖励\":0},\"month\":{\"key\":\"2026-11\",\"lessons\":\"@fixture:h60\"},\"name\":\"当月恰好 60 课时：等于第 1 档门槛，奖励 0\"},{\"expect\":{\"超课时奖励\":320},\"month\":{\"key\":\"2026-11\",\"lessons\":\"@fixture:h100\"},\"name\":\"当月恰好 100 课时：(100 − 60) × 8 = 320\"},{\"expect\":{\"超课时奖励\":720},\"month\":{\"key\":\"2026-11\",\"lessons\":\"@fixture:h120\"},\"name\":\"当月 120 课时：60 × 8 + 20 × 12 = 720\"},{\"expect\":{\"超课时奖励\":0},\"month\":{\"key\":\"2026-11\",\"lessons\":[{\"date\":\"2026-11-01\",\"gradeKey\":\"junior_high\",\"id\":\"first\",\"minutes\":120,\"type\":\"regular\"},{\"date\":\"2026-11-30\",\"gradeKey\":\"junior_high\",\"id\":\"last\",\"minutes\":120,\"type\":\"regular\"},{\"date\":\"2026-10-31\",\"gradeKey\":\"junior_high\",\"id\":\"before\",\"minutes\":120,\"type\":\"regular\"},{\"date\":\"2026-12-01\",\"gradeKey\":\"junior_high\",\"id\":\"after\",\"minutes\":120,\"type\":\"regular\"},{\"date\":\"2026-11-03\",\"id\":\"custom\",\"minutes\":120,\"student\":{\"customHourlyRate\":150},\"type\":\"regular\"},{\"date\":\"2026-11-04\",\"gradeKey\":\"junior_high\",\"id\":\"noshow\",\"minutes\":120,\"noShow\":true,\"type\":\"regular\"},{\"date\":\"2026-11-05\",\"gradeKey\":\"junior_high\",\"id\":\"trial\",\"minutes\":40,\"type\":\"trial\"}]},\"name\":\"期间边界与口径：首尾两天计入，月外、自定义时薪、鸽子课、试听不计入\"},{\"expect\":{\"$redemptions\":1,\"conversion_reward:conv\":{\"redeemedCount\":1,\"remaining\":0,\"status\":\"fulfilled\"}},\"name\":\"新签转化：创建高一 1.5 小时奖励，下一节正式课兑现\",\"obligations\":{\"events\":[{\"date\":\"2026-11-01\",\"grade\":{\"key\":\"senior_1\"},\"id\":\"conv\",\"studentId\":\"s1\",\"trial\":{\"converted\":true,\"kind\":\"new_sign\"},\"type\":\"trial_converted\",\"utc\":\"2026-11-01T02:00:00Z\"},{\"date\":\"2026-11-02\",\"id\":\"l1\",\"lesson\":{\"id\":\"l1\",\"minutes\":120,\"type\":\"regular\"},\"studentId\":\"s1\",\"type\":\"lesson_completed\",\"utc\":\"2026-11-02T02:00:00Z\"}]}},{\"expect\":{\"$redemptions\":0},\"name\":\"扩科转化：奖励课时为 0，不创建权益\",\"obligations\":{\"events\":[{\"date\":\"2026-11-01\",\"grade\":{\"key\":\"senior_1\"},\"id\":\"conv\",\"studentId\":\"s1\",\"trial\":{\"converted\":true,\"kind\":\"expand\"},\"type\":\"trial_converted\",\"utc\":\"2026-11-01T02:00:00Z\"}]}}],\"version\":\"1.0.0\"}"
+  },
+  "signatures": {
+    "active": {
+      "keyId": "ed25519:1aa8655a57f3fc8d",
+      "signature": "BF8D8ocZJGJ8iLQKYJcCN3zgB41Czya+N+Qt66nbZ1dOJ+r8pGo9Fdq78+DVahqWG1jpbo2OxIoqV5cEu9U7CQ=="
+    },
+    "retired": {
+      "keyId": "ed25519:0907fa3d21fc46be",
+      "signature": "lzQfCBpGQj9KiHuZxQXfigwr0hoRFa4utkwcrUcmIpVwazXnVljpzxf3lD3Q+upcgi4tqHvBr0iCopEwIFKXCA=="
+    },
+    "revoked": {
+      "keyId": "ed25519:1c49ee5e312901f7",
+      "signature": "zk+tJWTJDSQPhtv6RnI6LNrjrXnHip5o1IEfXDVp2UGS/rT2CypHlq53uwhBne7Sffgc0hZcjNVl7OAgGuSYBQ=="
+    },
+    "untrusted": {
+      "keyId": "ed25519:e0465a9fbb50026d",
+      "signature": "FYQodqqXg3QmEcbtqYncPw61hmoXWQF0n3MYN2dwQhZB/vbJfHFYxuSN1m/1Bi9gapBT2Z/QG/pyZLLTtytIBQ=="
+    }
+  }
+}

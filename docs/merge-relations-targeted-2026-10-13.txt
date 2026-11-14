@@ -1,0 +1,26 @@
+00:00 +0: loading D:/teacher-time-manager/app_flutter/test/data_pack_merge_relations_test.dart
+00:00 +0: D:/teacher-time-manager/app_flutter/test/data_pack_merge_relations_test.dart: merge-keep retains session identity and remaps salary/feedback without duplicates
+00:00 +1: D:/teacher-time-manager/app_flutter/test/p6_data_pack_test.dart: data pack export/import roundtrip keeps semester rows
+00:00 +2: D:/teacher-time-manager/app_flutter/test/p6_data_pack_test.dart: data pack export/import roundtrip keeps semester rows
+00:00 +3: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +4: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +5: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +6: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +7: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +8: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +9: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +10: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +10 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:00 +10 -1: D:/teacher-time-manager/app_flutter/test/data_pack_merge_relations_test.dart: duplicate occurrences in replace pack cannot silently remove a lesson [E]
+  type '_Map<dynamic, dynamic>' is not a subtype of type 'Map<String, String>' of 'value'
+  dart:core                                        List.add
+  test\data_pack_merge_relations_test.dart 153:51  main.<fn>
+  
+00:01 +11 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: consistent copy includes WAL, preserves account caches and cleans only verified legacy source
+00:01 +12 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: large personal skins are excluded from migration and not deleted without archival
+00:02 +13 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: cleanup resumes after interruption even if legacy database was already removed
+00:03 +14 -1: D:/teacher-time-manager/app_flutter/test/legacy_cloud_migration_test.dart: merge-keep preserves current primary-key rows and includes distinct legacy rows
+00:04 +15 -1: Some tests failed.
+
+Failing tests:
+  D:/teacher-time-manager/app_flutter/test/data_pack_merge_relations_test.dart: duplicate occurrences in replace pack cannot silently remove a lesson

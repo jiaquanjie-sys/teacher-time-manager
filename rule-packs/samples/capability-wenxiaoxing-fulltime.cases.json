@@ -1,0 +1,49 @@
+{
+  "package": "capability-wenxiaoxing-fulltime.ttmrule",
+  "cases": [
+    {
+      "name": "替代按课计薪：列出被期间金额替代的正式课；阶梯明细逐段可见",
+      "op": "period",
+      "input": {
+        "period": { "key": "2026-08" }, "timezone": "Asia/Shanghai",
+        "grades": { "elementary": "小学", "senior_3": "高三" },
+        "lessons": [
+          { "id": "a", "type": "regular", "minutes": 3600, "date": "2026-08-03", "gradeKey": "elementary", "lines": { "regular": 3900 } },
+          { "id": "b", "type": "regular", "minutes": 2400, "date": "2026-08-04", "gradeKey": "senior_3", "lines": { "regular": 4600 } },
+          { "id": "c", "type": "trial", "minutes": 40, "date": "2026-08-05", "gradeKey": "senior_3" }
+        ]
+      },
+      "expect": {
+        "replaced": [ { "lessonId": "a", "lineIds": [ "regular" ] }, { "lessonId": "b", "lineIds": [ "regular" ] } ],
+        "amounts": { "fulltime_base": "4000.00", "fulltime_ladder": "5350.00" },
+        "total": "9350.00",
+        "lines": [
+          { "lineId": "fulltime_base", "detail": 0.4 },
+          { "lineId": "fulltime_ladder", "detail": [
+            { "key": "elementary", "band.index": 0, "quantity": 50, "rate": 0, "amount": 0 },
+            { "key": "elementary", "band.index": 1, "quantity": 10, "rate": 65, "amount": 650 },
+            { "key": "senior_3", "band.index": 1, "quantity": 20, "rate": 115, "amount": 2300 },
+            { "key": "senior_3", "band.index": 2, "quantity": 20, "rate": 120, "amount": 2400 } ] }
+        ]
+      }
+    },
+    {
+      "name": "规则包没有声明鸽子课处理：正式课鸽子课不产生薪资",
+      "op": "session",
+      "input": { "lesson": { "id": "ns", "type": "regular", "minutes": 120, "noShow": true }, "grade": { "key": "senior_1" } },
+      "expect": { "lessonId": "ns", "branch": "noShow", "lines": [], "amounts": {}, "total": "0.00", "totalFen": 0 }
+    },
+    {
+      "name": "规则包没有声明鸽子课处理：试听课鸽子课同样不产生薪资",
+      "op": "session",
+      "input": { "lesson": { "type": "trial", "minutes": 40, "noShow": true } },
+      "expect": { "branch": "noShow", "lines": [], "total": "0.00" }
+    },
+    {
+      "name": "静态检查：check 返回结构摘要",
+      "op": "check",
+      "input": null,
+      "expect": { "id": "sample.capability.wenxiaoxing-fulltime", "period": { "replaces": 1 } }
+    }
+  ]
+}

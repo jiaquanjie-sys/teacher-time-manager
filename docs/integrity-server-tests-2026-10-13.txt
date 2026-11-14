@@ -1,0 +1,29 @@
+✔ phone registration, name collisions, email binding and profile changes preserve account identity (1195.2966ms)
+✔ legacy email user completes profile without creating a new account or losing snapshots (435.2043ms)
+✔ admin authentication, CSRF, operations, audit and client isolation (1247.1601ms)
+✔ purification removes every declared orphan chain and logical orphan while retaining optional historical records (72.5345ms)
+✔ invalid columns, duplicate occurrences and attachment tampering remain errors instead of silently dropping data (105.1114ms)
+✔ ordinary upload purifies transactionally, returns canonical data and audits; legacy archive preserves the original (716.7327ms)
+✔ data requests enforce approval, isolation, fixed exports, optimistic imports and admin downloads (941.2914ms)
+✔ legacy upload is atomic, idempotent and cannot migrate the same source to another account (607.8898ms)
+✔ redemption is once-only, binds account, stacks renewals and respects suspension (360.2422ms)
+✔ API independently blocks unpaid, expired and suspended uploads while allowing download (494.1844ms)
+✔ free trial is idempotent and expiry reminder is once per server day (333.1747ms)
+✔ five point migration is lossless, idempotent and preserves established staff (6.6648ms)
+✔ staff registration precedes reviews, approved cards exist without ratings, and reviews stay anonymous (749.8119ms)
+✔ accounts isolate snapshots, reject stale writes, persist data and revoke logout (845.9001ms)
+✔ closed registration, malformed body and session expiry are enforced (327.379ms)
+✔ user write rejects session revocation during body upload (360.3408ms)
+✔ user write rejects session expiry during body upload (258.3759ms)
+✔ admin write rejects session revocation during body upload (281.1028ms)
+✔ admin write rejects session expiry during body upload (316.1453ms)
+✔ review media visibility, likes ordering, anonymous replies and atomic admin cascade deletion (491.3759ms)
+✔ only administrators upload wallpapers; authenticated users select them without embedding files in snapshots (666.4138ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1831.6765

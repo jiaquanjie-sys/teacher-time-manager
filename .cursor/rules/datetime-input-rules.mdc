@@ -1,0 +1,52 @@
+# 时间与日期输入规则
+
+适用于本项目所有涉及日期/时间输入的 Flutter 界面（表单、弹窗、内联编辑等）。
+
+## 字段布局规范
+
+1. **日期字段**：使用 `AppDateField`，格式 `yyyy-MM-dd`，`label` 可传空字符串并在外部用小号标签标注。
+2. **时间字段**：使用 `AppTimeField`，格式 `HH:mm`（24 小时制），`label` 同上。
+3. **时长字段**：使用 `DropdownButtonFormField<double>`，单位为小时，选项由 `durationChoicesIncluding(currentHours)` 生成，label 写「课长」或「时长」。
+4. **结束时间**：不可编辑，根据「开始时间 + 时长」实时计算并以只读文字展示，格式 `yyyy-MM-dd HH:mm`。
+
+## 校验规则
+
+- 提交前用 `dateOnlyError(date)` 检验日期，用 `hhmmError(time)` 检验时间；任一不通过则 `SnackBar` 提示后**不提交**。
+- 结束时间必须晚于开始时间，否则提示「结束时间须晚于开始时间」后**不提交**。
+
+## 键盘与提交
+
+- 改完时间后按 **Enter / 小键盘 Enter** 应触发保存（与点「保存时间」相同）。
+- `AppDateField` / `AppTimeField` 末位输入框（日 / 分）通过 `onSubmitted` 回调触发保存。
+- 表单外层可用 `CallbackShortcuts` 兜底绑定 Enter。
+
+## 课块详情弹窗定位
+
+- **不要居中**：顺着被点击的课程块弹出（传入 `anchor: Rect`）。
+- 宽度约 `maxWidth: 200`，贴锚点左上，溢出屏幕时向内夹紧；高度不够则向上翻。
+- 弹窗内日期/时间输入使用 `compact: true`（矮边框、小字号、小图标，勿用大号 IconButton 撑高）。
+
+## 提交逻辑
+
+- 取本地 `DateTime`，调用 `.toUtc().toIso8601String()` 后再传给服务层。
+- 禁止直接传裸字符串或本地 ISO 字符串给数据库写入函数。
+
+## 存量工具函数（直接调用，勿重复实现）
+
+| 函数 | 用途 |
+|---|---|
+| `toLocalDateString(dt)` | `DateTime → yyyy-MM-dd` |
+| `formatHm(dt)` | `DateTime → HH:mm` |
+| `hoursFromMinutes(min)` | 分钟数 → 小时 double |
+| `durationChoicesIncluding(h)` | 生成含当前值的时长选项列表 |
+| `parseDateOnly(s)` | `yyyy-MM-dd → DateTime` |
+| `dateOnlyError(s)` | 日期格式/合法性校验，null 表示通过 |
+| `hhmmError(s)` | HH:mm 格式/合法性校验，null 表示通过 |
+| `formatDurationLabel(h)` | 小时 double → 展示文字（如「1.5 小时」） |
+
+## UI 细节
+
+- 字段上方用 `fontSize: 10, color: Color(0xFF64748B)` 的 `Text` 做标签，不用 `labelText` 占位。
+- 字段间距 `SizedBox(height: 4)`，分隔线 `Divider(height: 1, color: Color(0x337C3AED))`。
+- 保存按钮 label 在加载中时改为「保存中…」并 `onPressed: null` 禁用。
+- 弹窗里可编辑时间的课块：**时间字段默认直接展示，不需要额外的「改时」按钮触发**。

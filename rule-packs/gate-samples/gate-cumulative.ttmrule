@@ -1,0 +1,38 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "sample.gate.cumulative",
+  "name": "把关样例：学生累计课时分段加价",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "通过全部四道把关的样例（非正式规则包）。正式课按年级时薪计；学生累计正式课满 20 小时起每小时加 15 元，满 40 小时起再加 5 元；一节课跨过门槛时在门槛处拆段；鸽子课不计薪。",
+  "parameters": [
+    { "key": "grades", "label": "年级时薪表", "type": "grade_columns",
+      "columns": [ { "key": "hourly", "label": "正式课时薪", "type": "money" } ],
+      "default": { "custom_1": { "hourly": 90 } } },
+    { "key": "bonusTiers", "label": "累计课时加价档位", "type": "tiers",
+      "fields": [ { "key": "add", "label": "每小时加价", "type": "money" } ],
+      "default": [ { "from": 20, "add": 15 }, { "from": 40, "add": 5 } ] }
+  ],
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课",
+      "amount": { "segmented": [ { "var": "student.priorRegularHours" }, { "var": "lesson.hours" },
+                                 { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] }, { "param": "bonusTiers" } ] } }
+  },
+  "semanticParams": { "grades": { "custom_1": { "hourly": 90 }, "custom_2": { "hourly": 120 } }, "bonusTiers": [ { "from": 20, "add": 15 }, { "from": 40, "add": 5 } ] },
+  "tests": [
+    { "name": "累计 0 小时上 2 小时：2 × 90 = 180", "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "custom_1" }, "student": { "priorRegularHours": 0 } }, "expect": { "正式课": 180 } },
+    { "name": "累计 19 小时上 2 小时，跨过 20：90 + 105 = 195", "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "custom_1" }, "student": { "priorRegularHours": 19 } }, "expect": { "正式课": 195 } },
+    { "name": "累计恰好 20 小时：整节按 105", "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "custom_1" }, "student": { "priorRegularHours": 20 } }, "expect": { "正式课": 105 } },
+    { "name": "累计 30 小时：105", "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "custom_1" }, "student": { "priorRegularHours": 30 } }, "expect": { "正式课": 105 } },
+    { "name": "累计恰好 40 小时：90 + 15 + 5 = 110", "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "custom_1" }, "student": { "priorRegularHours": 40 } }, "expect": { "正式课": 110 } },
+    { "name": "累计 50 小时：110", "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "custom_1" }, "student": { "priorRegularHours": 50 } }, "expect": { "正式课": 110 } },
+    { "name": "同一时刻两节课依次累计：起始 19 小时，a 按 90、b 按 105",
+      "sessions": {
+        "students": { "s1": { "gradeKey": "custom_1", "base": { "all": 19 } } },
+        "lessons": [
+          { "id": "b", "studentId": "s1", "type": "regular", "minutes": 60, "utc": "2026-11-02T02:00:00Z" },
+          { "id": "a", "studentId": "s1", "type": "regular", "minutes": 60, "utc": "2026-11-02T02:00:00Z" } ] },
+      "expect": { "a": { "regular": 90 }, "b": { "regular": 105 } } }
+  ]
+}

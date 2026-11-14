@@ -1,0 +1,10 @@
+name: salary_rules
+description: 声明式计薪规则引擎（纯 Dart，可编译为 JavaScript 供服务端复用）。
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  test: ^1.25.0

@@ -1,0 +1,52 @@
+{
+  "format": "ttm-salary-rule",
+  "language": 1,
+  "id": "sample.capability.grade-hourly",
+  "name": "能力样例：年级时薪 + 试听 + 鸽子课",
+  "version": "1.0.0",
+  "source": "user",
+  "description": "引擎能力样例（非正式规则包）。表达现行 grade_salary.dart：学生自定义时薪（含 0）优先于机构年级价；试听课：自定义时薪学生按时薪的三分之一，否则按机构试听价，与时长无关；鸽子课（任何课型）先按该课型正常上课的金额取整（normalAmount），再乘鸽子课比例；正式课鸽子课与旧代码一致。",
+  "parameters": [
+    { "key": "grades", "label": "年级价格表", "type": "grade_columns",
+      "columns": [
+        { "key": "hourly", "label": "正式课时薪", "type": "money" },
+        { "key": "trial", "label": "试听课单价", "type": "money" }
+      ],
+      "default": {
+        "junior_high": { "hourly": 80, "trial": 26.67 },
+        "senior_1": { "hourly": 135, "trial": 45 },
+        "senior_2": { "hourly": 95, "trial": 31.67 },
+        "senior_3": { "hourly": 130, "trial": 33.33 }
+      } },
+    { "key": "noShowRate", "label": "鸽子课计薪比例", "type": "percent", "default": 50 }
+  ],
+  "definitions": {
+    "hasCustomRate": { "not": { "is_empty": { "var": "student.customHourlyRate" } } },
+    "hourly": { "if": [ { "ref": "hasCustomRate" },
+                        { "var": "student.customHourlyRate" },
+                        { "lookup": [ "grades", { "var": "grade.key" }, "hourly" ] } ] }
+  },
+  "session": {
+    "regular": { "lineId": "regular", "line": "正式课", "amount": { "*": [ { "ref": "hourly" }, { "var": "lesson.hours" } ] } },
+    "trial": { "lineId": "trial", "line": "试听课",
+      "amount": { "if": [ { "ref": "hasCustomRate" },
+                          { "/": [ { "ref": "hourly" }, 3 ] },
+                          { "lookup": [ "grades", { "var": "grade.key" }, "trial" ] } ] } },
+    "noShow": { "lineId": "no_show", "line": "鸽子课", "amount": { "*": [ { "var": "normalAmount" }, { "/": [ { "param": "noShowRate" }, 100 ] } ] } }
+  },
+  "tests": [
+    { "name": "高一年级价 90 分钟", "session": { "lesson": { "type": "regular", "minutes": 90 }, "grade": { "key": "senior_1" } }, "expect": { "正式课": 202.5 } },
+    { "name": "自定义时薪优先", "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 150 } }, "expect": { "regular": 300 } },
+    { "name": "自定义时薪为 0 也优先", "session": { "lesson": { "type": "regular", "minutes": 120 }, "grade": { "key": "senior_1" }, "student": { "customHourlyRate": 0 } }, "expect": { "regular": 0 } },
+    { "name": "试听按机构试听价，与时长无关", "session": { "lesson": { "type": "trial", "minutes": 60 }, "grade": { "key": "junior_high" } }, "expect": { "试听课": 26.67 } },
+    { "name": "自定义时薪学生试听按时薪三分之一", "session": { "lesson": { "type": "trial", "minutes": 40 }, "student": { "customHourlyRate": 100 } }, "expect": { "试听课": 33.33 } },
+    { "name": "鸽子课半价（no_show_lesson_test：90/h × 1.5h → 67.5）", "session": { "lesson": { "type": "regular", "minutes": 90, "noShow": true }, "student": { "customHourlyRate": 90 } }, "expect": { "鸽子课": 67.5 } },
+    { "name": "鸽子课半价（80/h × 1h → 40）", "session": { "lesson": { "type": "regular", "minutes": 60, "noShow": true }, "student": { "customHourlyRate": 80 } }, "expect": { "鸽子课": 40 } },
+    { "name": "鸽子课：先把全价取整到分再折半（100.67 → 50.34）", "session": { "lesson": { "type": "regular", "minutes": 60, "noShow": true }, "student": { "customHourlyRate": 100.67 } }, "expect": { "鸽子课": 50.34 } },
+    { "name": "1.005 类取整：全价 10.005 → 10.01，半价 5.005 → 5.01", "session": { "lesson": { "type": "regular", "minutes": 10, "noShow": true }, "student": { "customHourlyRate": 60.03 } }, "expect": { "鸽子课": 5.01 } },
+    { "name": "试听课标记鸽子课：按试听价 26.67 的 50% = 13.34", "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "grade": { "key": "junior_high" } }, "expect": { "鸽子课": 13.34, "试听课": null } },
+    { "name": "自定义时薪学生试听鸽子课：100/3 取整 33.33 的 50% = 16.67", "session": { "lesson": { "type": "trial", "minutes": 40, "noShow": true }, "student": { "customHourlyRate": 100 } }, "expect": { "鸽子课": 16.67 } },
+    { "name": "转化奖励课标记鸽子课：本包没有该课型分支，normalAmount 为空值，报错", "session": { "lesson": { "type": "conversion_reward", "rewardHours": 1, "noShow": true }, "student": { "customHourlyRate": 100 } }, "expectError": "E_NULL" },
+    { "name": "年级表没有该年级时报错", "session": { "lesson": { "type": "regular", "minutes": 60 }, "grade": { "key": "elementary" } }, "expectError": "E_LOOKUP_MISSING" }
+  ]
+}
