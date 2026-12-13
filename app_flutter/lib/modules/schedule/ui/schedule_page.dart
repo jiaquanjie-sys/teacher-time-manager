@@ -18,6 +18,8 @@ import 'package:teacher_time_manager/domain/services/schedule_excel_import.dart'
 import 'package:teacher_time_manager/domain/services/school_schedule_service.dart';
 import 'package:teacher_time_manager/domain/services/semester_calendar.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
+import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
+import 'package:teacher_time_manager/modules/home/ui/app_color_picker_dialog.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
 import 'package:teacher_time_manager/modules/import_tasks/ui/schedule_excel_import_panel.dart';
 import 'package:teacher_time_manager/modules/settings/ui/license_panel.dart';
@@ -820,13 +822,44 @@ class _CourseFormDialogState extends State<_CourseFormDialog> {
               onChanged: (value) => setState(() => _duration = value ?? 45),
             ),
             const SizedBox(height: 8),
-            TextFormField(
-              initialValue: _color,
+            InputDecorator(
               decoration: const InputDecoration(
-                labelText: '颜色（如 #3b82f6）',
+                labelText: '颜色',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (value) => _color = value,
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: parseHexColor(_color) ?? const Color(0xFF3B82F6),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _color,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await showAppColorPicker(
+                        context: context,
+                        title: '选择课程颜色',
+                        initialHex: _color,
+                        fallback: const Color(0xFF3B82F6),
+                      );
+                      if (picked?.hex == null) return;
+                      setState(() => _color = picked!.hex!);
+                    },
+                    child: const Text('调色盘'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

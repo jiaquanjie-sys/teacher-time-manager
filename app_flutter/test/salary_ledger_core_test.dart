@@ -14,6 +14,30 @@ void main() {
       ? null
       : Directory(p.join(root.path, 'server', 'test', 'fixtures', 'salary-ledger'));
 
+  test('a group membership stops after the decision month', () {
+    final index = SalaryMembershipIndex([
+      {
+        'id': 'm',
+        'institution_id': 'inst',
+        'group_id': 'g',
+        'action': 'join',
+        'effective_from': '2026-11-01',
+      },
+      {
+        'id': 'late',
+        'institution_id': 'inst',
+        'group_id': 'g',
+        'action': 'join',
+        'effective_from': '2026-12-07',
+      },
+    ], {
+      'inst': {'calculation_group_id': 'g'},
+    });
+    expect(index.resolve('inst', '2026-12-31').groupId, 'g');
+    expect(index.resolve('inst', '2026-12-20').groupId, 'g');
+    expect(index.resolve('inst', '2027-01-01').groupId, isNull);
+  });
+
   test('the client core reproduces the server hashes on every shared scenario', () {
     final fixture = jsonDecode(File(p.join(dir!.path, 'scenarios.json')).readAsStringSync())
         as Map<String, Object?>;

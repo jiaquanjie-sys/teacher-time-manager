@@ -16,6 +16,7 @@ import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dar
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/domain/services/openai_compatible_client.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/rule_param_form.dart';
+import 'package:teacher_time_manager/modules/tutoring/ui/rules_institution_dialogs.dart';
 
 /// 「用 AI 制作规则」：复制官方文档给任意 AI → 粘贴或导入规则包 → 四道把关 → 试算 →
 /// 保存为自制规则包并新建机构或绑定到已有规则机构；也可导出规则文件。
@@ -364,8 +365,20 @@ class _AiRuleAuthoringDialogState extends State<AiRuleAuthoringDialog> {
     setState(() => _error = null);
     try {
       if (_bindTo.isEmpty) {
+        final client = RulesUi.of(context, widget.db).client;
+        if (client == null || client.token == null) {
+          setState(() => _error = '请登录并联网后再新建机构，机构编号由服务器分配');
+          return;
+        }
+        final assigned = await client.request('POST', '/v1/institution-codes', {
+          'requestId': 'ai-rule-${check.text.hashCode}-${_name.text.hashCode}',
+          'name': _name.text.trim(),
+        });
+        if (!mounted) return;
         final base = _ensureImported(check);
         final id = _service.createInstitution(
+          id: assigned['instanceId'] as String,
+          publicCode: assigned['code'] as String,
           name: _name.text,
           target: _withParams(base, params),
           grades: _grades,

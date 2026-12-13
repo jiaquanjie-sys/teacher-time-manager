@@ -1,15 +1,21 @@
-import 'package:teacher_time_manager/core/result/user_error.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
-
 import 'package:flutter/material.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
 
+import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
+import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/data/repositories/stats_source_repository.dart';
 import 'package:teacher_time_manager/data/repositories/user_settings_repository.dart';
 import 'package:teacher_time_manager/domain/models/stats.dart';
+import 'package:teacher_time_manager/domain/models/stats_center.dart';
+import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
+import 'package:teacher_time_manager/domain/services/institution_salary.dart';
+import 'package:teacher_time_manager/domain/services/stats_center_period.dart';
+import 'package:teacher_time_manager/domain/services/stats_center_service.dart';
 import 'package:teacher_time_manager/domain/services/stats_report_service.dart';
+import 'package:teacher_time_manager/modules/stats/ui/stats_dashboard.dart';
+import 'package:teacher_time_manager/modules/stats/ui/stats_detail_view.dart';
 
 class StatsPage extends StatefulWidget {
   const StatsPage({
@@ -26,27 +32,50 @@ class StatsPage extends StatefulWidget {
 }
 
 class _StatsPageState extends State<StatsPage> {
-  late final StatsReportService _service;
-  var _kind = StatsPeriodKind.week;
+  final _scroll = ScrollController();
+  final _center = const StatsCenterService();
+  late final StatsReportService _reports;
+  late final AgendaRepository _agenda;
+  late final UserSettingsRepository _settings;
+
+  var _dimension = StatsCenterDimension.overview;
+  var _period = StatsCenterPeriodKind.month;
   var _loading = true;
   String? _error;
-  TutoringSalaryReport? _tutoring;
+  StatsCenterSource? _source;
   StudyReport? _study;
   FitnessReport? _fitness;
+  StatsDetailTarget? _detail;
+  var _savedOffset = 0.0;
 
   @override
   void initState() {
     super.initState();
-    _service = StatsReportService(
-      agenda: AgendaRepository(widget.database),
-      settings: UserSettingsRepository(widget.database),
+    _agenda = AgendaRepository(widget.database);
+    _settings = UserSettingsRepository(widget.database);
+    _reports = StatsReportService(
+      agenda: _agenda,
+      settings: _settings,
       source: StatsSourceRepository(widget.database),
     );
     _reload();
   }
 
-  StatsPeriod get _period =>
-      StatsPeriod(kind: _kind, anchor: widget.clock.now());
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  StatsPeriod get _extraPeriod {
+    final kind = switch (_period) {
+      StatsCenterPeriodKind.week => StatsPeriodKind.week,
+      StatsCenterPeriodKind.month => StatsPeriodKind.month,
+      StatsCenterPeriodKind.year => StatsPeriodKind.year,
+      StatsCenterPeriodKind.all => StatsPeriodKind.all,
+    };
+    return StatsPeriod(kind: kind, anchor: widget.clock.now());
+  }
 
   Future<void> _reload() async {
     setState(() {
@@ -54,12 +83,38 @@ class _StatsPageState extends State<StatsPage> {
       _error = null;
     });
     try {
-      final tutoring = _service.buildTutoringSalaryReport(widget.clock.now());
-      final study = _service.buildStudyReport(_period);
-      final fitness = _service.buildFitnessReport(_period);
+      final classes = _agenda.listClasses();
+      final institutions = _agenda.listSalaryInstitutions();
+      final institutionMap = institutionById(institutions);
+      final source = StatsCenterSource(
+        classes: classes,
+        institutions: institutions,
+        sessions: _agenda.listSessions(),
+        records: RulesFramework.withRulesRecords(
+          widget.database,
+          _agenda.listSalaryRecords(),
+        ),
+        schedules: _agenda.listSchedules(),
+        sessionInstitutionIds: _agenda.listSessionInstitutionIds(),
+        now: widget.clock.now(),
+        semester: _settings.activeSemester(),
+        rulesClassIds: {
+          for (final item in classes)
+            if (institutionMap[item.institutionId]?.rulesMode == true) item.id,
+        },
+      );
+      StudyReport? study;
+      FitnessReport? fitness;
+      try {
+        study = _reports.buildStudyReport(_extraPeriod);
+        fitness = _reports.buildFitnessReport(_extraPeriod);
+      } catch (_) {
+        study = null;
+        fitness = null;
+      }
       if (!mounted) return;
       setState(() {
-        _tutoring = tutoring;
+        _source = source;
         _study = study;
         _fitness = fitness;
         _loading = false;
@@ -73,206 +128,119 @@ class _StatsPageState extends State<StatsPage> {
     }
   }
 
-  Future<void> _exportTutoring() async {
-    await CloudAccountScope.requestDataExport(context, '导出本月辅导薪资与账号资料');
+  StatsCenterBundle? _bundleFor(StatsDetailTarget? focus) {
+    final source = _source;
+    if (source == null) return null;
+    return _center.build(source: source, kind: _period, focus: focus);
+  }
+
+  void _openDetail(StatsDetailTarget target) {
+    _savedOffset = _scroll.hasClients ? _scroll.offset : 0;
+    setState(() => _detail = target);
+  }
+
+  void _closeDetail() {
+    setState(() => _detail = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      final max = _scroll.position.maxScrollExtent;
+      _scroll.jumpTo(_savedOffset.clamp(0, max));
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tutoring = _tutoring;
+    final detail = _detail;
+    final bundle = _bundleFor(detail);
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null || bundle == null) {
+      return Center(child: Text(_error ?? '统计暂时无法计算'));
+    }
+    if (detail != null) {
+      return StatsDetailView(
+        bundle: bundle,
+        target: detail,
+        onBack: _closeDetail,
+      );
+    }
     final study = _study;
     final fitness = _fitness;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('统计详情', style: theme.textTheme.headlineSmall),
-                    Text(
-                      '辅导薪资、学习分类与运动达成明细',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              DropdownButton<StatsPeriodKind>(
-                value: _kind,
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _kind = value);
-                  _reload();
-                },
-                items: const [
-                  DropdownMenuItem(
-                      value: StatsPeriodKind.day, child: Text('今日')),
-                  DropdownMenuItem(
-                      value: StatsPeriodKind.week, child: Text('本周')),
-                  DropdownMenuItem(
-                      value: StatsPeriodKind.month, child: Text('本月')),
-                  DropdownMenuItem(
-                    value: StatsPeriodKind.semester,
-                    child: Text('本学期'),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                onPressed: tutoring == null ? null : _exportTutoring,
-                child: const Text('导出数据包'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_error != null)
-            Material(
-              color: const Color(0xFFFEE2E2),
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(_error!,
-                    style: const TextStyle(color: Color(0xFFB91C1C))),
-              ),
-            ),
-          if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (tutoring != null && study != null && fitness != null)
-            Expanded(
-              child: ListView(
-                children: [
-                  _Card(
-                    title: '辅导薪资 · 本月（${tutoring.totalSessions} 次）',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          '计算 ${tutoring.calculatedSalary} / 实际 ${tutoring.adjustedSalary} '
-                          '${tutoring.currency} · 已结算 ${tutoring.settledSalary} · 未结算 ${tutoring.unsettledSalary}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: DataTable(
-                            columns: const [
-                              DataColumn(label: Text('日期')),
-                              DataColumn(label: Text('班级')),
-                              DataColumn(label: Text('时长')),
-                              DataColumn(label: Text('计算金额')),
-                              DataColumn(label: Text('调整金额')),
-                              DataColumn(label: Text('结算')),
-                              DataColumn(label: Text('备注')),
-                            ],
-                            rows: [
-                              if (tutoring.sessions.isEmpty)
-                                const DataRow(
-                                  cells: [
-                                    DataCell(Text('暂无记课记录')),
-                                    DataCell(Text('')),
-                                    DataCell(Text('')),
-                                    DataCell(Text('')),
-                                    DataCell(Text('')),
-                                    DataCell(Text('')),
-                                    DataCell(Text('')),
-                                  ],
-                                )
-                              else
-                                for (final row in tutoring.sessions)
-                                  DataRow(
-                                    cells: [
-                                      DataCell(Text(row.date)),
-                                      DataCell(Text(row.className)),
-                                      DataCell(
-                                          Text('${row.durationMinutes} 分')),
-                                      DataCell(Text('${row.calculatedAmount}')),
-                                      DataCell(Text('${row.adjustedAmount}')),
-                                      DataCell(Text(row.isSettled ? '是' : '否')),
-                                      DataCell(Text(
-                                          row.notes.isEmpty ? '—' : row.notes)),
-                                    ],
-                                  ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _Card(
-                    title: '学习分类',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '总 ${study.totalMinutes} 分钟 · 日均 ${study.averageDailyMinutes} 分钟 · '
-                          '已完成项目 ${study.projectsCompleted} · 逾期 ${study.projectsOverdue}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        if (study.byCategory.isEmpty)
-                          const Text('暂无学习记录')
-                        else
-                          for (final row in study.byCategory)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                '${studyCategoryLabel(row.category)}　${row.minutes} 分钟 · ${row.sessions} 次',
-                              ),
-                            ),
-                      ],
-                    ),
-                  ),
-                  _Card(
-                    title: '运动达成',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${fitness.sessionsCompleted} / ${fitness.targetSessions} 次 · '
-                          '${fitness.totalMinutes} 分钟 · 达成率 ${(fitness.achievementRate * 100).round()}%',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value: fitness.achievementRate.clamp(0, 1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
+    return StatsDashboard(
+      bundle: bundle,
+      dimension: _dimension,
+      period: _period,
+      scrollController: _scroll,
+      onDimension: (value) => setState(() => _dimension = value),
+      onPeriod: (value) => setState(() {
+        _period = value;
+        try {
+          _study = _reports.buildStudyReport(_extraPeriod);
+          _fitness = _reports.buildFitnessReport(_extraPeriod);
+        } catch (_) {
+          _study = null;
+          _fitness = null;
+        }
+      }),
+      onOpen: _openDetail,
+      onExport: () {
+        CloudAccountScope.requestDataExport(context, '导出辅导薪资与账号资料');
+      },
+      footer: study == null || fitness == null
+          ? const SizedBox.shrink()
+          : _StudyFitnessSlot(study: study, fitness: fitness, period: _period),
     );
   }
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.child});
+class _StudyFitnessSlot extends StatelessWidget {
+  const _StudyFitnessSlot({
+    required this.study,
+    required this.fitness,
+    required this.period,
+  });
 
-  final String title;
-  final Widget child;
+  final StudyReport study;
+  final FitnessReport fitness;
+  final StatsCenterPeriodKind period;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Text('学习与运动', style: theme.textTheme.titleMedium),
+            Text(
+              '先留在统计页底部，位置以后再定。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
-            child,
+            Text(
+              '学习 ${study.totalMinutes} 分钟 · 日均 ${study.averageDailyMinutes} 分钟 · '
+              '已完成项目 ${study.projectsCompleted} · 逾期 ${study.projectsOverdue}',
+            ),
+            if (study.byCategory.isEmpty)
+              const Text('暂无学习记录')
+            else
+              for (final row in study.byCategory)
+                Text(
+                  '${studyCategoryLabel(row.category)} ${row.minutes} 分钟 · ${row.sessions} 次',
+                ),
+            const SizedBox(height: 8),
+            Text(
+              period == StatsCenterPeriodKind.week
+                  ? '运动 ${fitness.sessionsCompleted} / ${fitness.targetSessions} 次 · '
+                      '${fitness.totalMinutes} 分钟 · 达成率 ${(fitness.achievementRate * 100).round()}%'
+                  : '运动 ${fitness.sessionsCompleted} 次 · ${fitness.totalMinutes} 分钟。'
+                      '周目标不换算到本年或全部。',
+            ),
           ],
         ),
       ),

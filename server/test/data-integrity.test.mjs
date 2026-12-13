@@ -33,7 +33,7 @@ test('ordinary upload purifies transactionally, returns canonical data and audit
  const directory=mkdtempSync(join(tmpdir(),'ttm-clean-api-'));const service=createService({directory});
  await new Promise(resolve=>service.server.listen(0,'127.0.0.1',resolve));
  const base=`http://127.0.0.1:${service.server.address().port}`;
- async function call(path,input,token,method='POST'){const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:input?JSON.stringify(input):undefined});return {status:res.status,data:await res.json()};}
+ async function call(path,input,token,method='POST'){const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(token?{Authorization:`Bearer ${token}`}:{})},body:input?JSON.stringify(input):undefined});return {status:res.status,data:await res.json()};}
  try{
   const a=(await call('/v1/register',{phone:'13800000331',realName:'清理测试',password:'long-user-password'})).data;
   const b=(await call('/v1/register',{phone:'13800000332',realName:'迁移测试',password:'long-user-password'})).data;

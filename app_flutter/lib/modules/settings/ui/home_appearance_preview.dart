@@ -12,10 +12,6 @@ class HomeAppearancePreview extends StatelessWidget {
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('首页外观预览', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        const Text('示意布局 · 拖动滑块即时预览', style: TextStyle(fontSize: 12)),
-        if (!appearance.hasWallpaper)
-          const Text('设置壁纸后，区域透明度才会生效。', style: TextStyle(fontSize: 12)),
         const SizedBox(height: 12),
         ClipRRect(
             borderRadius: BorderRadius.circular(12),
@@ -142,9 +138,9 @@ class HomeAppearancePreview extends StatelessWidget {
                                                                                   child: panel(
                                                                                       '辅导统计',
                                                                                       const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                                                                        Text('月总薪资        月总课时'),
-                                                                                        SizedBox(height: 18),
-                                                                                        Text('已上薪资        已上课时')
+                                                                                        Text('已上总额'),
+                                                                                        SizedBox(height: 8),
+                                                                                        Text('已上课时        总额预估')
                                                                                       ]))),
                                                                               const SizedBox(height: 18),
                                                                               Expanded(child: panel('待办事项', const Text('查看与安排今日任务'))),

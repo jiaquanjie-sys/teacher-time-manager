@@ -15,7 +15,7 @@ test('push registrations isolate accounts, coalesce revisions, retry and revoke 
   await new Promise(resolve => service.server.listen(0, '127.0.0.1', resolve));
   const call = async (path, method = 'GET', data, token) => {
     const r = await fetch(`http://127.0.0.1:${service.server.address().port}${path}`, {
-      method, headers: { 'Content-Type': 'application/json', ...(token ? {Authorization:`Bearer ${token}`} : {}) },
+      method, headers: { 'Content-Type': 'application/json', 'X-TTM-Protocol': '2026-12-06', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now':String(now),'X-TTM-Server-Seen':String(now),...(token ? {Authorization:`Bearer ${token}`} : {}) },
       body: data ? JSON.stringify(data) : undefined });
     return { status: r.status, body: await r.json() };
   };
@@ -53,7 +53,7 @@ test('push remains optional; expired sessions receive no messages', async () => 
   await new Promise(resolve=>service.server.listen(0,'127.0.0.1',resolve));
   try {
     service.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run('u','push@example.com','s','00');
-    service.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run('s','u',0);
+    service.db.prepare('INSERT INTO sessions(token_hash,user_id,expires,platform,device_class) VALUES(?,?,?,?,?)').run('s','u',0,'android','phone');
     assert.deepEqual(service.mobilePush.register('u','s','expired-device-1234567890'),{enabled:false});
     service.db.prepare('INSERT INTO snapshots VALUES(?,?,?)').run('u',1,'{}');
     let deliveries=0;

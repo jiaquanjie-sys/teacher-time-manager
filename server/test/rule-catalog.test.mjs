@@ -28,7 +28,7 @@ async function start({key = newKey(), directory = mkdtempSync(join(tmpdir(), 'tt
   const base = `http://127.0.0.1:${service.server.address().port}`;
   let cookie = '', csrf = '';
   async function call(path, body, extra = {}) {
-    const res = await fetch(base + path, {method: body ? 'POST' : 'GET', headers: {...(body ? {'Content-Type': 'application/json', 'X-CSRF-Token': csrf} : {}), Cookie: cookie, ...extra}, body: body ? JSON.stringify(body) : undefined});
+    const res = await fetch(base + path, {method: body ? 'POST' : 'GET', headers: {'X-TTM-Protocol': '2026-12-06', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now':String(clock.now),'X-TTM-Server-Seen':String(clock.now),...(body ? {'Content-Type': 'application/json', 'X-CSRF-Token': csrf} : {}), Cookie: cookie, ...extra}, body: body ? JSON.stringify(body) : undefined});
     return {status: res.status, data: await res.json(), headers: res.headers};
   }
   if (!service.db.prepare("SELECT 1 FROM administrators WHERE username='owner'").get()) await createAdministrator(service.db, 'owner', 'long-admin-password');
@@ -47,7 +47,7 @@ async function start({key = newKey(), directory = mkdtempSync(join(tmpdir(), 'tt
 }
 const revisionRow = (userId, version, id = `rev-${userId.slice(0, 8)}`) => ({id, institution_id: 'inst-default', package_id: packageId, version, package_source: 'official',
   content_hash: 'a'.repeat(64), params_snapshot: '{}', reason: '', created_at: '2026-11-01'});
-const syncRecord = (db, userId, table, row) => db.prepare('INSERT INTO sync_records VALUES(?,?,?,?,?)').run(userId, table, JSON.stringify([row.id]), 1, JSON.stringify(row));
+const syncRecord = (db, userId, table, row) => db.prepare('INSERT INTO sync_records(user_id,table_name,record_key,version,payload) VALUES(?,?,?,?,?)').run(userId, table, JSON.stringify([row.id]), 1, JSON.stringify(row));
 
 test('official catalog flow: institution, upload, checks, trial, publish, client verification, retire, download by version', {skip: noSamples}, async () => {
   const t = await start();
@@ -250,10 +250,11 @@ test('required updates are assigned automatically on first read, frozen per acco
     assert.deepEqual(assignments(), {});
     assert.match(t.audits('publish-rule-package')[1].note, /必须更新（账号首次读取时自动分配生效月）/);
 
-    // 甲的两台设备在 11 月同时第一次读取分配：只写一次，两台读到同一生效月。
-    const a2 = (await call('/v1/login', {identifier: a.profile.phone, password: 'long-user-password'})).data.token;
+    // 甲的电脑和手机在 11 月同时第一次读取分配：只写一次，两台读到同一生效月。同一账号不能同时有两台电脑会话。
+    const a2 = (await call('/v1/login', {identifier: a.profile.phone, password: 'long-user-password'}, {'X-TTM-Platform': 'android', Cookie: ''})).data.token;
     const rowsOf = response => response.data.rows.map(r => [r.packageId, r.version, r.effectiveMonth, r.updatePolicy]);
-    const both = await Promise.all([client('/v1/rule-assignments', a.token), client('/v1/rule-assignments', a2)]);
+    const readAs = (token, platform) => call('/v1/rule-assignments', undefined, {Authorization: `Bearer ${token}`, Cookie: '', 'X-TTM-Platform': platform});
+    const both = await Promise.all([readAs(a.token, 'windows'), readAs(a2, 'android')]);
     for (const response of both) assert.deepEqual(rowsOf(response), [[packageId, '1.1.0', '2026-11', 'required']]);
     assert.deepEqual(assignments(), {[a.userId]: '2026-11'});
     assert.equal((await call('/v1/rule-assignments')).status, 401);
@@ -261,7 +262,8 @@ test('required updates are assigned automatically on first read, frozen per acco
 
     // 跨入 12 月：甲的任何设备仍读到 11 月；乙（整包快照账号）12 月才第一次读取目录，生效月为 12 月。
     clock.now += 6 * 3600000;
-    for (const token of [a2, a.token]) assert.deepEqual(rowsOf(await client('/v1/rule-assignments', token)), [[packageId, '1.1.0', '2026-11', 'required']]);
+    assert.deepEqual(rowsOf(await readAs(a2, 'android')), [[packageId, '1.1.0', '2026-11', 'required']]);
+    assert.deepEqual(rowsOf(await readAs(a.token, 'windows')), [[packageId, '1.1.0', '2026-11', 'required']]);
     assert.equal((await client('/v1/rule-catalog', b.token)).status, 200);
     assert.deepEqual(assignments(), {[a.userId]: '2026-11', [b.userId]: '2026-12'});
     // 丁之后才开始引用该规则包（计薪组），按版本下载时自动分配。

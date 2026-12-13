@@ -98,6 +98,10 @@ class TutoringCommands {
       if (tutoringClass == null) {
         throw const AppException('班级不存在，无法记课');
       }
+      final institution = tutoringClass.institutionId?.trim() ?? '';
+      if (institution.isEmpty) {
+        throw const AppException('未归属机构的学生不能排课或记课');
+      }
       final durationMinutes = durationMinutesFromRange(startIso, endIso);
       TutoringSession? pending;
       final preferredId = sessionId?.trim();
@@ -265,10 +269,13 @@ class TutoringCommands {
       if (session == null) {
         throw const AppException('试听课不存在');
       }
-      if (noShow && !RulesScope.of(repo.db).classIds.contains(session.classId)) {
+      final scope = RulesScope.of(repo.db);
+      if (noShow &&
+          !scope.classIds.contains(session.classId) &&
+          !scope.sessionIds.contains(session.id)) {
         throw const AppException('只有正式课可以记为鸽子课');
       }
-      final tutoringClass = repo.classById(session.classId);
+      final tutoringClass = repo.classById(session.classId) ?? _trialPricingClass(session.id);
       final start = session.actualStart ?? session.scheduledAt;
       final minutes = session.durationMinutes ?? trialDurationMinutes;
       final end = session.actualEnd ??
@@ -298,6 +305,45 @@ class TutoringCommands {
       }
       return saved;
     });
+  }
+
+  /// 无班级试听仍按试听记录上的机构和年级计价，不回退到默认机构。
+  TutoringClass? _trialPricingClass(String sessionId) {
+    final lesson = repo.db.select(
+        'SELECT student_name, grade_level, institution_id FROM trial_lessons WHERE session_id = ?',
+        [sessionId]);
+    final stored = repo.db.select(
+        'SELECT institution_id FROM tutoring_sessions WHERE id = ?', [sessionId]);
+    final institution = ((stored.isEmpty
+                ? null
+                : stored.first['institution_id'] as String?) ??
+            (lesson.isEmpty ? null : lesson.first['institution_id'] as String?))
+        ?.trim();
+    final grade =
+        lesson.isEmpty ? '' : (lesson.first['grade_level'] as String? ?? '').trim();
+    if (institution == null || institution.isEmpty || grade.isEmpty) return null;
+    final name = lesson.isEmpty
+        ? '试听'
+        : ((lesson.first['student_name'] as String?)?.trim().isNotEmpty == true
+            ? (lesson.first['student_name'] as String).trim()
+            : '试听');
+    return TutoringClass(
+      id: '',
+      name: name,
+      subject: '',
+      gradeLevel: grade,
+      customHourlyRate: null,
+      institutionId: institution,
+      defaultDurationMinutes: trialDurationMinutes,
+      defaultLocation: '',
+      province: '',
+      city: '',
+      textbookVersionPreset: '',
+      textbookVersionCustom: '',
+      academicPerformance: '',
+      schoolProgress: '',
+      isActive: false,
+    );
   }
 
   TutoringSession cancelTrialCompleted(String sessionId) {
@@ -419,6 +465,7 @@ class TutoringCommands {
   }
 
   /// 取消记课时若学生已删：彻底移除该课次信息（含薪资）。
+  /// 这节删掉后若已没有其他已记课课程，未结算的转化奖励一并撤回。
   void purgeCompletedLessonForDeletedStudent(String sessionId) {
     return withSalaryConsistency(repo, _nowIso, () {
       final session = repo.sessionById(sessionId);
@@ -433,8 +480,16 @@ class TutoringCommands {
           throw const AppException('该课时薪资已结算，无法删除');
         }
       }
+      final classId = session.classId;
       repo.deleteSessionPermanently(sessionId);
+      dropConversionRewardWithoutCourseBasis(classId);
     });
+  }
+
+  /// 学生已删除，且除转化奖励外已没有未取消的课程：奖励依据没了，撤回未结算奖励。
+  void dropConversionRewardWithoutCourseBasis(String classId) {
+    if (classId.trim().isEmpty || !isStudentDeleted(classId)) return;
+    dropUnsettledConversionRewardsWithoutCourses(repo);
   }
 
   /// 从课块解析出可取消的记课 sessionId。
@@ -1086,5 +1141,10 @@ String blockDetailLine(AgendaBlock block) {
   if (block.category == AgendaCategory.tutoring) {
     return tutoringMetaLine(block);
   }
-  return '${formatAgendaTime(block.start)}–${formatAgendaTime(block.end)}';
+  final time = '${formatAgendaTime(block.start)}–${formatAgendaTime(block.end)}';
+  final pay = block.meta?.salaryAmount;
+  if (block.category == AgendaCategory.custom && pay != null && pay > 0) {
+    return '$time · 任务薪资 ¥${pay.toStringAsFixed(2)}';
+  }
+  return time;
 }

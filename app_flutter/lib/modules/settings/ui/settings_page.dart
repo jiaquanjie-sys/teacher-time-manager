@@ -566,7 +566,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('启用自动排程'),
-                          subtitle: const Text('关闭时仅提供建议，不写入日历（U-030）'),
                           value: _enableAutoScheduling,
                           onChanged: (v) =>
                               setState(() => _enableAutoScheduling = v),
@@ -574,21 +573,18 @@ class _SettingsPageState extends State<SettingsPage> {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('试听转化星标'),
-                          subtitle: const Text('已记课的试听课右上角显示星：空心未转化，实心已转化'),
                           value: _showTrialStar,
                           onChanged: (v) => setState(() => _showTrialStar = v),
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('备课书标'),
-                          subtitle: const Text('未记课的辅导/试听右侧显示书：点击切换备课，已记课不显示'),
                           value: _showLessonPrep,
                           onChanged: (v) => setState(() => _showLessonPrep = v),
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('节假日贴图'),
-                          subtitle: const Text('周视图表头使用方案 A 彩色贴图；关闭后仍保留文字标签'),
                           value: _showHolidaySticker,
                           onChanged: (v) =>
                               setState(() => _showHolidaySticker = v),
@@ -598,7 +594,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           children: [
                             Expanded(
                               child: Text(
-                                '最近同步：${formatHolidaySyncedAt(_holidaySyncedAt)}\n每天首次启动检查一次；未公布的年份不写入。',
+                                '最近同步：${formatHolidaySyncedAt(_holidaySyncedAt)}',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -1147,14 +1143,14 @@ class _SemesterFormDialogState extends State<_SemesterFormDialog> {
               AppDateField(
                 label: '开始日期',
                 value: _start.text,
-                hint: '点击日历选择',
+                hint: null,
                 onChanged: (value) => setState(() => _start.text = value),
               ),
               const SizedBox(height: 8),
               AppDateField(
                 label: '结束日期',
                 value: _end.text,
-                hint: '点击日历选择',
+                hint: null,
                 onChanged: (value) => setState(() => _end.text = value),
               ),
               const SizedBox(height: 8),
@@ -1170,7 +1166,7 @@ class _SemesterFormDialogState extends State<_SemesterFormDialog> {
               AppDateField(
                 label: '第 1 教学周起始日（须为周一）',
                 value: _week1.text,
-                hint: '点击日历选择',
+                hint: null,
                 onChanged: (value) => setState(() => _week1.text = value),
               ),
               if (week1Preview.isNotEmpty)

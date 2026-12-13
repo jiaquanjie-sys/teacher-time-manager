@@ -85,7 +85,7 @@ CREATE INDEX IF NOT EXISTS idx_tutoring_schedules_class_day
 
 CREATE TABLE IF NOT EXISTS tutoring_sessions (
   id TEXT PRIMARY KEY,
-  class_id TEXT NOT NULL REFERENCES tutoring_classes(id),
+  class_id TEXT REFERENCES tutoring_classes(id),
   scheduled_at TEXT NOT NULL,
   actual_start TEXT,
   actual_end TEXT,
@@ -1434,4 +1434,57 @@ BEFORE DELETE ON student_institution_events
 WHEN COALESCE((SELECT maintenance FROM salary_write_guard WHERE id = 1), 0) = 0
 BEGIN
   SELECT RAISE(ABORT, '学生移动记录只能追加，不能删除');
+END;
+
+-- 试听是独立课次，可以没有班级。正式课仍必须关联学生。
+-- 试听必须带机构，避免未归属课次进入同步。
+CREATE TRIGGER IF NOT EXISTS tutoring_sessions_class_required_insert
+BEFORE INSERT ON tutoring_sessions
+WHEN COALESCE(NEW.lesson_type, 'regular') <> 'trial'
+  AND (NEW.class_id IS NULL OR TRIM(NEW.class_id) = '')
+BEGIN
+  SELECT RAISE(ABORT, '正式课必须关联学生');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tutoring_sessions_class_required_update
+BEFORE UPDATE OF class_id, lesson_type ON tutoring_sessions
+WHEN COALESCE(NEW.lesson_type, 'regular') <> 'trial'
+  AND (NEW.class_id IS NULL OR TRIM(NEW.class_id) = '')
+BEGIN
+  SELECT RAISE(ABORT, '正式课必须关联学生');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tutoring_sessions_trial_institution_insert
+BEFORE INSERT ON tutoring_sessions
+WHEN NEW.lesson_type = 'trial'
+  AND (NEW.institution_id IS NULL OR TRIM(NEW.institution_id) = '')
+  AND (
+    NEW.class_id IS NULL OR TRIM(NEW.class_id) = ''
+    OR NOT EXISTS (
+      SELECT 1 FROM tutoring_classes c
+      WHERE c.id = NEW.class_id
+        AND c.institution_id IS NOT NULL AND TRIM(c.institution_id) <> ''
+    )
+  )
+BEGIN
+  SELECT RAISE(ABORT, '试听必须选择机构');
+END;
+
+ALTER TABLE salary_institutions ADD COLUMN public_code TEXT;
+ALTER TABLE salary_institutions ADD COLUMN deletion_state TEXT;
+
+CREATE TRIGGER IF NOT EXISTS tutoring_sessions_trial_institution_update
+BEFORE UPDATE OF institution_id, lesson_type, class_id ON tutoring_sessions
+WHEN NEW.lesson_type = 'trial'
+  AND (NEW.institution_id IS NULL OR TRIM(NEW.institution_id) = '')
+  AND (
+    NEW.class_id IS NULL OR TRIM(NEW.class_id) = ''
+    OR NOT EXISTS (
+      SELECT 1 FROM tutoring_classes c
+      WHERE c.id = NEW.class_id
+        AND c.institution_id IS NOT NULL AND TRIM(c.institution_id) <> ''
+    )
+  )
+BEGIN
+  SELECT RAISE(ABORT, '试听必须选择机构');
 END;

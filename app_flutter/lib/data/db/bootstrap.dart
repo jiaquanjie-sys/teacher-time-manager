@@ -12,6 +12,7 @@ import 'package:teacher_time_manager/data/db/database_opener.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
 import 'package:teacher_time_manager/data/db/migration_source.dart';
 import 'package:teacher_time_manager/data/repositories/semester_health_repository.dart';
+import 'package:teacher_time_manager/domain/services/local_snapshot_replace.dart';
 
 class BootstrapSuccess {
   const BootstrapSuccess({
@@ -83,6 +84,7 @@ class DatabaseBootstrap {
 
       await dataDir.create(recursive: true);
       await logDir.create(recursive: true);
+      await LocalSnapshotReplace.commitIfStaged(dataDir);
 
       final scripts = await migrationSource.loadAll();
       if (await dbFile.exists()) {

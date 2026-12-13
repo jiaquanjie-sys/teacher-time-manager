@@ -78,7 +78,6 @@ class _WallpaperCropDialogState extends State<WallpaperCropDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final page = _pageSize;
     return AlertDialog(
       title: const Text('按软件显示页面裁剪壁纸'),
       content: SizedBox(
@@ -87,12 +86,6 @@ class _WallpaperCropDialogState extends State<WallpaperCropDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '裁剪框比例与当前内容区一致（${page.width.round()} × ${page.height.round()}）。'
-              '拖动或滚轮缩放图片，框内部分会铺满整页，不再被各区域切开。',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 12),
             SizedBox(
               height: 420,
               child: DecoratedBox(

@@ -107,22 +107,25 @@ void main() {
       for (var i = 0; i < 3; i++) {
         repairMissingConversionRewards(repo, '2026-10-14T00:00:00Z');
       }
-      final rewards = repo
+      final rewardLessons = repo
           .listSessions(classId: student.id)
           .where((s) =>
               s.status == TutoringSessionStatus.completed &&
               isConversionRewardSession(lessonType: 'regular', notes: s.notes))
           .toList();
-      expect(rewards, hasLength(scenario == 'disabled' ? 0 : 1));
-      if (rewards.isNotEmpty) {
-        expect(DateTime.parse(rewards.single.scheduledAt),
-            DateTime.parse(lesson.scheduledAt));
+      expect(rewardLessons, isEmpty);
+      final rewards = repo.db.select(
+          'SELECT amount FROM salary_rewards WHERE source_session_id = ?',
+          [trial.id]);
+      expect(rewards, hasLength(scenario == 'existing' ? 1 : 0));
+      if (scenario == 'missing') {
         expect(
-            repo
-                .listSalaryRecords()
-                .singleWhere((r) => r.sessionId == rewards.single.id)
-                .calculatedAmount,
-            125);
+            isTrialConversionRewardPending(
+                repo.sessionById(trial.id)!.notes),
+            isTrue);
+      }
+      if (rewards.isNotEmpty) {
+        expect(rewards.single['amount'], 125);
       }
       expect(
           repo
@@ -315,7 +318,8 @@ void main() {
     final rewardSessions = repo.listSessions(classId: student.id).where(
           (item) => item.notes.startsWith('试听转化奖励'),
         );
-    expect(rewardSessions.length, 1);
+    expect(rewardSessions, isEmpty);
+    expect(repo.db.select('SELECT amount FROM salary_rewards WHERE source_session_id = ?', [trial.id]), isNotEmpty);
     final after = repo.sessionById(trial.id)!;
     expect(after.notes.contains('奖励已发'), isTrue);
   });
@@ -425,7 +429,8 @@ void main() {
         .listSessions(classId: student.id)
         .where((item) => item.notes.startsWith('试听转化奖励'))
         .toList();
-    expect(rewards, hasLength(1));
+    expect(rewards, isEmpty);
+    expect(repo.db.select('SELECT amount FROM salary_rewards WHERE source_session_id = ?', [trial.id]), isNotEmpty);
     expect(repo.sessionById(trial.id)!.notes, contains('奖励已发'));
   });
 
@@ -434,6 +439,7 @@ void main() {
       studentName: '试听统计',
       gradeLevel: 'senior_1',
       scheduledAt: DateTime.utc(2026, 9, 5, 10).toIso8601String(),
+      institutionId: defaultInstitutionId,
     );
     service.commands.markTrialCompleted(trial.id);
 
@@ -468,5 +474,266 @@ void main() {
     expect(soft!.isActive, isFalse);
     expect(soft.name.contains('·已删除·'), isTrue);
     expect(repo.sessionById(session.id), isNotNull);
+  });
+
+  test('deleting a student clears schedule links and keeps completed pay', () {
+    final student = service.upsertStudent(
+        name: '关联学生',
+        subject: '数学',
+        gradeLevel: 'senior_1',
+        institutionId: defaultInstitutionId);
+    final schedule = service.upsertSchedule(
+      classId: student.id,
+      startTime: '09:00',
+      endTime: '10:00',
+      effectiveFrom: '2026-11-02',
+      recurrence: TutoringRecurrence.once,
+    );
+    final completed = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-02T01:00:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 60,
+      lessonType: LessonType.regular,
+      notes: '',
+      linkedScheduleId: schedule.id,
+      nowIso: '2026-11-02T02:00:00.000Z',
+    );
+    final upcoming = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-09T01:00:00.000Z',
+      status: TutoringSessionStatus.scheduled,
+      durationMinutes: 60,
+      lessonType: LessonType.regular,
+      notes: '',
+      linkedScheduleId: schedule.id,
+      nowIso: '2026-11-02T02:00:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: completed.id,
+      calculatedAmount: 80,
+      nowIso: '2026-11-02T02:00:00.000Z',
+    );
+    service.deleteStudent(student.id);
+    final kept = repo.sessionById(completed.id);
+    expect(kept, isNotNull);
+    expect(kept!.linkedScheduleId, isNull);
+    expect(kept.durationMinutes, 60);
+    expect(repo.sessionById(upcoming.id), isNull);
+    expect(repo.listSchedules().where((item) => item.classId == student.id), isEmpty);
+    expect(
+      (db.select(
+        'SELECT calculated_amount FROM salary_records WHERE session_id=?',
+        [completed.id],
+      ).single['calculated_amount'] as num).toDouble(),
+      80,
+    );
+    final row = repo.classById(student.id);
+    expect(row, isNotNull);
+    expect(row!.isActive, isFalse);
+  });
+
+  test('deleting a student keeps a completed lesson and its conversion reward', () {
+    final student = service.upsertStudent(
+      name: '保留奖励',
+      gradeLevel: 'senior_1',
+    );
+    final lesson = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 60,
+      lessonType: LessonType.regular,
+      notes: '',
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    final reward = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 100,
+      lessonType: LessonType.regular,
+      notes: formatConversionRewardNote(1.67),
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: lesson.id,
+      calculatedAmount: 75,
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: reward.id,
+      calculatedAmount: 125,
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+
+    service.deleteStudent(student.id);
+
+    expect(repo.sessionById(lesson.id), isNotNull);
+    expect(repo.sessionById(reward.id), isNotNull);
+    expect(
+      repo.listSalaryRecords().where((item) => item.sessionId == reward.id),
+      isNotEmpty,
+    );
+  });
+
+  test('deleting a student drops an unsettled reward when no course remains', () {
+    final student = service.upsertStudent(
+      name: '只剩奖励',
+      gradeLevel: 'senior_1',
+    );
+    final reward = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 100,
+      lessonType: LessonType.regular,
+      notes: formatConversionRewardNote(1.67),
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: reward.id,
+      calculatedAmount: 125,
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+
+    service.deleteStudent(student.id);
+
+    expect(repo.sessionById(reward.id), isNull);
+    expect(
+      repo.listSalaryRecords().where((item) => item.sessionId == reward.id),
+      isEmpty,
+    );
+    expect(repo.classById(student.id), isNull);
+  });
+
+  test('purging the last course of a deleted student drops the unsettled reward', () {
+    final student = service.upsertStudent(
+      name: '课删完',
+      gradeLevel: 'senior_1',
+    );
+    final first = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 60,
+      lessonType: LessonType.regular,
+      notes: '',
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    final second = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-08T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 60,
+      lessonType: LessonType.regular,
+      notes: '',
+      nowIso: '2026-11-08T12:30:00.000Z',
+    );
+    final reward = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 100,
+      lessonType: LessonType.regular,
+      notes: formatConversionRewardNote(1.67),
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: reward.id,
+      calculatedAmount: 125,
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    service.deleteStudent(student.id);
+    expect(repo.sessionById(reward.id), isNotNull);
+
+    service.commands.purgeCompletedLessonForDeletedStudent(first.id);
+    expect(repo.sessionById(reward.id), isNotNull);
+    expect(
+      repo.listSalaryRecords().where((item) => item.sessionId == reward.id),
+      isNotEmpty,
+    );
+
+    service.commands.purgeCompletedLessonForDeletedStudent(second.id);
+    expect(repo.sessionById(second.id), isNull);
+    expect(repo.sessionById(reward.id), isNull);
+    expect(
+      repo.listSalaryRecords().where((item) => item.sessionId == reward.id),
+      isEmpty,
+    );
+  });
+
+  test('a reward left behind after courses were deleted is removed on the next check', () {
+    final student = service.upsertStudent(
+      name: '漏网奖励',
+      gradeLevel: 'senior_1',
+    );
+    final lesson = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 60,
+      lessonType: LessonType.regular,
+      notes: '',
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    final reward = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 100,
+      lessonType: LessonType.regular,
+      notes: formatConversionRewardNote(1.67),
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: reward.id,
+      calculatedAmount: 125,
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    service.deleteStudent(student.id);
+    repo.deleteSessionPermanently(lesson.id);
+    expect(repo.sessionById(reward.id), isNotNull);
+
+    dropUnsettledConversionRewardsWithoutCourses(repo);
+
+    expect(repo.sessionById(reward.id), isNull);
+    expect(
+      repo.listSalaryRecords().where((item) => item.sessionId == reward.id),
+      isEmpty,
+    );
+  });
+
+  test('a settled conversion reward stays after the student and courses are gone', () {
+    final student = service.upsertStudent(
+      name: '已结算奖励',
+      gradeLevel: 'senior_1',
+    );
+    final reward = repo.upsertSession(
+      classId: student.id,
+      scheduledAt: '2026-11-03T11:30:00.000Z',
+      status: TutoringSessionStatus.completed,
+      durationMinutes: 100,
+      lessonType: LessonType.regular,
+      notes: formatConversionRewardNote(1.67),
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: reward.id,
+      calculatedAmount: 125,
+      nowIso: '2026-11-03T12:30:00.000Z',
+    );
+    final record = repo
+        .listSalaryRecords()
+        .singleWhere((item) => item.sessionId == reward.id);
+    service.settleSalary(record.id);
+
+    service.deleteStudent(student.id);
+
+    expect(repo.sessionById(reward.id)?.status, TutoringSessionStatus.completed);
+    expect(
+      repo.listSalaryRecords().singleWhere((item) => item.sessionId == reward.id).isSettled,
+      isTrue,
+    );
   });
 }

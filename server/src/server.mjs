@@ -12,8 +12,11 @@ import {installSupportDiagnostics,createSupportDiagnostics} from './support-diag
 import { installReviews,reviewCatalog,listSharedReviews,saveSharedReview,deleteSharedReview,requestReviewStaff,getReviewImage,likeReview,listReviewComments,addReviewComment,removeReviewComment } from './reviews.mjs';
 
 import { installTransfers, requestTransfer, listTransfers, replaceSnapshot, validatePack } from './data-transfers.mjs';
-import { installRecordSync, bootstrapSync, pullSync, pushSync, configureSalaryLedger, settleSalaryRecord, confirmSalaryAdjustment, salaryLedgerStatus, runDueSalaryWork } from './record-sync.mjs';
+import { installRecordSync, bootstrapSync, pullSync, pushSync, completeLesson, configureSalaryLedger, settleSalaryRecord, confirmSalaryAdjustment, salaryLedgerStatus, runDueSalaryWork } from './record-sync.mjs';
 import { createSyncSchema, compareVersions } from './sync-schema.mjs';
+import { assertClockSkew, assertPlatform, assertProtocol, assertServerSeen, assertSessionPlatform, headerValue, ProtocolError } from './protocol-session.mjs';
+import { allocateInstitutionCode, installInstitutionCodes } from './institution-codes.mjs';
+import { advanceInstitutionDeletion, cancelInstitutionDeletion, installInstitutionDeletion, runDueInstitutionDeletions, startInstitutionDeletion } from './institution-deletion.mjs';
 import { createRuleMigration } from './rule-migration.mjs';
 import { installRuleCatalog } from './rule-catalog-store.mjs';
 import { createRuleCatalog } from './rule-catalog.mjs';
@@ -41,7 +44,7 @@ export function createService({ directory = './data', registration = true, clock
   const db = new DatabaseSync(resolve(directory, 'cloud.sqlite'));
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL, platform TEXT, device_class TEXT, writer_id TEXT);
     CREATE TABLE IF NOT EXISTS snapshots(user_id TEXT PRIMARY KEY REFERENCES users(id), revision INTEGER NOT NULL, payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS snapshot_history(user_id TEXT NOT NULL REFERENCES users(id), revision INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(user_id,revision));`);
   const limits = new Map();
@@ -52,8 +55,13 @@ export function createService({ directory = './data', registration = true, clock
   installMembership(db);
   installTransfers(db);
   installRecordSync(db);
+  installInstitutionCodes(db);
+  installInstitutionDeletion(db);
   configureSalaryLedger(db, { clock });
-  const salarySweep = setInterval(() => runDueSalaryWork(db, clock()), 10 * 60000);
+  const salarySweep = setInterval(() => {
+    runDueSalaryWork(db, clock());
+    runDueInstitutionDeletions(db, clock());
+  }, 10 * 60000);
   salarySweep.unref();
   installRuleCatalog(db);
   installRuleSharing(db);
@@ -103,12 +111,45 @@ export function createService({ directory = './data', registration = true, clock
     try { const value = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!value || Array.isArray(value) || typeof value !== 'object') throw 0; return value; }
     catch { throw new Failure(400, '无效的请求内容'); }
   }
-  function user(req) {
+  const sessionColumns = new Set(db.prepare('PRAGMA table_info(sessions)').all().map(column => column.name));
+  if (!sessionColumns.has('platform')) db.exec('ALTER TABLE sessions ADD COLUMN platform TEXT');
+  if (!sessionColumns.has('device_class')) db.exec('ALTER TABLE sessions ADD COLUMN device_class TEXT');
+  if (!sessionColumns.has('writer_id')) db.exec('ALTER TABLE sessions ADD COLUMN writer_id TEXT');
+  function clientNow(req) {
+    const raw = headerValue(req.headers, 'x-ttm-client-now');
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value)) throw new ProtocolError(400, '无法核对设备时间', 'E_CLOCK');
+    return value;
+  }
+  function requireLoginClient(req) {
+    assertProtocol(req.headers);
+    const device = assertPlatform(req.headers);
+    assertClockSkew(clientNow(req), clock());
+    return device;
+  }
+  function requireSessionClient(req, row) {
+    assertProtocol(req.headers);
+    assertSessionPlatform({ platform: row.platform, deviceClass: row.device_class }, req.headers);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const now = clock();
+      assertClockSkew(clientNow(req), now);
+      assertServerSeen(headerValue(req.headers, 'x-ttm-server-seen'), now);
+    }
+  }
+  function session(req) {
     const auth = req.headers.authorization ?? '';
     if (!/^Bearer [a-f0-9]{64}$/.test(auth)) throw new Failure(401, '请重新登录');
-    const row = db.prepare('SELECT user_id FROM sessions WHERE token_hash=? AND expires>?').get(hash(auth.slice(7)), clock());
+    const tokenHash = hash(auth.slice(7));
+    const row = db.prepare('SELECT user_id, platform, device_class, writer_id FROM sessions WHERE token_hash=? AND expires>?').get(tokenHash, clock());
     if (!row) throw new Failure(401, '登录已过期，请重新登录');
-    return row.user_id;
+    if (!row.writer_id) {
+      row.writer_id = randomUUID();
+      db.prepare('UPDATE sessions SET writer_id=? WHERE token_hash=?').run(row.writer_id, tokenHash);
+    }
+    return row;
+  }
+  function user(req) {
+    return session(req).user_id;
   }
   async function authenticatedBody(req, maximum = MAX_BODY) {
     const expected = user(req);
@@ -116,19 +157,24 @@ export function createService({ directory = './data', registration = true, clock
     if (user(req) !== expected) throw new Failure(401, '登录已失效，请重新登录');
     return input;
   }
-  function issue(id) {
+  function issue(id, device) {
     db.prepare('INSERT INTO user_activity(user_id,last_login) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_login=excluded.last_login').run(id,clock());
     claimTrial(db,id,clock());
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(clock());
+    if (device.deviceClass === 'pc') db.prepare("DELETE FROM sessions WHERE user_id=? AND device_class='pc'").run(id);
     const token = randomBytes(32).toString('hex');
-    db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(token), id, clock() + 24 * 60 * 60000);
+    db.prepare('INSERT INTO sessions(token_hash,user_id,expires,platform,device_class,writer_id) VALUES(?,?,?,?,?,?)').run(hash(token), id, clock() + 24 * 60 * 60000, device.platform, device.deviceClass, randomUUID());
     return { token, userId: id, profile:accountProfile(db,id) };
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const send = (status, value) => { res.writeHead(status); res.end(JSON.stringify(value)); };
+    const send = (status, value) => {
+      res.setHeader('X-TTM-Server-Now', String(clock()));
+      res.writeHead(status);
+      res.end(JSON.stringify(value));
+    };
     try {
       const path = new URL(req.url, 'http://localhost').pathname;
       if (path === '/admin' || path.startsWith('/admin/')) return await adminHandler(req, res);
@@ -136,6 +182,7 @@ export function createService({ directory = './data', registration = true, clock
       if (path === '/v1/updates/latest' && req.method === 'GET') return send(200, updates.latest());
       if (path.startsWith('/v1/updates/files/') && req.method === 'GET') return updates.serve(req,res,path.substring('/v1/updates/files/'.length));
       if (['/v1/register','/v1/login'].includes(path) && req.method === 'POST') {
+        const device = requireLoginClient(req);
         rate(`ip:${peerAddress(req)}`, 30);
         const input = await body(req, 4096);
         const identifier = input.identifier ?? input.phone ?? input.email;
@@ -158,16 +205,18 @@ export function createService({ directory = './data', registration = true, clock
             db.prepare('INSERT INTO user_activity(user_id,registered) VALUES(?,?)').run(id,clock());
             db.exec('COMMIT');
           } catch(e) {db.exec('ROLLBACK');if(String(e.message).includes('UNIQUE')) throw new Failure(409,'手机号或邮箱已被使用，请登录已有账号');throw e;}
-          return send(201, issue(id));
+          return send(201, issue(id, device));
         }
         const row = findLogin(db,identifier);
         if(row) rate(`account-login:${row.id}`,15);
         const actual = await passwordHash(password, row?.salt ?? 'missing-account-salt');
         if (!row || !timingSafeEqual(actual, Buffer.from(row.password_hash,'hex'))) throw new Failure(401, '账号或密码错误');
         if (db.prepare('SELECT password_hash FROM users WHERE id=?').get(row.id)?.password_hash !== row.password_hash) throw new Failure(401, '密码已变更，请使用新密码登录');
-        return send(200, issue(row.id));
+        return send(200, issue(row.id, device));
       }
-      const id = user(req);
+      const currentSession = session(req);
+      const id = currentSession.user_id;
+      requireSessionClient(req, currentSession);
       if(path.startsWith('/v1/support/')){
         const result=await supportDiagnostics({path,method:req.method,id,
           grant:req.headers['x-ttm-support-token'],body:maximum=>authenticatedBody(req,maximum),
@@ -211,6 +260,18 @@ export function createService({ directory = './data', registration = true, clock
       if(path==='/v1/wallpapers' && req.method==='GET')return send(200,{rows:wallpaperCatalog(db)});
       if(/^\/v1\/wallpapers\/[a-f0-9]{64}\/thumbnail$/.test(path) && req.method==='GET')return send(200,await wallpaperThumbnail(db,path.split('/')[3]));
       if(path.startsWith('/v1/wallpapers/') && req.method==='GET')return send(200,wallpaperImage(db,path.slice('/v1/wallpapers/'.length)));
+      if (path === '/v1/institution-codes' && req.method === 'POST') {
+        const input = await authenticatedBody(req, 4096);
+        return send(200, allocateInstitutionCode(db, id, input, clock()));
+      }
+      if (path === '/v1/institution-deletions' && req.method === 'POST') {
+        const input = await authenticatedBody(req, 4096);
+        return send(200, input?.action === 'cancel'
+          ? cancelInstitutionDeletion(db, id, input, clock())
+          : input?.action === 'advance'
+            ? advanceInstitutionDeletion(db, id, input, clock())
+            : startInstitutionDeletion(db, id, input, clock()));
+      }
       if(path==='/v1/profile' && req.method==='GET') return send(200,accountProfile(db,id));
       if(path==='/v1/profile' && req.method==='PUT') {
         const input=await authenticatedBody(req,4096);
@@ -312,7 +373,13 @@ export function createService({ directory = './data', registration = true, clock
         requireWritable(client);
         requireMembership(db,id,clock());
         rejectUserWallpapers({files:{},tables:{user_preferences:(input.records??[]).filter(r=>r.table==='user_preferences' && r.row).map(r=>r.row)}});
-        return send(200,pushSync(db,id,input,clock(),view));
+        return send(200,pushSync(db,id,input,clock(),view,currentSession.device_class,currentSession.writer_id));
+      }
+      if (path === '/v2/lessons/complete' && req.method === 'POST') {
+        const input = await authenticatedBody(req);
+        requireWritable(client);
+        requireMembership(db,id,clock());
+        return send(200, completeLesson(db,id,input,clock(),currentSession.device_class,undefined,currentSession.writer_id));
       }
       if (path === '/v2/salary/settle' && req.method === 'POST') {
         const input = await authenticatedBody(req,4096);

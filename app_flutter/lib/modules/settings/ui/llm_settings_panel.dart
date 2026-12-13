@@ -133,17 +133,10 @@ class _LlmSettingsPanelState extends State<LlmSettingsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          '课后反馈与 AI 排课共用此接口。请自行填写 OpenAI 兼容接口，不默认对接任何一家。'
-          'Key 只存在本机；导出数据包时会去掉 Key。',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        ),
-        const SizedBox(height: 8),
         TextField(
           controller: _baseUrl,
           decoration: const InputDecoration(
             labelText: '接口地址',
-            hintText: 'https://你的域名 或 https://你的域名/v1',
           ),
         ),
         const SizedBox(height: 8),
@@ -151,7 +144,6 @@ class _LlmSettingsPanelState extends State<LlmSettingsPanel> {
           controller: _model,
           decoration: const InputDecoration(
             labelText: '模型名',
-            hintText: '填写服务商控制台里的模型 ID',
           ),
         ),
         const SizedBox(height: 8),
@@ -170,11 +162,6 @@ class _LlmSettingsPanelState extends State<LlmSettingsPanel> {
         const Text(
           'AI 排课提示词',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          '内置模板：模型先按 need_slots 要课表，本地回已排和完整空档。可随时改；与内置相同则仍跟版本走。',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -202,11 +189,6 @@ class _LlmSettingsPanelState extends State<LlmSettingsPanel> {
         const Text(
           '课后反馈提示词',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          '内置要求：把勾选词条当成线索改写成家长话，不要用顿号原样串标签。可随时改；与内置相同则仍跟版本走。',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         ),
         const SizedBox(height: 8),
         TextField(

@@ -100,8 +100,6 @@ class _AgendaShortcutsPanelState extends State<AgendaShortcutsPanel> {
                   onPressed: () => save(agendaShortcutDefaults),
                   child: const Text('恢复默认'))
             ]),
-            const Text(
-                '周视图：Ctrl＋左键选择辅导课，Alt＋左键选择学校课或其他任务，可按住拖框多选。复制后点击目标空白时间格或日期，再粘贴。输入文字时快捷键不接管。'),
             const SizedBox(height: 8),
             for (final id in agendaShortcutLabels.keys)
               ListTile(
@@ -111,8 +109,5 @@ class _AgendaShortcutsPanelState extends State<AgendaShortcutsPanel> {
                   trailing: OutlinedButton(
                       onPressed: () => change(id),
                       child: Text(shortcuts.bindings[id]!))),
-            const Divider(),
-            const Text(
-                '拖动：长按左键约半秒后移动；按 5 分钟吸附。移到左边缘停留 0.9 秒切到上一周，右边缘切到下一周。已记课与鸽子课的时间仍锁定；复制会生成新的待办/待上课次。'),
           ])));
 }

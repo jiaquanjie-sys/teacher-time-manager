@@ -80,7 +80,11 @@ void main() {
 
   /// 旧算法账号：文小星（开启超课时：月配额 2 小时、超出每小时 10 元），生效日前后都有课；
   /// 一笔待兑现的转化奖励、一笔已发奖励、一笔挂在已取消试听课上的待发奖励。
+  /// 这些学生是迁移前的历史数据，不按新规则的“必须先绑定规则包”来创建。
   ({String a, String b, String pendingTrial, String grantedTrial, String cancelledTrial}) legacyAccount() {
+    final previous = rulesFrameworkProbe;
+    rulesFrameworkProbe = null;
+    try {
     real.execute(
         "UPDATE salary_institutions SET overtime_bonus_enabled = 1, monthly_hour_quota = 2, overtime_bonus_per_hour = 10 WHERE id = 'inst-default'");
     real.execute(
@@ -100,6 +104,9 @@ void main() {
     final cancelled = lesson(pool.id, '2026-10-27T02:00:00.000Z',
         minutes: 40, type: LessonType.trial, notes: '学生甲｜转化→${a.id}｜奖励待:1.67', status: 'cancelled');
     return (a: a.id, b: b.id, pendingTrial: pending.id, grantedTrial: granted.id, cancelledTrial: cancelled.id);
+    } finally {
+      rulesFrameworkProbe = previous;
+    }
   }
 
   RecordSyncStore syncedStore(Database db) {
@@ -238,11 +245,14 @@ void main() {
   });
 
   test('custom-rate students need reclassification; fulltime has no official package; same-name institution can link', () async {
+    final previous = rulesFrameworkProbe;
+    rulesFrameworkProbe = null;
     tutoring.upsertStudent(name: '议价生', subject: '数学', gradeLevel: 'senior_3', customHourlyRate: 100);
     real.execute(
         "INSERT INTO salary_institutions (id, name, teacher_name, is_default, created_at, updated_at, salary_rule_kind) "
         "VALUES ('inst-own', '文小星', '', 0, 't', 't', 'grade_hourly')");
     tutoring.upsertStudent(name: '自建生', subject: '数学', gradeLevel: 'senior_1', institutionId: 'inst-own');
+    rulesFrameworkProbe = previous;
     final copy = RuleMigrationService.createCopy(real, temp.path);
     try {
       final service = RuleMigrationService(
@@ -271,7 +281,10 @@ void main() {
   });
 
   test('student moves append a student_institution_events row only when the server declares the table (D56)', () {
+    final previous = rulesFrameworkProbe;
+    rulesFrameworkProbe = null;
     final s = tutoring.upsertStudent(name: '移动生', subject: '数学', gradeLevel: 'senior_1', institutionId: 'inst-default');
+    rulesFrameworkProbe = previous;
     real.execute(
         "INSERT INTO salary_institution_grade_rates (institution_id, grade_level, grade_label, hourly_rate, trial_rate, conversion_reward_hours, sort_order) "
         "SELECT 'inst-ruixue', 'senior_1', '高一', 90, 30, 0, 1 WHERE NOT EXISTS (SELECT 1 FROM salary_institution_grade_rates WHERE institution_id = 'inst-ruixue' AND grade_level = 'senior_1')");

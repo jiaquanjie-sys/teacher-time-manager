@@ -26,11 +26,13 @@ class InstitutionSalaryPanel extends StatefulWidget {
     required this.service,
     required this.institutions,
     required this.onChanged,
+    this.writable = true,
   });
 
   final TutoringService service;
   final List<SalaryInstitution> institutions;
   final VoidCallback onChanged;
+  final bool writable;
 
   @override
   State<InstitutionSalaryPanel> createState() => _InstitutionSalaryPanelState();
@@ -399,7 +401,7 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                     Tooltip(
                       message: rulesSupported ? '' : rulesUnsupportedReason,
                       child: TextButton.icon(
-                        onPressed: rulesSupported
+                        onPressed: widget.writable && rulesSupported
                             ? () => _createRules(official: true)
                             : null,
                         icon: const Icon(Icons.verified_outlined),
@@ -409,7 +411,7 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                     Tooltip(
                       message: rulesSupported ? '' : rulesUnsupportedReason,
                       child: TextButton.icon(
-                        onPressed: rulesSupported
+                        onPressed: widget.writable && rulesSupported
                             ? () => _createRules(official: false)
                             : null,
                         icon: const Icon(Icons.rule),
@@ -417,18 +419,20 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () async {
+                      onPressed: widget.writable
+                          ? () async {
                         final id = await showAiRuleAuthoringDialog(
                             context, widget.service.repo.db);
                         if (id != null) widget.onChanged();
-                      },
+                      }
+                          : null,
                       icon: const Icon(Icons.auto_awesome_outlined),
                       label: const Text('用 AI 制作规则'),
                     ),
                     Tooltip(
                       message: rulesSupported ? '' : rulesUnsupportedReason,
                       child: TextButton.icon(
-                        onPressed: rulesSupported
+                        onPressed: widget.writable && rulesSupported
                             ? () async {
                                 await showRuleShareCenter(
                                     context, widget.service.repo.db);
@@ -442,7 +446,7 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                     Tooltip(
                       message: rulesSupported ? '' : rulesUnsupportedReason,
                       child: TextButton.icon(
-                        onPressed: rulesSupported
+                        onPressed: widget.writable && rulesSupported
                             ? () async {
                                 await showRuleSubmissionCenter(
                                     context, widget.service.repo.db);
@@ -456,7 +460,7 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                     Tooltip(
                       message: rulesSupported ? '' : rulesUnsupportedReason,
                       child: TextButton.icon(
-                        onPressed: rulesSupported
+                        onPressed: widget.writable && rulesSupported
                             ? () async {
                                 await showSalaryGroupsDialog(
                                     context, widget.service.repo.db);
@@ -468,11 +472,13 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () async {
+                      onPressed: widget.writable
+                          ? () async {
                         await showStudentReclassification(
                             context, widget.service.repo.db);
                         widget.onChanged();
-                      },
+                      }
+                          : null,
                       icon: const Icon(Icons.swap_horiz),
                       label: const Text('学生归类'),
                     ),
@@ -481,7 +487,7 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                     if (!rulesSupported ||
                         widget.institutions.any((item) => !item.rulesMode))
                       FilledButton.tonalIcon(
-                        onPressed: _beginCreate,
+                        onPressed: widget.writable ? _beginCreate : null,
                         icon: const Icon(Icons.add),
                         label: const Text('新建机构'),
                       ),
@@ -517,14 +523,20 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                   children: [
                     if (institution.rulesMode)
                       TextButton(
-                          onPressed: () => _openRules(institution),
+                          onPressed: widget.writable
+                              ? () => _openRules(institution)
+                              : null,
                           child: const Text('规则设置'))
                     else
                       TextButton(
-                          onPressed: () => _beginEdit(institution),
+                          onPressed: widget.writable
+                              ? () => _beginEdit(institution)
+                              : null,
                           child: const Text('编辑')),
                       TextButton(
-                        onPressed: () => _delete(institution),
+                        onPressed: widget.writable
+                            ? () => _delete(institution)
+                            : null,
                         child: const Text('删除'),
                       ),
                   ],

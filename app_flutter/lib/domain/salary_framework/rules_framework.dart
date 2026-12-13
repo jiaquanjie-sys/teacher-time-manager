@@ -593,21 +593,44 @@ class RulesFramework {
       keptRedemptions(db).values.where((k) => sessionIdsInRange.contains(k.sessionId)).fold<int>(0, (n, k) => n + k.fen) /
       100;
 
-  /// 期间明细与权益兑现金额合计（元），只计窗口起点落在 [startDate, endDate) 的期间。
+  /// 最近一次期间查询里不能计入精确小计的说明。
+  List<String> coverageNotices = const [];
+
+  /// 期间明细与权益兑现金额合计（元）。完整落在查询范围内的期间才计入。
   double periodAndRewardTotal(String startDate, String endDate,
-      {Set<String>? sessionIdsInRange}) =>
-      periodAndRewardBreakdown(startDate, endDate, sessionIdsInRange: sessionIdsInRange)
+      {Set<String>? sessionIdsInRange, String? institutionId}) =>
+      periodAndRewardBreakdown(startDate, endDate,
+              sessionIdsInRange: sessionIdsInRange, institutionId: institutionId)
           .fold<int>(0, (sum, line) => sum + (line['amountFen'] as int)) / 100;
 
   List<Map<String, Object?>> periodAndRewardBreakdown(String startDate, String endDate,
-      {Set<String>? sessionIdsInRange}) {
+      {Set<String>? sessionIdsInRange, String? institutionId}) {
     final state = preview();
     final records = _rows('SELECT * FROM salary_period_records');
     final active = activeEntries();
     final lines = <Map<String, Object?>>[];
+    final notices = <String>[];
     for (final p in state.periods) {
       final start = p['start'] as String;
-      if (start.compareTo(startDate) < 0 || start.compareTo(endDate) >= 0) continue;
+      final end = p['end'] as String? ?? '';
+      final overlaps = start.compareTo(endDate) < 0 &&
+          (end.isEmpty || end.compareTo(startDate) > 0);
+      final fullyInside = end.isNotEmpty &&
+          start.compareTo(startDate) >= 0 &&
+          end.compareTo(endDate) <= 0;
+      if (!fullyInside) {
+        if (overlaps) {
+          notices.add('期间 ${p['periodKey']} 的总额不能按所选日期拆开，未计入精确小计');
+        }
+        continue;
+      }
+      final owner = p['scope'] == 'group' ? 'group:${p['scopeId']}' : p['scopeId'];
+      if (institutionId != null && owner != institutionId) {
+        if (p['scope'] == 'group') {
+          notices.add('共同计薪总额不能分到单个机构，未计入本机构小计');
+        }
+        continue;
+      }
       for (final l in (p['lines'] as List).cast<Map<String, Object?>>()) {
         final locked = records.where((r) =>
             r['scope_id'] == p['scopeId'] &&
@@ -628,13 +651,30 @@ class RulesFramework {
       final confirmed = active.entries
           .where((e) => e.key.startsWith('obligation\u0000${r['sourceId']}\u0000'))
           .map((e) => e.value['amount_fen'] as int);
+      final priced = (r['lines'] as List?)?.cast<Map<String, Object?>>() ??
+          const <Map<String, Object?>>[];
+      final conversionReward =
+          priced.any((l) => l['lineId'] == 'conversion_reward');
+      double? rewardHours;
+      if (conversionReward) {
+        final eventId =
+            '${r['obligationId']}:redeemed:${r['eventId']}';
+        final matched = state.obligationEvents.where((e) => e['id'] == eventId);
+        rewardHours = matched.isEmpty
+            ? null
+            : double.tryParse('${matched.first['units']}');
+      }
       lines.add({
         'institutionId': r['institutionId'],
         'lineId': 'reward:${r['sourceId']}',
         'label': '奖励兑现',
         'amountFen': confirmed.isEmpty ? r['totalFen'] : confirmed.reduce((a, b) => a + b),
+        if (session != null) 'sessionId': session,
+        if (conversionReward) 'conversionReward': true,
+        if (rewardHours != null) 'rewardHours': rewardHours,
       });
     }
+    coverageNotices = List.unmodifiable(notices);
     return lines;
   }
 
@@ -703,7 +743,8 @@ class RulesFramework {
     final own = row['institution_id'] as String?;
     final institutionId =
         own != null && own.isNotEmpty ? own : row['class_institution_id'] as String?;
-    if (!_sessionScope(row['class_id'] as String, sessionId).rules) return;
+    final classId = row['class_id'] as String? ?? '';
+    if (!_sessionScope(classId, sessionId).rules) return;
     final key = effectiveSalaryOrderKey(row);
     if (key == null) return;
     final savedZone = row['occurrence_timezone'];

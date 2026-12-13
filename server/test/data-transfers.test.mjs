@@ -14,7 +14,7 @@ test('data requests enforce approval, isolation, fixed exports, optimistic impor
  const base=`http://127.0.0.1:${service.server.address().port}`;
  let cookie='',csrf='';
  async function call(path,body,token,method=body?'POST':'GET') {
-  const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json',Cookie:cookie,'X-CSRF-Token':csrf,...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});
+  const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),Cookie:cookie,'X-CSRF-Token':csrf,...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});
   return {status:res.status,data:await res.json(),cookie:res.headers.get('set-cookie')};
  }
  const pack=name=>({format:'teacher-time-manager-datapack',version:2,tables:{semesters:[{id:name,name,start_date:'2026-08-31',end_date:'2027-01-17',total_teaching_weeks:18,week1_start_date:'2026-08-31',is_active:1}]},files:{}});
@@ -55,7 +55,7 @@ test('legacy upload is atomic, idempotent and cannot migrate the same source to 
  const directory=mkdtempSync(join(tmpdir(),'ttm-legacy-'));const service=createService({directory});
  await new Promise(resolve=>service.server.listen(0,'127.0.0.1',resolve));
  const base=`http://127.0.0.1:${service.server.address().port}`;
- async function call(path,body,token){const res=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)});return {status:res.status,data:await res.json()};}
+ async function call(path,body,token){const res=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)});return {status:res.status,data:await res.json()};}
  try {
   const a=(await call('/v1/register',{phone:'13845272317',realName:'测试用户',email:'a@example.com',password:'long-user-password'})).data;
   const b=(await call('/v1/register',{phone:'13879233666',realName:'测试用户',email:'b@example.com',password:'long-user-password'})).data;

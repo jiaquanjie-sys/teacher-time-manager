@@ -7,6 +7,7 @@ import 'package:teacher_time_manager/domain/services/institution_salary.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
+import 'package:teacher_time_manager/modules/tutoring/ui/rules_institution_dialogs.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/student_profile_fields.dart';
 
 /// 试听记课完成后询问是否转化；选「去转化」再填学生档案。
@@ -40,8 +41,16 @@ Future<bool> promptTrialConversion({
     ),
   );
   if (go != true || !context.mounted) return false;
+  if (!await ensureCanAddStudent(context, tutoring.repo.db) || !context.mounted) {
+    return false;
+  }
 
-  final list = institutions ?? RulesInstitutionService.pickableInstitutions(tutoring.repo);
+  final usable = RulesInstitutionService.usableForNewStudents(tutoring.repo);
+  final requested = institutions ?? usable;
+  final list = [
+    for (final item in requested)
+      if (usable.any((usableItem) => usableItem.id == item.id)) item,
+  ];
   final pool = tutoring.repo.classById(session.classId);
   final trialKind = normalizeTrialKind(session.trialKind);
   final result = await showDialog<_TrialConvertFormResult>(
@@ -50,7 +59,9 @@ Future<bool> promptTrialConversion({
       institutions: list,
       initialName: extractTrialStudentName(session.notes),
       initialGradeLevel: pool?.gradeLevel ?? 'senior_1',
-      initialInstitutionId: pool?.institutionId ?? defaultInstitutionId,
+      initialInstitutionId: list.any((item) => item.id == pool?.institutionId)
+          ? pool!.institutionId!
+          : (list.isEmpty ? '' : list.first.id),
       trialKind: trialKind,
     ),
   );
@@ -121,10 +132,8 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
   var _pricingMode = 'grade';
   var _profile = const StudentProfileValues();
 
-  String get _fallbackInstitutionId => widget.institutions.isEmpty ||
-          widget.institutions.any((item) => item.id == defaultInstitutionId)
-      ? defaultInstitutionId
-      : widget.institutions.first.id;
+  String get _fallbackInstitutionId =>
+      widget.institutions.isEmpty ? '' : widget.institutions.first.id;
 
   @override
   void initState() {
@@ -200,7 +209,7 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
                 onChanged: (value) =>
                     setState(() => _pricingMode = value ?? 'grade'),
               ),
-              if (_pricingMode == 'grade') ...[
+              if (widget.institutions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: widget.institutions.any((item) => item.id == _institutionId)
@@ -219,7 +228,7 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
                   ],
                   onChanged: (value) {
                     setState(() {
-                      _institutionId = value ?? defaultInstitutionId;
+                      _institutionId = value ?? _fallbackInstitutionId;
                       final options = gradeOptionsForInstitution(
                         _institutionId,
                         widget.institutions,
@@ -231,6 +240,8 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
                     });
                   },
                 ),
+              ],
+              if (_pricingMode == 'grade') ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: gradeOptions.any((item) => item.value == _gradeLevel)
@@ -302,8 +313,7 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
                 name: name,
                 subject: _subject.text.trim(),
                 gradeLevel: _gradeLevel,
-                institutionId:
-                    _pricingMode == 'grade' ? _institutionId : null,
+                institutionId: _institutionId,
                 customHourlyRate:
                     _pricingMode == 'custom' ? rate : null,
                 profile: _profile,

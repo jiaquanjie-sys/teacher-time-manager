@@ -709,9 +709,12 @@ List<({String gradeLevel, String label, List<T> students})>
 }
 
 String formatInstitutionLabel(SalaryInstitution institution) {
+  if (institution.deletionState == 'completed') return '已删除机构';
+  final code = institution.publicCode.trim();
   final teacher = institution.teacherName.trim();
-  if (teacher.isEmpty) return institution.name;
-  return '${institution.name}（$teacher）';
+  final name = code.isEmpty ? institution.name : '${institution.name} $code';
+  if (teacher.isEmpty) return name;
+  return '$name（$teacher）';
 }
 
 List<InstitutionGradeRate> defaultGradeRatesFromLegacy() {
@@ -881,7 +884,8 @@ bool classHasInstitutionRate(
   InstitutionRateLookup hourlyLookup,
 ) {
   if (hasCustomHourlyRate(tutoringClass.customHourlyRate)) return true;
-  final institutionId = tutoringClass.institutionId ?? defaultInstitutionId;
+  final institutionId = tutoringClass.institutionId?.trim() ?? '';
+  if (institutionId.isEmpty) return false;
   final rate = hourlyLookup[institutionId]?[tutoringClass.gradeLevel];
   if (rate != null) return true;
   return isGradeLevel(tutoringClass.gradeLevel);
@@ -892,8 +896,9 @@ double? resolveInstitutionHourlyRate(
   String? institutionId,
   InstitutionRateLookup lookup,
 ) {
-  final rates = lookup[institutionId ?? defaultInstitutionId];
-  return rates?[gradeLevel];
+  final id = institutionId?.trim() ?? '';
+  if (id.isEmpty) return null;
+  return lookup[id]?[gradeLevel];
 }
 
 double? resolveInstitutionTrialRate(
@@ -901,8 +906,9 @@ double? resolveInstitutionTrialRate(
   String? institutionId,
   InstitutionRateLookup lookup,
 ) {
-  final rates = lookup[institutionId ?? defaultInstitutionId];
-  return rates?[gradeLevel];
+  final id = institutionId?.trim() ?? '';
+  if (id.isEmpty) return null;
+  return lookup[id]?[gradeLevel];
 }
 
 String tutoringTitleWithInstitution(
@@ -913,14 +919,13 @@ String tutoringTitleWithInstitution(
 ]) {
   final name =
       (studentName ?? '').trim().isEmpty ? fallback : studentName!.trim();
-  if (tutoringClass == null ||
-      hasCustomHourlyRate(tutoringClass.customHourlyRate)) {
-    return name;
+  if (tutoringClass == null) return name;
+  final institutionId = tutoringClass.institutionId?.trim() ?? '';
+  if (institutionId.isEmpty) return name;
+  final institution = institutionById(institutions)[institutionId];
+  if (institution == null || institution.deletionState == 'completed') {
+    return '$name（已删除机构）';
   }
-  final institutionId = tutoringClass.institutionId ?? defaultInstitutionId;
-  final institutionName = institutionById(institutions)[institutionId]?.name;
-  if (institutionName == null || institutionName.isEmpty) {
-    return name;
-  }
-  return '$name（$institutionName）';
+  if (institution.name.trim().isEmpty) return name;
+  return '$name（${institution.name}）';
 }

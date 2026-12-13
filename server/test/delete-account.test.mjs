@@ -12,7 +12,7 @@ test('admin account deletion confirms identity, revokes sessions, cleans relatio
  await new Promise(r=>service.server.listen(0,'127.0.0.1',r));
  const base=`http://127.0.0.1:${service.server.address().port}`;
  let cookie='',csrf='';
- const call=(path,body,admin=true)=>fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(admin?{Cookie:cookie,'X-CSRF-Token':csrf}:{})},body:body?JSON.stringify(body):undefined});
+ const call=(path,body,admin=true)=>fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(admin?{Cookie:cookie,'X-CSRF-Token':csrf}:{})},body:body?JSON.stringify(body):undefined});
  try {
   const a=await (await call('/v1/register',{phone:'13800000001',realName:'删除测试',password:'password-12345'},false)).json();
   const b=await (await call('/v1/register',{phone:'13800000002',realName:'保留测试',password:'password-12345'},false)).json();

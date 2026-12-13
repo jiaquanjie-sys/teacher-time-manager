@@ -45,6 +45,10 @@ class MigrationRunner {
   }
 
   void _applyScript(Database db, MigrationScript script) {
+    // Rebuilding a table that other tables reference must turn foreign keys
+    // off before the transaction. SQLite ignores that pragma inside BEGIN.
+    final rebuild = script.sql.contains('ttm-rebuild-table');
+    if (rebuild) db.execute('PRAGMA foreign_keys = OFF');
     db.execute('BEGIN IMMEDIATE');
     try {
       for (final statement in _splitStatements(script.sql)) {
@@ -66,6 +70,8 @@ class MigrationRunner {
         'Failed to apply ${script.relativePath}: ${error.message}',
         cause: error,
       );
+    } finally {
+      if (rebuild) db.execute('PRAGMA foreign_keys = ON');
     }
   }
 

@@ -221,7 +221,12 @@ String? blockBadge(AgendaBlock block) {
 /// 课块上与学生名同行的薪资，不含状态前缀。
 String? blockSalaryLabel(AgendaBlock block) {
   final amount = block.meta?.salaryAmount;
-  if (amount == null) return null;
+  if (amount == null || amount <= 0) {
+    return block.category == AgendaCategory.custom ? null : (amount == null ? null : '¥${amount.toStringAsFixed(2)}');
+  }
+  if (block.category == AgendaCategory.custom) {
+    return '任务薪资 ¥${amount.toStringAsFixed(2)}';
+  }
   return '¥${amount.toStringAsFixed(2)}';
 }
 

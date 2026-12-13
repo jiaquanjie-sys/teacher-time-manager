@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 import 'package:teacher_time_manager/domain/services/pending_rules_salary.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/domain/services/agenda_edit_service.dart';
@@ -27,6 +28,7 @@ class HomeDashboardService {
     int gridStartHour = defaultAgendaGridStartHour,
     int gridEndHour = defaultAgendaGridEndHour,
   }) {
+    dropUnsettledConversionRewardsWithoutCourses(repo);
     final semester = repo.activeSemester();
     final usedAnchor = anchor ?? clock.now();
 
@@ -84,6 +86,7 @@ class HomeDashboardService {
   }
 
   MonthAgenda loadMonth({String? yearMonth}) {
+    dropUnsettledConversionRewardsWithoutCourses(repo);
     final resolved =
         resolveYearMonth(yearMonth: yearMonth, anchor: clock.now());
     final parts = resolved.split('-').map(int.parse).toList();
@@ -103,6 +106,10 @@ class HomeDashboardService {
         institutions: repo.listSalaryInstitutions(),
         salaryRecords:
             RulesFramework.withRulesRecords(repo.db, repo.listSalaryRecords()),
+        customTasks: repo.listCustomTasks(
+          fromIso: monthStart.toUtc().toIso8601String(),
+          toIso: monthEnd.toUtc().toIso8601String(),
+        ),
       ),
       yearMonth: resolved,
       todayDateOnly: clock.todayDateOnly(),
@@ -186,5 +193,21 @@ class HomeDashboardService {
       plannedMinutes: plannedMinutes,
       completedMinutes: completedMinutes,
     );
+  }
+
+  /// 今日自定义任务（本地日界，不含已跳过）。
+  List<CustomTask> listTodayCustomTasks() {
+    final start = parseDateOnly(clock.todayDateOnly());
+    final end = start.add(const Duration(days: 1));
+    return [
+      for (final task in repo.listCustomTasks(
+        fromIso: start.toUtc().toIso8601String(),
+        toIso: end
+            .subtract(const Duration(milliseconds: 1))
+            .toUtc()
+            .toIso8601String(),
+      ))
+        if (task.status != CustomTaskStatus.skipped) task,
+    ];
   }
 }

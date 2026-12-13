@@ -526,7 +526,7 @@ class _PreviewRow extends StatelessWidget {
                 child: AppDateField(
                   label: '截止日期',
                   value: row.parsedDeadline ?? '',
-                  hint: '可不选',
+                  hint: null,
                   allowEmpty: true,
                   onChanged: (value) => onChanged(
                     _copy(row, parsedDeadline: value.trim().isEmpty ? null : value.trim()),

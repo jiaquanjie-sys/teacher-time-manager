@@ -13,7 +13,7 @@ test('accounts isolate snapshots, reject stale writes, persist data and revoke l
   await listen();
   async function call(path, method='GET', data, token) {
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}${path}`, {
-      method, headers: { 'Content-Type':'application/json', ...(token ? { Authorization:`Bearer ${token}` } : {}) },
+      method, headers: { 'Content-Type':'application/json', 'X-TTM-Protocol':'2026-12-06', 'X-TTM-Platform':'windows', 'X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()), ...(token ? { Authorization:`Bearer ${token}` } : {}) },
       body: data ? JSON.stringify(data) : undefined,
     });
     return { status:response.status, body:await response.json() };
@@ -49,12 +49,13 @@ test('closed registration, malformed body and session expiry are enforced', asyn
   await new Promise(resolve => service.server.listen(0,'127.0.0.1',resolve));
   const url = `http://127.0.0.1:${service.server.address().port}`;
   try {
-    assert.equal((await fetch(`${url}/v1/register`,{method:'POST',body:JSON.stringify({phone:'13845272317',realName:'测试用户',email:'a@example.com',password:'password-long'})})).status,403);
-    assert.equal((await fetch(`${url}/v1/login`,{method:'POST',body:'invalid'})).status,400);
+    const opened = {'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(now)};
+    assert.equal((await fetch(`${url}/v1/register`,{method:'POST',headers:opened,body:JSON.stringify({phone:'13845272317',realName:'测试用户',email:'a@example.com',password:'password-long'})})).status,403);
+    assert.equal((await fetch(`${url}/v1/login`,{method:'POST',headers:opened,body:'invalid'})).status,400);
     service.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run('test','test@example.com','salt','00');
     const { createHash } = await import('node:crypto');
     const token = 'a'.repeat(64);
-    service.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),'test',10);
+    service.db.prepare('INSERT INTO sessions(token_hash,user_id,expires,platform,device_class) VALUES(?,?,?,?,?)').run(createHash('sha256').update(token).digest('hex'),'test',10,'windows','pc');
     now = 11;
     assert.equal((await fetch(`${url}/v1/snapshot`,{headers:{Authorization:`Bearer ${token}`}})).status,401);
   } finally { await service.close(); rmSync(directory,{recursive:true,force:true}); }

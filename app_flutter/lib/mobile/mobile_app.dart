@@ -2,12 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:home_widget/home_widget.dart';
-import 'package:intl/intl.dart';
 import '../app/service_terms.dart';
+import 'mobile_course_page.dart';
 import 'mobile_event.dart';
 import 'mobile_notifications.dart';
 import 'mobile_runtime.dart';
+import 'mobile_schedule_page.dart';
 import 'mobile_store.dart';
+import 'mobile_widget_page.dart';
 
 class MobileApp extends StatelessWidget {
   const MobileApp({super.key});
@@ -40,7 +42,8 @@ class _MobileHomeState extends State<MobileHome> with WidgetsBindingObserver {
   bool loading = true, signedIn = false, busy = false, remember = true;
   String? error;
   int tab = 0;
-  DateTime date = DateUtils.dateOnly(DateTime.now());
+  int focusToken = 0;
+  DateTime focusDate = DateTime.now();
   Timer? timer;
   StreamSubscription<Uri?>? widgetClicks;
   Uri? pendingWidget;
@@ -165,14 +168,56 @@ class _MobileHomeState extends State<MobileHome> with WidgetsBindingObserver {
       pendingWidget = uri;
       return;
     }
+    final rawDate = uri.queryParameters['date'];
+    final parsed = rawDate == null || rawDate.isEmpty
+        ? null
+        : DateTime.tryParse(rawDate);
+    if (parsed != null && mounted) {
+      setState(() {
+        tab = 0;
+        focusDate = parsed;
+        focusToken++;
+      });
+    } else if (mounted) {
+      setState(() => tab = 0);
+    }
     final id = uri.queryParameters['event'];
+    if (id == null || id.isEmpty) return;
     for (final e in view.events) {
       if (e.id == id) {
         detail(e);
         return;
       }
     }
-    if (mounted) setState(() => tab = 0);
+    showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+                title: const Text('课程已不在当前资料中'),
+                content: const Text('这节课可能已删除或尚未同步到手机。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('返回日程'))
+                ]));
+  }
+
+  Future<void> saveSnapshot(MobileSnapshot next) async {
+    try {
+      final saved = await MobileStore.saveView(next);
+      if (mounted) setState(() => view = saved);
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    }
+  }
+
+  Future<String?> ensure(DateTime from, DateTime to) async {
+    try {
+      final saved = await MobileStore.ensureRange(from, to);
+      if (mounted) setState(() => view = saved);
+      return null;
+    } catch (e) {
+      return '这一段尚未缓存，不能当作没有课';
+    }
   }
 
   Future<void> logout() async {
@@ -207,163 +252,15 @@ class _MobileHomeState extends State<MobileHome> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  String time(DateTime d) => DateFormat('HH:mm').format(d);
-  DateTime boundedDate(DateTime value) {
-    final today = DateUtils.dateOnly(DateTime.now());
-    final first = today.subtract(Duration(days: today.weekday - 1));
-    final last = today.add(const Duration(days: 55));
-    return value.isBefore(first)
-        ? first
-        : value.isAfter(last)
-            ? last
-            : value;
-  }
-
-  void detail(MobileEvent e) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-          child: SingleChildScrollView(
-              child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(e.category,
-                            style: Theme.of(ctx).textTheme.labelLarge),
-                        const SizedBox(height: 12),
-                        Text(e.title,
-                            style: Theme.of(ctx).textTheme.headlineSmall),
-                        const SizedBox(height: 24),
-                        Text(
-                            '${DateFormat('M月d日 EEEE', 'zh_CN').format(e.start)}\n${time(e.start)} — ${time(e.end)}'),
-                        if (e.location.isNotEmpty)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: Text('地点：${e.location}')),
-                        if (e.notes.isNotEmpty)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: SelectableText(e.notes)),
-                        const SizedBox(height: 24),
-                        Text(e.completed ? '已完成' : '请在电脑端修改任务，手机同步后更新。'),
-                      ])))));
-  Widget eventTile(MobileEvent e) => Card(
-      child: ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          leading:
-              Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(time(e.start),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text(time(e.end), style: const TextStyle(fontSize: 12))
-          ]),
-          title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-              '${e.category}${e.location.isEmpty ? '' : ' · ${e.location}'}'),
-          trailing: Icon(
-              e.completed ? Icons.check_circle_outline : Icons.chevron_right),
-          onTap: () => detail(e)));
-  Widget agenda() {
-    final selected = tab == 0 ? DateUtils.dateOnly(DateTime.now()) : date;
-    final items = view.events
-        .where((e) => DateUtils.isSameDay(e.start, selected))
-        .toList();
-    final upcoming = view.events
-        .where((e) => !e.completed && e.start.isAfter(DateTime.now()));
-    return RefreshIndicator(
-        onRefresh: refresh,
-        child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (tab == 0) ...[
-                Text(DateFormat('M月d日 EEEE', 'zh_CN').format(selected),
-                    style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 12),
-                Card(
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('下一项安排'),
-                              const SizedBox(height: 8),
-                              Text(
-                                  upcoming.isEmpty
-                                      ? '暂无后续安排'
-                                      : upcoming.first.title,
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
-                              if (upcoming.isNotEmpty)
-                                Text(
-                                    '${DateFormat('M/d HH:mm').format(upcoming.first.start)} ${upcoming.first.location}'),
-                              const SizedBox(height: 12),
-                              Text('今日 ${items.length} 项安排'),
-                            ]))),
-              ] else
-                Row(children: [
-                  IconButton(
-                      onPressed: () => setState(() => date =
-                          boundedDate(date.subtract(const Duration(days: 1)))),
-                      icon: const Icon(Icons.chevron_left)),
-                  Expanded(
-                      child: TextButton(
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                                context: context,
-                                initialDate: boundedDate(date),
-                                firstDate: DateUtils.dateOnly(DateTime.now())
-                                    .subtract(Duration(
-                                        days: DateTime.now().weekday - 1)),
-                                lastDate: DateUtils.dateOnly(DateTime.now())
-                                    .add(const Duration(days: 55)));
-                            if (picked != null && mounted) {
-                              setState(() => date = picked);
-                            }
-                          },
-                          child: Text(DateFormat('M月d日 EEEE', 'zh_CN')
-                              .format(selected)))),
-                  IconButton(
-                      onPressed: () => setState(() => date =
-                          boundedDate(date.add(const Duration(days: 1)))),
-                      icon: const Icon(Icons.chevron_right)),
-                ]),
-              if (tab == 1)
-                SizedBox(
-                    height: 48,
-                    child:
-                        ListView(scrollDirection: Axis.horizontal, children: [
-                      for (var i = 0; i < 7; i++)
-                        Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                                label: Text(i == 0
-                                    ? '今天'
-                                    : DateFormat('M/d').format(
-                                        DateTime.now().add(Duration(days: i)))),
-                                selected: DateUtils.isSameDay(selected,
-                                    DateTime.now().add(Duration(days: i))),
-                                onSelected: (_) => setState(() => date =
-                                    DateUtils.dateOnly(DateTime.now()
-                                        .add(Duration(days: i))))))
-                    ])),
-              const SizedBox(height: 12),
-              if (items.isEmpty)
-                const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: Text('这一天暂无安排'))),
-              ...items.map(eventTile),
-              const SizedBox(height: 16),
-              Text(
-                  view.synced.isEmpty
-                      ? '还没有同步成功'
-                      : '最后同步 ${DateFormat('M/d HH:mm').format(DateTime.parse(view.synced).toLocal())}',
-                  style: Theme.of(context).textTheme.bodySmall),
-            ]));
+  void detail(MobileEvent event) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => CourseDetailPage(
+            event: event,
+            hidePay: view.hidePay,
+            leadMinutes: view.lead,
+            remindersOn: view.reminders,
+            onToggleHide: () =>
+                saveSnapshot(view.copyWith(hidePay: !view.hidePay)))));
   }
 
   Future<void> preferences({int? lead, bool? reminders, bool? changes}) async {
@@ -454,10 +351,10 @@ class _MobileHomeState extends State<MobileHome> with WidgetsBindingObserver {
                 mobileBackgroundError ?? '系统定期尝试同步；省电或强制停止时可能延后。打开应用会立即刷新。')),
         const ListTile(
             title: Text('桌面小组件'),
-            subtitle: Text('在手机桌面长按空白处，选择小组件，添加“时间工作台”。展示今日安排，点击任务可查看详情。')),
+            subtitle: Text('在桌面卡片页设置每一张日视图或周视图。金额默认隐藏。长按桌面空白处可添加“时间工作台”。')),
         const ListTile(
             title: Text('离线查看'),
-            subtitle: Text('缓存当前周及后续八周安排。临时调课请确认最后同步时间；断网期间无法收到新变更。')),
+            subtitle: Text('默认同步当前周及后续八周。更早或更晚的日期会用本机资料补齐；没有缓存时不会显示成没有课。')),
         ListTile(
             title: const Text('退出账号'),
             leading: const Icon(Icons.logout),
@@ -542,7 +439,7 @@ class _MobileHomeState extends State<MobileHome> with WidgetsBindingObserver {
                               ]))))));
     }
     return Scaffold(
-        appBar: AppBar(title: Text(['今日安排', '日程', '设置'][tab]), actions: [
+        appBar: AppBar(title: Text(['日程', '桌面卡片', '我的'][tab]), actions: [
           IconButton(
               onPressed: busy ? null : refresh,
               tooltip: '同步',
@@ -555,18 +452,30 @@ class _MobileHomeState extends State<MobileHome> with WidgetsBindingObserver {
                 color: Theme.of(context).colorScheme.errorContainer,
                 child: Padding(
                     padding: const EdgeInsets.all(12), child: Text(error!))),
-          Expanded(child: tab == 2 ? settings() : agenda())
+          Expanded(
+              child: tab == 2
+                  ? settings()
+                  : tab == 1
+                      ? WidgetSettingsPage(view: view, onRemember: saveSnapshot)
+                      : SchedulePage(
+                          view: view,
+                          onRefresh: refresh,
+                          onRemember: saveSnapshot,
+                          onEnsure: ensure,
+                          onEvent: detail,
+                          focusToken: focusToken,
+                          focusDate: focusDate))
         ]),
         bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: const [
               NavigationDestination(
-                  icon: Icon(Icons.today_outlined), label: '今日'),
-              NavigationDestination(
                   icon: Icon(Icons.calendar_month_outlined), label: '日程'),
               NavigationDestination(
-                  icon: Icon(Icons.settings_outlined), label: '设置')
+                  icon: Icon(Icons.widgets_outlined), label: '桌面卡片'),
+              NavigationDestination(
+                  icon: Icon(Icons.person_outline), label: '我的')
             ]));
   }
 }

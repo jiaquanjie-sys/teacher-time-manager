@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -198,22 +200,12 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
                       },
                       child: const Text('今天'),
                     ),
-                  if (!widget.compact)
-                    Text(
-                      '已选 ${widget.value.length} 天',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                ],
-              ),
-              if (widget.compact)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    '已选 ${widget.value.length} 天 · 单击切换，按住拖动连选',
-                    textAlign: TextAlign.center,
+                  Text(
+                    '已选 ${widget.value.length} 天',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
-                ),
+                ],
+              ),
               if (!widget.compact) ...[
                 const Wrap(
                   spacing: 8,
@@ -221,11 +213,6 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
                     _LegendChip(label: '休 法定假日', bg: Color(0xFFFEE2E2), fg: Color(0xFFB91C1C)),
                     _LegendChip(label: '班 调休上班', bg: Color(0xFFFFEDD5), fg: Color(0xFFC2410C)),
                   ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  '公网日历自动更新，教学周仍以学期设置为准',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -243,9 +230,7 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
               ),
               const SizedBox(height: 4),
               for (var row = 0; row < 6; row++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
+                Row(
                     children: [
                       for (var col = 0; col < 7; col++)
                         Expanded(
@@ -261,52 +246,33 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
                         ),
                     ],
                   ),
-                ),
-              if (!widget.compact)
-                const Text(
-                  '单击切换选中；按住拖动可连续选择日期范围。',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
               if (!widget.compact) ...[
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Text('手动范围'),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _DateField(
-                        value: _rangeFrom,
-                        onPicked: (value) => setState(() => _rangeFrom = value),
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6),
-                      child: Text('至'),
-                    ),
-                    Expanded(
-                      child: _DateField(
-                        value: _rangeTo,
-                        onPicked: (value) => setState(() => _rangeTo = value),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () {
-                        if (_rangeFrom.isEmpty || _rangeTo.isEmpty) return;
-                        _merge(datesInInclusiveRange(_rangeFrom, _rangeTo));
-                      },
-                      child: const Text('添加范围'),
-                    ),
-                  ],
+                const Text('手动范围', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                _DateField(
+                  value: _rangeFrom,
+                  onPicked: (value) => setState(() => _rangeFrom = value),
+                ),
+                const SizedBox(height: 6),
+                _DateField(
+                  value: _rangeTo,
+                  onPicked: (value) => setState(() => _rangeTo = value),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton(
+                    onPressed: () {
+                      if (_rangeFrom.isEmpty || _rangeTo.isEmpty) return;
+                      _merge(datesInInclusiveRange(_rangeFrom, _rangeTo));
+                    },
+                    child: const Text('添加范围'),
+                  ),
                 ),
               ],
               const SizedBox(height: 8),
-              if (widget.value.isEmpty)
-                const Text(
-                  '请至少选择一个上课日期',
-                  style: TextStyle(color: Color(0xFF94A3B8)),
-                )
-              else ...[
+              if (widget.value.isNotEmpty) ...[
                 Row(
                   children: [
                     const Text('已选日期'),
@@ -366,6 +332,7 @@ class _DateField extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppDateField(
       label: '',
+      compact: true,
       value: value,
       onChanged: onPicked,
     );
@@ -398,12 +365,12 @@ class _DayCell extends StatelessWidget {
       bg = const Color(0xFF1F6B5A);
       fg = Colors.white;
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: MouseRegion(
-        onEnter: (_) => onEnter(),
-        child: Listener(
-          onPointerDown: (_) => onDown(),
+    return MouseRegion(
+      onEnter: (_) => onEnter(),
+      child: Listener(
+        onPointerDown: (_) => onDown(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
           child: Container(
             height: 36,
             decoration: BoxDecoration(
@@ -447,7 +414,7 @@ class ScheduleDatesField extends StatelessWidget {
   final String label;
 
   String get _summary {
-    if (value.isEmpty) return '尚未选择，可在下方日历单击或拖动连选';
+    if (value.isEmpty) return '尚未选择';
     if (value.length == 1) return formatChineseDate(value.first);
     if (value.length <= 3) {
       return value.map(formatChineseDate).join('、');
@@ -460,13 +427,22 @@ class ScheduleDatesField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
         const SizedBox(height: 4),
         Text(
           _summary,
           style: TextStyle(
             fontSize: 13,
-            color: value.isEmpty ? const Color(0xFF94A3B8) : const Color(0xFF0F172A),
+            color: value.isEmpty
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : Theme.of(context).colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 8),
@@ -506,6 +482,14 @@ class AppDateField extends StatefulWidget {
 }
 
 class _AppDateFieldState extends State<AppDateField> {
+  static final _yearOptions = [
+    for (var year = 2020; year <= 2100; year++) '$year',
+  ];
+  static final _monthOptions = [
+    for (var month = 1; month <= 12; month++)
+      month.toString().padLeft(2, '0'),
+  ];
+
   var _open = false;
   final _year = TextEditingController();
   final _month = TextEditingController();
@@ -522,6 +506,20 @@ class _AppDateFieldState extends State<AppDateField> {
     } catch (_) {
       return DateTime.now();
     }
+  }
+
+  List<String> get _dayOptions {
+    final year = int.tryParse(_year.text.trim());
+    final month = int.tryParse(_month.text.trim());
+    final count = (year != null &&
+            month != null &&
+            month >= 1 &&
+            month <= 12)
+        ? DateTime(year, month + 1, 0).day
+        : 31;
+    return [
+      for (var day = 1; day <= count; day++) day.toString().padLeft(2, '0'),
+    ];
   }
 
   @override
@@ -557,7 +555,8 @@ class _AppDateFieldState extends State<AppDateField> {
   }
 
   (String, String, String) _split(String raw) {
-    final match = RegExp(r'^(\d{0,4})-(\d{0,2})-(\d{0,2})$').firstMatch(raw.trim());
+    final match =
+        RegExp(r'^(\d{0,4})-(\d{0,2})-(\d{0,2})$').firstMatch(raw.trim());
     if (match == null) return ('', '', '');
     return (match.group(1) ?? '', match.group(2) ?? '', match.group(3) ?? '');
   }
@@ -572,143 +571,125 @@ class _AppDateFieldState extends State<AppDateField> {
 
   void _emit() => widget.onChanged(_joined());
 
+  void _clear() {
+    _year.clear();
+    _month.clear();
+    _day.clear();
+    widget.onChanged('');
+    setState(() => _open = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final empty = widget.value.trim().isEmpty;
     final error = dateOnlyError(widget.value, allowEmpty: true);
     final compact = widget.compact;
-    final calendarBtn = compact
-        ? InkWell(
-            onTap: () => setState(() => _open = !_open),
-            borderRadius: BorderRadius.circular(3),
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: Icon(
-                _open ? Icons.expand_less : Icons.calendar_month,
-                size: 14,
-                color: const Color(0xFF64748B),
-              ),
-            ),
-          )
-        : IconButton(
-            tooltip: _open ? '收起日历' : '展开日历',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _open = !_open),
-            icon: Icon(_open ? Icons.expand_less : Icons.calendar_month, size: 18),
-          );
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InputDecorator(
-          decoration: InputDecoration(
-            labelText: widget.label.isEmpty ? null : widget.label,
-            hintText: widget.hint,
-            errorText: error,
-            isDense: compact,
-            contentPadding: compact
-                ? const EdgeInsets.fromLTRB(6, 4, 4, 4)
-                : null,
-            border: const OutlineInputBorder(),
-            errorStyle: compact
-                ? const TextStyle(fontSize: 9, height: 1)
-                : null,
-            suffixIconConstraints: compact
-                ? const BoxConstraints(minWidth: 20, minHeight: 20)
-                : const BoxConstraints(minWidth: 0, minHeight: 0),
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.allowEmpty && !empty)
-                  compact
-                      ? InkWell(
-                          onTap: () {
-                            _year.clear();
-                            _month.clear();
-                            _day.clear();
-                            widget.onChanged('');
-                            setState(() => _open = false);
-                          },
-                          child: const Padding(
-                            padding: EdgeInsets.all(2),
-                            child: Icon(Icons.close, size: 12, color: Color(0xFF94A3B8)),
-                          ),
-                        )
-                      : IconButton(
-                          tooltip: '清空',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () {
-                            _year.clear();
-                            _month.clear();
-                            _day.clear();
-                            widget.onChanged('');
-                            setState(() => _open = false);
-                          },
-                          icon: const Icon(Icons.close, size: 16),
-                        ),
-                calendarBtn,
-              ],
+        if (widget.label.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              widget.label,
+              style: TextStyle(
+                fontSize: compact ? 11 : 12,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
             ),
           ),
-          child: Row(
-            children: [
-              _DigitBox(
-                controller: _year,
-                focusNode: _yearFocus,
-                nextFocus: _monthFocus,
-                maxLength: 4,
-                hint: '年',
-                width: compact ? 40 : 52,
-                dense: compact,
-                onChanged: (_) => _emit(),
+        Row(
+          children: [
+            _ScrollPickBox(
+              controller: _year,
+              focusNode: _yearFocus,
+              nextFocus: _monthFocus,
+              options: _yearOptions,
+              maxLength: 4,
+              hint: '年',
+              semanticLabel: '年',
+              width: compact ? 64 : 88,
+              dense: compact,
+              onChanged: (_) {
+                setState(() {});
+                _emit();
+              },
+            ),
+            const SizedBox(width: 6),
+            _ScrollPickBox(
+              controller: _month,
+              focusNode: _monthFocus,
+              prevFocus: _yearFocus,
+              nextFocus: _dayFocus,
+              options: _monthOptions,
+              maxLength: 2,
+              hint: '月',
+              semanticLabel: '月',
+              width: compact ? 52 : 68,
+              dense: compact,
+              padOnSelect: true,
+              onChanged: (_) {
+                setState(() {});
+                _emit();
+              },
+            ),
+            const SizedBox(width: 6),
+            _ScrollPickBox(
+              controller: _day,
+              focusNode: _dayFocus,
+              prevFocus: _monthFocus,
+              options: _dayOptions,
+              maxLength: 2,
+              hint: '日',
+              semanticLabel: '日',
+              width: compact ? 52 : 68,
+              dense: compact,
+              padOnSelect: true,
+              onChanged: (_) => _emit(),
+              onSubmitted: widget.onSubmitted,
+            ),
+            const Spacer(),
+            if (widget.allowEmpty && !empty)
+              IconButton(
+                tooltip: '清空',
+                visualDensity: VisualDensity.compact,
+                onPressed: _clear,
+                icon: Icon(Icons.close, size: compact ? 14 : 16, color: muted),
               ),
-              Text(
-                '-',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: compact ? 12 : 14,
-                  color: const Color(0xFF64748B),
-                ),
+            IconButton(
+              tooltip: _open ? '收起日历' : (widget.hint ?? '展开日历'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _open = !_open),
+              icon: Icon(
+                _open ? Icons.expand_less : Icons.calendar_month,
+                size: compact ? 16 : 18,
+                color: muted,
               ),
-              _DigitBox(
-                controller: _month,
-                focusNode: _monthFocus,
-                prevFocus: _yearFocus,
-                nextFocus: _dayFocus,
-                maxLength: 2,
-                hint: '月',
-                width: compact ? 28 : 36,
-                dense: compact,
-                onChanged: (_) => _emit(),
-              ),
-              Text(
-                '-',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: compact ? 12 : 14,
-                  color: const Color(0xFF64748B),
-                ),
-              ),
-              _DigitBox(
-                controller: _day,
-                focusNode: _dayFocus,
-                prevFocus: _monthFocus,
-                maxLength: 2,
-                hint: '日',
-                width: compact ? 28 : 36,
-                dense: compact,
-                onChanged: (_) => _emit(),
-                onSubmitted: widget.onSubmitted,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              error,
+              style: TextStyle(
+                fontSize: compact ? 9 : 11,
+                height: 1.1,
+                color: scheme.error,
+              ),
+            ),
+          ),
         if (_open) ...[
           const SizedBox(height: 8),
           DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xFFFAFBFC),
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: scheme.outlineVariant),
             ),
             child: CalendarDatePicker(
               key: ValueKey(empty ? 'empty' : widget.value),
@@ -761,6 +742,18 @@ class _AppTimeFieldState extends State<AppTimeField> {
   final _minute = TextEditingController();
   final _hourFocus = FocusNode();
   final _minuteFocus = FocusNode();
+
+  List<String> get _hourOptions {
+    final max = widget.allowHour24 ? 24 : 23;
+    return [
+      for (var hour = 0; hour <= max; hour++) hour.toString().padLeft(2, '0'),
+    ];
+  }
+
+  static final _minuteOptions = [
+    for (var minute = 0; minute <= 59; minute++)
+      minute.toString().padLeft(2, '0'),
+  ];
 
   @override
   void initState() {
@@ -815,69 +808,97 @@ class _AppTimeFieldState extends State<AppTimeField> {
       allowHour24: widget.allowHour24,
     );
     final compact = widget.compact;
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: widget.label.isEmpty ? null : widget.label,
-        errorText: error,
-        isDense: compact,
-        contentPadding: compact
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 4)
-            : null,
-        border: const OutlineInputBorder(),
-        errorStyle: compact ? const TextStyle(fontSize: 9, height: 1) : null,
-      ),
-      child: Row(
-        children: [
-          _DigitBox(
-            controller: _hour,
-            focusNode: _hourFocus,
-            nextFocus: _minuteFocus,
-            maxLength: 2,
-            hint: '时',
-            width: compact ? 28 : 36,
-            dense: compact,
-            onChanged: (_) => _emit(),
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.label.isNotEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 4),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Text(
-              ':',
+              widget.label,
               style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: compact ? 12 : 14,
-                color: const Color(0xFF64748B),
+                fontSize: compact ? 11 : 12,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
               ),
             ),
           ),
-          _DigitBox(
-            controller: _minute,
-            focusNode: _minuteFocus,
-            prevFocus: _hourFocus,
-            maxLength: 2,
-            hint: '分',
-            width: compact ? 28 : 36,
-            dense: compact,
-            onChanged: (_) => _emit(),
-            onSubmitted: widget.onSubmitted,
+        Row(
+          children: [
+            _ScrollPickBox(
+              controller: _hour,
+              focusNode: _hourFocus,
+              nextFocus: _minuteFocus,
+              options: _hourOptions,
+              maxLength: 2,
+              hint: '时',
+              semanticLabel: '时',
+              width: compact ? 50 : 68,
+              dense: compact,
+              padOnSelect: true,
+              onChanged: (_) => _emit(),
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 6),
+              child: Text(
+                ':',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: compact ? 14 : 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            _ScrollPickBox(
+              controller: _minute,
+              focusNode: _minuteFocus,
+              prevFocus: _hourFocus,
+              options: _minuteOptions,
+              maxLength: 2,
+              hint: '分',
+              semanticLabel: '分',
+              width: compact ? 50 : 68,
+              dense: compact,
+              padOnSelect: true,
+              onChanged: (_) => _emit(),
+              onSubmitted: widget.onSubmitted,
+            ),
+          ],
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              error,
+              style: TextStyle(
+                fontSize: compact ? 9 : 11,
+                height: 1.1,
+                color: scheme.error,
+              ),
+            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _DigitBox extends StatefulWidget {
-  const _DigitBox({
+/// 可手输、可下拉翻选的数字分段框。
+class _ScrollPickBox extends StatefulWidget {
+  const _ScrollPickBox({
     required this.controller,
     required this.focusNode,
+    required this.options,
     required this.maxLength,
     required this.hint,
+    required this.semanticLabel,
     required this.onChanged,
     this.prevFocus,
     this.nextFocus,
     this.onSubmitted,
-    this.width = 36,
+    this.width = 68,
     this.dense = false,
+    this.padOnSelect = false,
   });
 
   final TextEditingController controller;
@@ -885,17 +906,25 @@ class _DigitBox extends StatefulWidget {
   final FocusNode? prevFocus;
   final FocusNode? nextFocus;
   final VoidCallback? onSubmitted;
+  final List<String> options;
   final int maxLength;
   final String hint;
+  final String semanticLabel;
   final ValueChanged<String> onChanged;
   final double width;
   final bool dense;
+  final bool padOnSelect;
 
   @override
-  State<_DigitBox> createState() => _DigitBoxState();
+  State<_ScrollPickBox> createState() => _ScrollPickBoxState();
 }
 
-class _DigitBoxState extends State<_DigitBox> {
+class _ScrollPickBoxState extends State<_ScrollPickBox> {
+  final _link = LayerLink();
+  OverlayEntry? _entry;
+  ScrollController? _menuScroll;
+  var _menuOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -903,7 +932,7 @@ class _DigitBoxState extends State<_DigitBox> {
   }
 
   @override
-  void didUpdateWidget(covariant _DigitBox oldWidget) {
+  void didUpdateWidget(covariant _ScrollPickBox oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.focusNode != widget.focusNode) {
       oldWidget.focusNode.removeListener(_selectAllIfFocused);
@@ -913,6 +942,11 @@ class _DigitBoxState extends State<_DigitBox> {
 
   @override
   void dispose() {
+    _entry?.remove();
+    _entry = null;
+    _menuScroll?.dispose();
+    _menuScroll = null;
+    _menuOpen = false;
     widget.focusNode.removeListener(_selectAllIfFocused);
     super.dispose();
   }
@@ -945,62 +979,248 @@ class _DigitBoxState extends State<_DigitBox> {
       _goNextOrSubmit();
       return KeyEventResult.handled;
     }
+    if (event.logicalKey == LogicalKeyboardKey.escape && _menuOpen) {
+      _closeMenu();
+      return KeyEventResult.handled;
+    }
     final text = widget.controller.text;
     final sel = widget.controller.selection;
     final atStart = !sel.isValid || sel.start <= 0;
     final atEnd = !sel.isValid || sel.end >= text.length;
     if (event.logicalKey == LogicalKeyboardKey.arrowRight && atEnd) {
       widget.nextFocus?.requestFocus();
-      return widget.nextFocus == null ? KeyEventResult.ignored : KeyEventResult.handled;
+      return widget.nextFocus == null
+          ? KeyEventResult.ignored
+          : KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowLeft && atStart) {
       widget.prevFocus?.requestFocus();
-      return widget.prevFocus == null ? KeyEventResult.ignored : KeyEventResult.handled;
+      return widget.prevFocus == null
+          ? KeyEventResult.ignored
+          : KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown && !_menuOpen) {
+      _openMenu();
+      return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  void _toggleMenu() {
+    if (_menuOpen) {
+      _closeMenu();
+    } else {
+      _openMenu();
+    }
+  }
+
+  void _openMenu() {
+    if (_menuOpen) return;
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    final scheme = Theme.of(context).colorScheme;
+    final current = widget.controller.text.trim();
+    final padded = current.padLeft(widget.maxLength, '0');
+    var index = widget.options.indexOf(current);
+    if (index < 0) index = widget.options.indexOf(padded);
+    if (index < 0) index = 0;
+    const itemHeight = 32.0;
+    _menuScroll?.dispose();
+    _menuScroll = ScrollController(
+      initialScrollOffset: (index * itemHeight).clamp(0, double.infinity),
+    );
+    _entry = OverlayEntry(
+      builder: (context) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _closeMenu,
+              ),
+            ),
+            CompositedTransformFollower(
+              link: _link,
+              showWhenUnlinked: false,
+              offset: Offset(0, widget.dense ? 30 : 36),
+              child: Material(
+                elevation: 8,
+                borderRadius: BorderRadius.circular(8),
+                color: scheme.surface,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: itemHeight * 8,
+                    minWidth: widget.width,
+                    maxWidth: math.max(widget.width, 88),
+                  ),
+                  child: ListView.builder(
+                    controller: _menuScroll,
+                    padding: EdgeInsets.zero,
+                    itemExtent: itemHeight,
+                    itemCount: widget.options.length,
+                    itemBuilder: (context, i) {
+                      final option = widget.options[i];
+                      final selected =
+                          option == current || option == padded;
+                      return InkWell(
+                        onTap: () => _pick(option),
+                        child: Container(
+                          alignment: Alignment.center,
+                          color: selected
+                              ? scheme.primary.withValues(alpha: 0.12)
+                              : null,
+                          child: Text(
+                            option,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              color: selected
+                                  ? scheme.primary
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    overlay.insert(_entry!);
+    setState(() => _menuOpen = true);
+  }
+
+  void _closeMenu() {
+    _entry?.remove();
+    _entry = null;
+    _menuScroll?.dispose();
+    _menuScroll = null;
+    if (_menuOpen && mounted) {
+      setState(() => _menuOpen = false);
+    } else {
+      _menuOpen = false;
+    }
+  }
+
+  void _pick(String option) {
+    final next = widget.padOnSelect
+        ? option.padLeft(widget.maxLength, '0')
+        : option;
+    widget.controller.text = next;
+    widget.controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: next.length,
+    );
+    widget.onChanged(next);
+    _closeMenu();
+    // 下拉只改当前数字。最后一格不提交，避免周视图里还没改课长或其他项就保存并关闭。
+    widget.nextFocus?.requestFocus();
   }
 
   @override
   Widget build(BuildContext context) {
     final dense = widget.dense;
-    return SizedBox(
-      width: widget.width,
-      child: Focus(
-        onKeyEvent: _handleKey,
-        child: TextField(
-          controller: widget.controller,
-          focusNode: widget.focusNode,
-          keyboardType: TextInputType.number,
-          textInputAction:
-              widget.nextFocus == null ? TextInputAction.done : TextInputAction.next,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(widget.maxLength),
-          ],
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: dense ? 12 : 13,
-            height: dense ? 1.2 : null,
-            color: const Color(0xFF0F172A),
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: widget.hint,
-            hintStyle: TextStyle(
-              fontSize: dense ? 11 : 12,
-              color: const Color(0xFF94A3B8),
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(8);
+    return CompositedTransformTarget(
+      link: _link,
+      child: Semantics(
+        label: widget.semanticLabel,
+        textField: true,
+        child: SizedBox(
+          width: widget.width,
+          child: Material(
+            color: scheme.surface,
+            borderRadius: radius,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => widget.focusNode.requestFocus(),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                height: dense ? 30 : 36,
+                padding: const EdgeInsets.only(left: 6, right: 2),
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: _menuOpen || widget.focusNode.hasFocus
+                        ? scheme.primary
+                        : scheme.outlineVariant,
+                    width: _menuOpen || widget.focusNode.hasFocus ? 1.4 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Focus(
+                        onKeyEvent: _handleKey,
+                        child: TextField(
+                          controller: widget.controller,
+                          focusNode: widget.focusNode,
+                          keyboardType: TextInputType.number,
+                          textInputAction: widget.nextFocus == null
+                              ? TextInputAction.done
+                              : TextInputAction.next,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(widget.maxLength),
+                          ],
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: dense ? 12 : 13,
+                            height: 1.1,
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: false,
+                            hintText: widget.hint,
+                            hintStyle: TextStyle(
+                              fontSize: dense ? 11 : 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(
+                              vertical: dense ? 4 : 6,
+                            ),
+                          ),
+                          onTap: _selectAllIfFocused,
+                          onChanged: (value) {
+                            widget.onChanged(value);
+                            if (value.length >= widget.maxLength) {
+                              widget.nextFocus?.requestFocus();
+                            }
+                          },
+                          onEditingComplete: _goNextOrSubmit,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: _toggleMenu,
+                      borderRadius: BorderRadius.circular(4),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          _menuOpen
+                              ? Icons.arrow_drop_up
+                              : Icons.arrow_drop_down,
+                          size: dense ? 18 : 20,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.symmetric(vertical: dense ? 1 : 4),
           ),
-          onTap: _selectAllIfFocused,
-          onChanged: (value) {
-            widget.onChanged(value);
-            if (value.length >= widget.maxLength) {
-              widget.nextFocus?.requestFocus();
-            }
-          },
-          onEditingComplete: _goNextOrSubmit,
         ),
       ),
     );

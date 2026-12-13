@@ -15,7 +15,7 @@ test('admin authentication, CSRF, operations, audit and client isolation',async(
   const base=`http://127.0.0.1:${service.server.address().port}`;
   let cookie='',csrf='';
   async function call(path,body,extra={}){
-    const res=await fetch(base+path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{}),Cookie:cookie,...extra},body:body?JSON.stringify(body):undefined});
+    const res=await fetch(base+path,{method:body?'POST':'GET',headers:{'X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(now),'X-TTM-Server-Seen':String(now),...(body?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{}),Cookie:cookie,...extra},body:body?JSON.stringify(body):undefined});
     return {status:res.status,data:await res.json(),cookie:res.headers.get('set-cookie')};
   }
   try{

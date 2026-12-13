@@ -21,31 +21,12 @@ import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/student_search.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
+import 'package:teacher_time_manager/modules/home/ui/common_tasks_panel.dart';
 import 'package:teacher_time_manager/modules/home/ui/custom_task_form_dialog.dart';
+import 'package:teacher_time_manager/modules/home/ui/quick_card_style.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
 import 'package:teacher_time_manager/modules/settings/ui/license_panel.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/lesson_duration_field.dart';
-
-const _inkMuted = Color(0xFF334155);
-const _softFill = Color(0xFFDCE8E4);
-const _softInk = Color(0xFF134E4A);
-const _chipIdle = Color(0xFFF1F5F9);
-
-final _softSegmentStyle = ButtonStyle(
-  visualDensity: VisualDensity.compact,
-  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  foregroundColor: WidgetStateProperty.resolveWith((states) {
-    if (states.contains(WidgetState.selected)) return _softInk;
-    return _inkMuted;
-  }),
-  backgroundColor: WidgetStateProperty.resolveWith((states) {
-    if (states.contains(WidgetState.selected)) return _softFill;
-    return _chipIdle;
-  }),
-  textStyle: WidgetStateProperty.all(
-    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-  ),
-);
 
 class HomeQuickAddDialog extends StatefulWidget {
   const HomeQuickAddDialog({
@@ -85,6 +66,7 @@ class HomeQuickAddDialog extends StatefulWidget {
 class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
   late int _tab = HomeQuickAddDialog.lastTab.clamp(0, 1);
   var _saving = false;
+  var _showCommonTasks = false;
   String? _error;
   final _customKey = GlobalKey<CustomTaskFormEditorState>();
   final _tutorKey = GlobalKey<_TutoringQuickFormState>();
@@ -148,9 +130,12 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
       return;
     }
     if (!mounted) return;
-    if (_tab == 0 &&
-        (!await ensureRulesOnboarding(context, widget.tutoring.repo.db) || !mounted)) {
-      return;
+    if (_tab == 0) {
+      final editor = _tutorKey.currentState;
+      final allowed = editor != null && editor.createsNewStudent
+          ? await ensureCanAddStudent(context, widget.tutoring.repo.db)
+          : await ensureRulesOnboarding(context, widget.tutoring.repo.db);
+      if (!allowed || !mounted) return;
     }
     setState(() {
       _error = null;
@@ -186,6 +171,7 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
                     scheduledAt: combineLocalDateAndTime(draft.date, draft.startTime),
                     durationMinutes: draft.durationMinutes,
                     notes: draft.notes,
+                    salaryAmount: draft.salaryAmount,
                   );
                   return;
                 }
@@ -199,6 +185,7 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
                     scheduledAt: combineLocalDateAndTime(dates[index], draft.startTime),
                     durationMinutes: draft.durationMinutes,
                     notes: draft.notes,
+                    salaryAmount: draft.salaryAmount,
                   );
                 }
               },
@@ -224,123 +211,222 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = QuickPalette(theme);
+    final radius = BorderRadius.circular(8);
     final compact = theme.copyWith(
       visualDensity: VisualDensity.compact,
+      iconTheme: IconThemeData(color: palette.muted, size: 18),
       textTheme: theme.textTheme.copyWith(
-        bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 12, height: 1.2),
-        bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 12, height: 1.2),
-        bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 11, height: 1.2),
-        titleMedium: theme.textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
-        labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 12),
-        labelMedium: theme.textTheme.labelMedium?.copyWith(fontSize: 12),
+        bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 13, height: 1.2, color: palette.ink),
+        bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.2, color: palette.ink),
+        bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 11, height: 1.2, color: palette.muted),
+        titleMedium: theme.textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w600, color: palette.ink),
+        labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 12, color: palette.ink),
+        labelMedium: theme.textTheme.labelMedium?.copyWith(fontSize: 12, color: palette.ink),
       ),
       chipTheme: theme.chipTheme.copyWith(
-        labelStyle: const TextStyle(fontSize: 12, color: Color(0xFF0F172A), fontWeight: FontWeight.w600),
-        secondaryLabelStyle: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
-        backgroundColor: const Color(0xFFE2E8F0),
-        selectedColor: const Color(0xFFDCE8E4),
+        labelStyle: TextStyle(fontSize: 12, color: palette.ink, fontWeight: FontWeight.w600),
+        secondaryLabelStyle: TextStyle(fontSize: 12, color: palette.ink),
+        backgroundColor: palette.fieldFill,
+        selectedColor: palette.softFill,
+        side: BorderSide(color: palette.border),
       ),
-      inputDecorationTheme: const InputDecorationTheme(
+      inputDecorationTheme: InputDecorationTheme(
         isDense: true,
         filled: true,
-        fillColor: Colors.white,
-        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        labelStyle: TextStyle(fontSize: 12),
-        floatingLabelStyle: TextStyle(fontSize: 12),
-        hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-        border: OutlineInputBorder(),
-        enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xFFD5E3DE)),
-        ),
+        fillColor: palette.fieldFill,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        labelStyle: TextStyle(fontSize: 12, color: palette.muted),
+        floatingLabelStyle: TextStyle(fontSize: 12, color: palette.accentOn(palette.card)),
+        hintStyle: TextStyle(fontSize: 12, color: palette.muted),
+        border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: palette.border)),
+        enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: palette.border)),
         focusedBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xFF1F6B5A)),
+          borderRadius: radius,
+          borderSide: BorderSide(color: palette.accent, width: 1.4),
+        ),
+        errorBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: palette.error)),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: palette.error, width: 1.4),
         ),
       ),
     );
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Theme(
-        data: compact,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+    // 悬浮层必须不透明，否则侧栏下层内容会透出来叠在一起。
+    final opaqueCard = Color.alphaBlend(
+      palette.card,
+      theme.brightness == Brightness.dark
+          ? const Color(0xFF1E293B)
+          : const Color(0xFFFFFFFF),
+    );
+    return Stack(
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 10,
+          shadowColor: Colors.black.withValues(alpha: 0.18),
+          color: opaqueCard,
+          surfaceTintColor: Colors.transparent,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: palette.border.withValues(alpha: 0.9)),
+          ),
+          child: Theme(
+            data: compact.copyWith(cardColor: opaqueCard),
+            child: ColoredBox(
+              color: opaqueCard,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Spacer(),
-                  IconButton(
-                    tooltip: '关闭',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _saving ? null : widget.onClose,
-                    icon: const Icon(Icons.close),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _QuickTab(
+                          label: '排课',
+                          icon: Icons.calendar_view_week_outlined,
+                          selected: _tab == 0,
+                          onTap: () => setState(() {
+                            _tab = 0;
+                            _showCommonTasks = false;
+                            HomeQuickAddDialog.lastTab = 0;
+                          }),
+                        ),
+                        const SizedBox(width: 4),
+                        _QuickTab(
+                          label: '任务',
+                          icon: Icons.task_alt,
+                          selected: _tab == 1,
+                          onTap: () => setState(() {
+                            _tab = 1;
+                            HomeQuickAddDialog.lastTab = 1;
+                          }),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: '关闭',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _saving ? null : widget.onClose,
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: palette.border),
+                  if (_tab == 1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: Material(
+                        color: palette.fieldFill,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => setState(() => _showCommonTasks = true),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.bolt_outlined,
+                                    size: 18, color: palette.accent),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '常用任务',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.ink,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '管理 / 拖到周视图',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right,
+                                    size: 18, color: palette.muted),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: palette.error, fontSize: 12),
+                      ),
+                    ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: _tab == 0
+                          ? _TutoringQuickForm(
+                              key: _tutorKey,
+                              tutoring: widget.tutoring,
+                              clock: widget.clock,
+                              holidaysForYear: widget.holidaysForYear,
+                            )
+                          : CustomTaskFormEditor(
+                              key: _customKey,
+                              service: widget.customTasks,
+                              typeLabels: widget.typeLabels,
+                              clock: widget.clock,
+                              holidaysForYear: widget.holidaysForYear,
+                              rememberDraft: true,
+                              onChanged: () => setState(() {}),
+                              onOpenCommonTasks: () =>
+                                  setState(() => _showCommonTasks = true),
+                            ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 12, 10),
+                    child: Row(
+                      children: [
+                        TextButton(
+                          onPressed: _saving ? null : widget.onClose,
+                          child: const Text('取消'),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 10,
+                            ),
+                          ),
+                          onPressed: _saving ? null : _save,
+                          child: Text(_saveLabel),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                alignment: WrapAlignment.center,
-                children: [
-                  _SoftChip(
-                    label: '排课',
-                    selected: _tab == 0,
-                    onTap: () => setState(() {
-                      _tab = 0;
-                      HomeQuickAddDialog.lastTab = 0;
-                    }),
-                  ),
-                  _SoftChip(
-                    label: '任务',
-                    selected: _tab == 1,
-                    onTap: () => setState(() {
-                      _tab = 1;
-                      HomeQuickAddDialog.lastTab = 1;
-                    }),
-                  ),
-                ],
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, style: const TextStyle(color: Color(0xFFB91C1C))),
-                ),
-              const SizedBox(height: 12),
-              if (_tab == 0)
-                _TutoringQuickForm(
-                  key: _tutorKey,
-                  tutoring: widget.tutoring,
-                  clock: widget.clock,
-                  holidaysForYear: widget.holidaysForYear,
-                )
-              else
-                CustomTaskFormEditor(
-                  key: _customKey,
-                  typeLabels: widget.typeLabels,
-                  clock: widget.clock,
-                  holidaysForYear: widget.holidaysForYear,
-                  rememberDraft: true,
-                  onChanged: () => setState(() {}),
-                ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: _saving ? null : widget.onClose,
-                    child: const Text('取消'),
-                  ),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: _saving ? null : _save,
-                    child: Text(_saveLabel),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+        if (_showCommonTasks && _tab == 1)
+          Positioned.fill(
+            child: CommonTasksPanel(
+              service: widget.customTasks,
+              onClose: () => setState(() => _showCommonTasks = false),
+              onChanged: () => setState(() {}),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -387,10 +473,13 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
   late final TextEditingController _trialTime;
   late final TextEditingController _trialNotes;
   var _trialKind = trialKindNewSign;
-  var _studentFieldGeneration = 0;
+  final _studentFieldGeneration = 0;
 
   List<TutoringClass> get _students => widget.tutoring.listActiveStudents();
   List<SalaryInstitution> get _institutions => RulesInstitutionService.pickableInstitutions(widget.tutoring.repo);
+  List<SalaryInstitution> get _newStudentInstitutions =>
+      RulesInstitutionService.usableForNewStudents(widget.tutoring.repo);
+  bool get createsNewStudent => _lessonKind != 'trial' && _mode == 'new';
 
   @override
   void initState() {
@@ -573,12 +662,23 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
     var classId = _existingClassId;
     var createdStudentId = false;
     if (_mode == 'new') {
+      final usable = _newStudentInstitutions;
+      var institutionId = _institutionId;
+      if (!usable.any((item) => item.id == institutionId)) {
+        if (usable.length == 1) {
+          institutionId = usable.single.id;
+        } else if (usable.isEmpty) {
+          throw const AppException(newStudentNeedsRulesInstitutionMessage);
+        } else {
+          throw const AppException(newStudentChooseRulesInstitutionMessage);
+        }
+      }
       classId = tutoring
           .upsertStudent(
             name: _studentName.text.trim(),
             subject: _subject.text.trim(),
             gradeLevel: _gradeLevel,
-            institutionId: _institutionId,
+            institutionId: institutionId,
             defaultDurationMinutes: _durationMinutes,
           )
           .id;
@@ -674,190 +774,439 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
       normalizeHhmm(_startTime.text.trim()),
       _durationMinutes,
     );
+    final palette = QuickPalette(Theme.of(context));
     const gap = SizedBox(height: 8);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SegmentedButton<String>(
-          showSelectedIcon: false,
-          expandedInsets: EdgeInsets.zero,
-          style: _softSegmentStyle,
-          segments: const [
-            ButtonSegment(value: 'regular', label: Text('正式课')),
-            ButtonSegment(value: 'trial', label: Text('试听课（40 分钟）')),
-          ],
-          selected: {_lessonKind},
-          onSelectionChanged: (value) => setState(() => _lessonKind = value.first),
-        ),
-        gap,
-        if (_lessonKind == 'trial') ...[
-          TextField(
-            controller: _studentName,
-            style: const TextStyle(fontSize: 12),
-            decoration: const InputDecoration(labelText: '试听学生姓名'),
-            onTap: () {
-              final text = _studentName.text;
-              if (text.isEmpty) return;
-              _studentName.selection = TextSelection(
-                baseOffset: 0,
-                extentOffset: text.length,
-              );
-            },
-          ),
-          gap,
-          SegmentedButton<String>(
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            style: _softSegmentStyle,
-            segments: const [
-              ButtonSegment(value: trialKindNewSign, label: Text('新签')),
-              ButtonSegment(value: trialKindExpand, label: Text('扩科')),
-            ],
-            selected: {_trialKind},
-            onSelectionChanged: (value) => setState(() => _trialKind = value.first),
-          ),
-          gap,
-          _halfRow(
-            _institutionDropdown(),
-            _gradeDropdown(),
-          ),
-          gap,
-          AppDateField(
-            label: '试听日期',
-            value: _trialDate.text,
-            hint: '点击打开日历',
-            onChanged: (value) => setState(() => _trialDate.text = value),
-          ),
-          gap,
-          AppTimeField(
-            label: '试听时间',
-            value: _trialTime.text,
-            onChanged: (value) => setState(() => _trialTime.text = value),
-          ),
-          gap,
-          TextField(
-            controller: _trialNotes,
-            style: const TextStyle(fontSize: 12),
-            decoration: const InputDecoration(labelText: '备注（可选）'),
-          ),
-        ] else ...[
-          SegmentedButton<String>(
-            showSelectedIcon: false,
-            expandedInsets: EdgeInsets.zero,
-            style: _softSegmentStyle,
-            segments: const [
-              ButtonSegment(value: 'new', label: Text('新建学生')),
-              ButtonSegment(value: 'existing', label: Text('已有学生')),
-            ],
-            selected: {_mode},
-            onSelectionChanged: (value) => setState(() => _mode = value.first),
-          ),
-          gap,
-          if (_mode == 'existing')
-            _StudentSearchField(
-              key: ValueKey('existing-$_studentFieldGeneration'),
-              students: _students,
-              selectedId: _existingClassId,
-              onSelected: _applyExistingStudent,
-            )
-          else
-            _halfRow(
-              _StudentSearchField(
-                key: ValueKey('new-name-$_studentFieldGeneration'),
-                students: _students,
-                selectedId: null,
-                allowFreeText: true,
-                nameController: _studentName,
-                onSelected: _applyExistingStudent,
-              ),
-              TextField(
-                controller: _subject,
-                style: const TextStyle(fontSize: 12),
-                decoration: const InputDecoration(labelText: '科目'),
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 240;
+        final courseFields = _lessonKind == 'trial'
+            ? _trialCourseFields(palette, wide)
+            : _regularCourseFields(palette, wide);
+        final timeFields = _lessonKind == 'trial'
+            ? _trialTimeFields(palette)
+            : _regularTimeFields(palette, end);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _QuickSection(
+              index: '01',
+              icon: Icons.menu_book_outlined,
+              title: '课程信息',
             ),
-          gap,
-          _halfRow(_institutionDropdown(), _gradeDropdown()),
-          gap,
-          DropdownButtonFormField<TutoringRecurrence>(
-            isExpanded: true,
-            isDense: true,
-            value: _recurrence,
-            decoration: const InputDecoration(labelText: '周期'),
-            style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
-            items: const [
-              DropdownMenuItem(value: TutoringRecurrence.weekly, child: Text('每周')),
-              DropdownMenuItem(value: TutoringRecurrence.biweekly, child: Text('每两周')),
-              DropdownMenuItem(value: TutoringRecurrence.dates, child: Text('指定日期')),
-              DropdownMenuItem(value: TutoringRecurrence.once, child: Text('临时 · 单次')),
-            ],
-            onChanged: (value) {
-              setState(() {
-                _recurrence = value ?? TutoringRecurrence.once;
-                if (_recurrence == TutoringRecurrence.dates &&
-                    _selectedDates.isEmpty &&
-                    _effectiveFrom.text.trim().isNotEmpty) {
-                  _selectedDates = [_effectiveFrom.text.trim()];
-                }
-              });
-            },
-          ),
-          gap,
-          if (_recurrence == TutoringRecurrence.dates)
-            ScheduleDatesField(
-              value: _selectedDates,
-              holidaysForYear: widget.holidaysForYear,
-              onChanged: (value) => setState(() => _selectedDates = value),
-            )
-          else
-            AppDateField(
-              label: '生效日期',
-              value: _effectiveFrom.text,
-              hint: '点击打开日历',
-              onChanged: (value) => setState(() => _effectiveFrom.text = value),
-            ),
-          if (_recurrence == TutoringRecurrence.weekly ||
-              _recurrence == TutoringRecurrence.biweekly) ...[
+            _lessonKindSwitch(),
             gap,
-            AppDateField(
-              label: '截止日期（可空=长期）',
-              value: _effectiveTo.text,
-              hint: '不选表示长期',
-              allowEmpty: true,
-              onChanged: (value) => setState(() => _effectiveTo.text = value),
+            ...courseFields,
+            const SizedBox(height: 4),
+            _QuickSection(
+              index: '02',
+              icon: Icons.calendar_today_outlined,
+              title: '时间安排',
             ),
+            ...timeFields,
           ],
-          gap,
-          AppTimeField(
-            label: '开始时间',
-            value: _startTime.text,
-            onChanged: (value) => setState(() => _startTime.text = value),
+        );
+      },
+    );
+  }
+
+  List<Widget> _regularCourseFields(QuickPalette palette, bool wide) {
+    const gap = SizedBox(height: 8);
+    final name = _labeled(
+      palette,
+      icon: Icons.person_outline,
+      label: '学生姓名',
+      child: _StudentSearchField(
+        key: ValueKey('$_mode-$_studentFieldGeneration'),
+        students: _students,
+        selectedId: _mode == 'existing' ? _existingClassId : null,
+        allowFreeText: _mode != 'existing',
+        nameController: _mode == 'existing' ? null : _studentName,
+        onSelected: _applyExistingStudent,
+      ),
+    );
+    return [
+      _studentModeRow(palette),
+      gap,
+      _pair(wide, name, _labeled(palette, icon: Icons.apartment_outlined, label: '机构', child: _institutionDropdown(palette))),
+      gap,
+      _pair(
+        wide,
+        _labeled(palette, icon: Icons.trending_up, label: '年级', child: _gradeDropdown(palette)),
+        _labeled(palette, icon: Icons.autorenew, label: '周期', child: _recurrenceDropdown(palette)),
+      ),
+      if (_mode != 'existing') ...[
+        gap,
+        _labeled(
+          palette,
+          icon: Icons.menu_book_outlined,
+          label: '科目',
+          child: TextField(
+            controller: _subject,
+            style: TextStyle(fontSize: 13, color: palette.ink),
+            decoration: const InputDecoration(),
           ),
-          gap,
-          LessonDurationField(
-            presets: presetsForInstitutionId(
-              _mode == 'existing'
-                  ? _students
-                      .where((item) => item.id == _existingClassId)
-                      .map((item) => item.institutionId)
-                      .firstOrNull
-                  : _institutionId,
-              _institutions,
-            ),
-            valueMinutes: _durationMinutes,
-            onChanged: (value) => setState(() => _durationMinutes = value),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '结束时间 $end（由开始+时长自动计算）',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-          ),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _trialCourseFields(QuickPalette palette, bool wide) {
+    const gap = SizedBox(height: 8);
+    return [
+      _labeled(
+        palette,
+        icon: Icons.person_outline,
+        label: '试听学生姓名',
+        child: TextField(
+          controller: _studentName,
+          style: TextStyle(fontSize: 13, color: palette.ink),
+          decoration: const InputDecoration(),
+          onTap: () {
+            final text = _studentName.text;
+            if (text.isEmpty) return;
+            _studentName.selection = TextSelection(
+              baseOffset: 0,
+              extentOffset: text.length,
+            );
+          },
+        ),
+      ),
+      gap,
+      _miniModeRow(
+        palette,
+        label: '类型',
+        icon: Icons.headphones_outlined,
+        options: [
+          (value: trialKindNewSign, icon: Icons.person_add_alt_1_outlined, text: '新签'),
+          (value: trialKindExpand, icon: Icons.add_circle_outline, text: '扩科'),
         ],
+        selected: _trialKind,
+        onSelected: (value) => setState(() => _trialKind = value),
+      ),
+      gap,
+      _pair(
+        wide,
+        _labeled(palette, icon: Icons.apartment_outlined, label: '机构', child: _institutionDropdown(palette)),
+        _labeled(palette, icon: Icons.trending_up, label: '年级', child: _gradeDropdown(palette)),
+      ),
+    ];
+  }
+
+  List<Widget> _regularTimeFields(QuickPalette palette, String end) {
+    const gap = SizedBox(height: 8);
+    final start = _labeled(
+      palette,
+      icon: Icons.schedule,
+      label: '开始时间',
+      child: AppTimeField(
+        label: '',
+        compact: true,
+        value: _startTime.text,
+        onChanged: (value) => setState(() => _startTime.text = value),
+      ),
+    );
+    final finish = _computedEnd(palette, end);
+    return [
+      if (_recurrence == TutoringRecurrence.dates)
+        ScheduleDatesField(
+          value: _selectedDates,
+          holidaysForYear: widget.holidaysForYear,
+          onChanged: (value) => setState(() => _selectedDates = value),
+        )
+      else
+        _labeled(
+          palette,
+          icon: Icons.event_outlined,
+          label: '生效日期',
+          child: AppDateField(
+            label: '',
+            compact: true,
+            value: _effectiveFrom.text,
+            onChanged: (value) => setState(() => _effectiveFrom.text = value),
+          ),
+        ),
+      if (_recurrence == TutoringRecurrence.weekly ||
+          _recurrence == TutoringRecurrence.biweekly) ...[
+        gap,
+        _labeled(
+          palette,
+          icon: Icons.event_busy_outlined,
+          label: '截止日期',
+          child: AppDateField(
+            label: '',
+            compact: true,
+            value: _effectiveTo.text,
+            allowEmpty: true,
+            onChanged: (value) => setState(() => _effectiveTo.text = value),
+          ),
+        ),
+      ],
+      gap,
+      // 侧栏较窄时也尽量并排：开始在左、预计结束在右，避免叠盖。
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final sideBySide = constraints.maxWidth >= 220;
+          if (!sideBySide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [start, gap, finish],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Flexible(flex: 5, child: start),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Icon(Icons.arrow_forward, size: 14, color: palette.accent),
+              ),
+              Flexible(flex: 4, child: finish),
+            ],
+          );
+        },
+      ),
+      gap,
+      _durationBlock(palette),
+    ];
+  }
+
+  List<Widget> _trialTimeFields(QuickPalette palette) {
+    const gap = SizedBox(height: 8);
+    final date = _labeled(
+      palette,
+      icon: Icons.event_outlined,
+      label: '试听日期',
+      child: AppDateField(
+        label: '',
+        compact: true,
+        value: _trialDate.text,
+        onChanged: (value) => setState(() => _trialDate.text = value),
+      ),
+    );
+    final time = _labeled(
+      palette,
+      icon: Icons.schedule,
+      label: '试听时间',
+      child: AppTimeField(
+        label: '',
+        compact: true,
+        value: _trialTime.text,
+        onChanged: (value) => setState(() => _trialTime.text = value),
+      ),
+    );
+    return [
+      date,
+      gap,
+      time,
+      gap,
+      _labeled(
+        palette,
+        icon: Icons.notes_outlined,
+        label: '备注（可选）',
+        child: TextField(
+          controller: _trialNotes,
+          style: TextStyle(fontSize: 13, color: palette.ink),
+          decoration: const InputDecoration(),
+        ),
+      ),
+    ];
+  }
+
+  Widget _lessonKindSwitch() {
+    return Row(
+      children: [
+        Expanded(
+          child: QuickSolidChoice(
+            selected: _lessonKind == 'regular',
+            icon: Icons.school_outlined,
+            label: '正式课',
+            onTap: () => setState(() => _lessonKind = 'regular'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: QuickSolidChoice(
+            selected: _lessonKind == 'trial',
+            icon: Icons.headphones_outlined,
+            label: '试听课  40 分钟',
+            onTap: () => setState(() => _lessonKind = 'trial'),
+          ),
+        ),
       ],
     );
   }
 
-  Widget _halfRow(Widget left, Widget right) {
+  Widget _studentModeRow(QuickPalette palette) {
+    return _miniModeRow(
+      palette,
+      label: '学生',
+      icon: Icons.person_outline,
+      options: [
+        (value: 'new', icon: Icons.add_circle_outline, text: '新建学生'),
+        (value: 'existing', icon: Icons.people_outline, text: '已有学生'),
+      ],
+      selected: _mode,
+      onSelected: (value) => setState(() => _mode = value),
+    );
+  }
+
+  Widget _miniModeRow(
+    QuickPalette palette, {
+    required String label,
+    required IconData icon,
+    required List<({String value, IconData icon, String text})> options,
+    required String selected,
+    required ValueChanged<String> onSelected,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, size: 15, color: palette.accent),
+        const SizedBox(width: 4),
+        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.ink)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final option in options)
+                _SoftChoice(
+                  selected: selected == option.value,
+                  icon: option.icon,
+                  label: option.text,
+                  onTap: () => onSelected(option.value),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _durationBlock(QuickPalette palette) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.hourglass_bottom_outlined, size: 15, color: palette.accent),
+            const SizedBox(width: 4),
+            Text('课时长度', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.ink)),
+            const SizedBox(width: 6),
+            Text('分钟', style: TextStyle(fontSize: 11, color: palette.muted)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        LessonDurationField(
+          label: '',
+          showLabel: false,
+          appearance: LessonDurationAppearance.solid,
+          presets: presetsForInstitutionId(
+            _mode == 'existing'
+                ? _students
+                    .where((item) => item.id == _existingClassId)
+                    .map((item) => item.institutionId)
+                    .firstOrNull
+                : _institutionId,
+            _institutions,
+          ),
+          valueMinutes: _durationMinutes,
+          onChanged: (value) => setState(() => _durationMinutes = value),
+        ),
+      ],
+    );
+  }
+
+  Widget _computedEnd(QuickPalette palette, String end) {
+    final shown = end.trim().isEmpty ? '—' : end;
+    final ink = palette.accentOn(palette.softFill);
+    return Semantics(
+      label: '预计结束 $shown，由开始时间加课时自动计算，不可编辑',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.schedule, size: 15, color: palette.accent),
+              const SizedBox(width: 4),
+              Text(
+                '预计结束',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Container(
+            height: 36,
+            width: double.infinity,
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: palette.softFill,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: palette.softBorder),
+            ),
+            child: Text(
+              shown,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _labeled(
+    QuickPalette palette, {
+    required IconData icon,
+    required String label,
+    required Widget child,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 14, color: palette.accent),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.ink),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        child,
+      ],
+    );
+  }
+
+  Widget _pair(bool wide, Widget left, Widget right) {
+    if (!wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          left,
+          const SizedBox(height: 8),
+          right,
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -868,18 +1217,51 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
     );
   }
 
-  Widget _institutionDropdown() {
+  Widget _recurrenceDropdown(QuickPalette palette) {
+    return DropdownButtonFormField<TutoringRecurrence>(
+      isExpanded: true,
+      isDense: true,
+      value: _recurrence,
+      decoration: const InputDecoration(),
+      style: TextStyle(fontSize: 13, color: palette.ink),
+      items: const [
+        DropdownMenuItem(value: TutoringRecurrence.weekly, child: Text('每周')),
+        DropdownMenuItem(value: TutoringRecurrence.biweekly, child: Text('每两周')),
+        DropdownMenuItem(value: TutoringRecurrence.dates, child: Text('指定日期')),
+        DropdownMenuItem(value: TutoringRecurrence.once, child: Text('临时 · 单次')),
+      ],
+      onChanged: (value) {
+        setState(() {
+          _recurrence = value ?? TutoringRecurrence.once;
+          if (_recurrence == TutoringRecurrence.dates &&
+              _selectedDates.isEmpty &&
+              _effectiveFrom.text.trim().isNotEmpty) {
+            _selectedDates = [_effectiveFrom.text.trim()];
+          }
+        });
+      },
+    );
+  }
+
+  Widget _institutionDropdown(QuickPalette palette) {
+    final choices = createsNewStudent ? _newStudentInstitutions : _institutions;
+    if (createsNewStudent && choices.isEmpty) {
+      return Text(
+        newStudentNeedsRulesInstitutionMessage,
+        style: TextStyle(fontSize: 12, color: palette.muted),
+      );
+    }
     return DropdownButtonFormField<String>(
       isExpanded: true,
       isDense: true,
-      value: _institutions.any((item) => item.id == _institutionId)
+      value: choices.any((item) => item.id == _institutionId)
           ? _institutionId
           : null,
-      hint: const Text('请选择', style: TextStyle(fontSize: 12)),
-      decoration: const InputDecoration(labelText: '机构'),
-      style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+      hint: Text('请选择', style: TextStyle(fontSize: 12, color: palette.muted)),
+      decoration: const InputDecoration(),
+      style: TextStyle(fontSize: 13, color: palette.ink),
       items: [
-        for (final item in _institutions)
+        for (final item in choices)
           DropdownMenuItem(
             value: item.id,
             child: Text(
@@ -889,20 +1271,22 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
             ),
           ),
       ],
-      onChanged: (value) =>
-          setState(() => _institutionId = value ?? defaultInstitutionId),
+      onChanged: (value) {
+        if (value == null) return;
+        setState(() => _institutionId = value);
+      },
     );
   }
 
-  Widget _gradeDropdown() {
+  Widget _gradeDropdown(QuickPalette palette) {
     final grades = gradeOptionsForInstitution(_institutionId, _institutions);
     return DropdownButtonFormField<String>(
       isExpanded: true,
       isDense: true,
       value: grades.any((item) => item.value == _gradeLevel) ? _gradeLevel : null,
-      hint: const Text('请选择', style: TextStyle(fontSize: 12)),
-      decoration: const InputDecoration(labelText: '年级'),
-      style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+      hint: Text('请选择', style: TextStyle(fontSize: 12, color: palette.muted)),
+      decoration: const InputDecoration(),
+      style: TextStyle(fontSize: 13, color: palette.ink),
       items: [
         for (final item in grades)
           DropdownMenuItem(value: item.value, child: Text(item.label)),
@@ -988,33 +1372,153 @@ class _TutoringQuickMemory {
   }
 }
 
-class _SoftChip extends StatelessWidget {
-  const _SoftChip({
+class _QuickTab extends StatelessWidget {
+  const _QuickTab({
     required this.label,
+    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? _softFill : _chipIdle,
-      borderRadius: BorderRadius.circular(16),
+    final palette = QuickPalette(Theme.of(context));
+    final color = selected ? palette.accentOn(palette.card) : palette.muted;
+    final motion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(6),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected ? _softInk : _inkMuted,
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              AnimatedContainer(
+                duration: motion ? Duration.zero : const Duration(milliseconds: 150),
+                height: 2,
+                width: selected ? 56 : 28,
+                decoration: BoxDecoration(
+                  color: selected ? palette.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickSection extends StatelessWidget {
+  const _QuickSection({
+    required this.index,
+    required this.icon,
+    required this.title,
+  });
+
+  final String index;
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QuickPalette(Theme.of(context));
+    final badgeInk = palette.accentOn(palette.softFill);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: palette.accent),
+          const SizedBox(width: 6),
+          Text(
+            title,
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: palette.ink),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: palette.softFill,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              index,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: badgeInk),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Divider(height: 1, color: palette.border)),
+        ],
+      ),
+    );
+  }
+}
+
+class _SoftChoice extends StatelessWidget {
+  const _SoftChoice({
+    required this.selected,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QuickPalette(Theme.of(context));
+    final ink = selected ? palette.accentOn(palette.softFill) : palette.muted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? palette.softFill : Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(selected ? Icons.check_circle : icon, size: 14, color: ink),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ink),
+                ),
+              ],
             ),
           ),
         ),
@@ -1086,24 +1590,26 @@ class _StudentSearchFieldState extends State<_StudentSearchField> {
       },
       onSelected: widget.onSelected,
       fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-        return TextField(
-          controller: controller,
-          focusNode: focusNode,
-          style: const TextStyle(fontSize: 12),
-          decoration: const InputDecoration(
-            labelText: '学生姓名',
-            hintText: '搜索姓名 / 科目 / 拼音',
-            prefixIcon: Icon(Icons.search, size: 16),
-            prefixIconConstraints: BoxConstraints(minWidth: 28, minHeight: 28),
+        return Semantics(
+          label: '学生姓名',
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            style: const TextStyle(fontSize: 13),
+            decoration: const InputDecoration(
+              hintText: '搜索',
+              prefixIcon: Icon(Icons.search, size: 16),
+              prefixIconConstraints: BoxConstraints(minWidth: 28, minHeight: 32),
+            ),
+            onChanged: (value) {
+              if (widget.nameController != null &&
+                  widget.nameController!.text != value) {
+                widget.nameController!.text = value;
+              }
+            },
+            onTap: () => _selectAll(controller),
+            onSubmitted: (_) => onFieldSubmitted(),
           ),
-          onChanged: (value) {
-            if (widget.nameController != null &&
-                widget.nameController!.text != value) {
-              widget.nameController!.text = value;
-            }
-          },
-          onTap: () => _selectAll(controller),
-          onSubmitted: (_) => onFieldSubmitted(),
         );
       },
       optionsViewBuilder: (context, onSelectedOption, options) {
@@ -1145,5 +1651,6 @@ class _StudentSearchFieldState extends State<_StudentSearchField> {
     );
   }
 }
+
 
 

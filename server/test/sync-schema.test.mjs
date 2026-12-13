@@ -46,7 +46,7 @@ async function start(options) {
   await new Promise(resolve => service.server.listen(0,'127.0.0.1',resolve));
   const call = async (path,method='GET',data,token,headers={}) => {
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}${path}`,{method,
-      headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{}),...headers},body:data?JSON.stringify(data):undefined});
+      headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(token?{Authorization:`Bearer ${token}`}:{}),...headers},body:data?JSON.stringify(data):undefined});
     return {status:response.status,body:await response.json()};
   };
   const account = await call('/v1/register','POST',{phone:'13849549093',realName:'测试用户',password:'test-password-one'});
@@ -173,15 +173,30 @@ test('minimum sync version rejects old or unlabelled writes and reconnects but k
   } finally {await close();}
 });
 
-test('without a minimum sync version unlabelled and old clients keep syncing', async () => {
+test('without a minimum sync version a client that does not speak this protocol is still rejected', async () => {
   const {call,token,close} = await start();
   try {
     const pack = {format:'teacher-time-manager-datapack',version:2,files:{},tables:{courses:[course('c1','语文')]}};
+    const omitted = {'X-TTM-Protocol': '', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now': String(Date.now())};
+    const rejected = await call('/v1/snapshot','PUT',{revision:0,pack},token,omitted);
+    assert.equal(rejected.status, 426);
+    assert.equal(rejected.body.code, 'E_PROTOCOL');
     assert.equal((await call('/v1/snapshot','PUT',{revision:0,pack},token)).status,200);
-    assert.equal((await call('/v2/sync/bootstrap','POST',{revision:1},token,OLD)).status,200);
-    const boot = (await call('/v2/sync/bootstrap','POST',{revision:1},token)).body;
-    const pushed = await call('/v2/sync/push','POST',{generation:boot.generation,operationId:'b'.repeat(16),
-      records:[{table:'courses',key:'["c1"]',baseVersion:1,row:{...boot.records[0].row,name:'新'}}]},token);
-    assert.deepEqual([pushed.status,pushed.body.records[0].row.name],[200,'新']);
+  } finally {await close();}
+});
+
+test('a deleted record is not restored when the client adopts the tombstone version', async () => {
+  const {call,token,close} = await start();
+  try {
+    const pack = {format:'teacher-time-manager-datapack',version:2,files:{},tables:{courses:[course('c1','语文')]}};
+    await call('/v1/snapshot','PUT',{revision:0,pack},token,NEW);
+    const boot = (await call('/v2/sync/bootstrap','POST',{revision:1},token,NEW)).body;
+    const current = boot.records.find(r => r.key === '["c1"]');
+    const op = (id, records) => ({generation:boot.generation, operationId:id, records});
+    await call('/v2/sync/push','POST',op('d'.repeat(16),[{table:'courses',key:'["c1"]',baseVersion:current.version,row:null}]),token,NEW);
+    const deleted = (await call('/v2/sync/bootstrap','POST',{revision:2},token,NEW)).body.records.find(r => r.key === '["c1"]');
+    const revived = await call('/v2/sync/push','POST',op('e'.repeat(16),[{table:'courses',key:'["c1"]',baseVersion:deleted.version,row:{...current.row,name:'复活'}}]),token,NEW);
+    assert.equal(revived.body.conflicts[0].row, null);
+    assert.equal((await call('/v2/sync/bootstrap','POST',{revision:3},token,NEW)).body.records.find(r => r.key === '["c1"]').row, null);
   } finally {await close();}
 });

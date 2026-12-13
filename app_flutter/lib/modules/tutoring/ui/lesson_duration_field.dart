@@ -8,6 +8,9 @@ const _idleFill = Color(0xFFF1F5F9);
 const _idleBorder = Color(0xFFD5E3DE);
 const _selectedFill = Color(0xFFE6F4EF);
 
+/// 排课卡片用实心选中态；其他表单保持原来的浅底描边。
+enum LessonDurationAppearance { standard, solid }
+
 /// 机构预设 + 自定义。
 /// [compact] 为 true 时用下拉（适合周视图弹层等窄空间），否则用等宽网格。
 class LessonDurationField extends StatefulWidget {
@@ -18,6 +21,8 @@ class LessonDurationField extends StatefulWidget {
     required this.onChanged,
     this.label = '课时长度',
     this.compact = false,
+    this.showLabel = true,
+    this.appearance = LessonDurationAppearance.standard,
   });
 
   final List<int> presets;
@@ -25,6 +30,8 @@ class LessonDurationField extends StatefulWidget {
   final ValueChanged<int> onChanged;
   final String label;
   final bool compact;
+  final bool showLabel;
+  final LessonDurationAppearance appearance;
 
   @override
   State<LessonDurationField> createState() => _LessonDurationFieldState();
@@ -187,16 +194,19 @@ class _LessonDurationFieldState extends State<LessonDurationField> {
 
   Widget _buildGrid() {
     final presets = _presets;
-    final cells = <({String label, bool selected, VoidCallback onTap})>[
+    final solid = widget.appearance == LessonDurationAppearance.solid;
+    final cells = <({String label, bool selected, bool custom, VoidCallback onTap})>[
       for (final minutes in presets)
         (
           label: '$minutes',
           selected: !_customMode && widget.valueMinutes == minutes,
+          custom: false,
           onTap: () => _selectPreset(minutes),
         ),
       (
         label: '自定义',
         selected: _customMode,
+        custom: true,
         onTap: _enterCustom,
       ),
     ];
@@ -204,21 +214,27 @@ class _LessonDurationFieldState extends State<LessonDurationField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF334155),
+        if (widget.showLabel && widget.label.isNotEmpty) ...[
+          Text(
+            widget.label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF334155),
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
+          const SizedBox(height: 4),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 4.0;
-            final columns = constraints.maxWidth >= 320
-                ? 4
-                : (constraints.maxWidth >= 220 ? 3 : 2);
+            final gap = solid ? 8.0 : 4.0;
+            final columns = solid
+                ? (constraints.maxWidth >= 300
+                    ? 4
+                    : (constraints.maxWidth >= 180 ? 3 : 2))
+                : (constraints.maxWidth >= 320
+                    ? 4
+                    : (constraints.maxWidth >= 220 ? 3 : 2));
             final cellW =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
@@ -232,6 +248,8 @@ class _LessonDurationFieldState extends State<LessonDurationField> {
                       label: cell.label,
                       selected: cell.selected,
                       onTap: cell.onTap,
+                      solid: solid,
+                      custom: cell.custom,
                     ),
                   ),
               ],
@@ -263,14 +281,81 @@ class _DurationCell extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.solid = false,
+    this.custom = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool solid;
+  final bool custom;
 
   @override
   Widget build(BuildContext context) {
+    if (!solid) {
+      return _standard(context);
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final fill = selected
+        ? scheme.primary
+        : Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.04), scheme.surface);
+    final border = selected ? scheme.primary : scheme.outlineVariant;
+    final fg = selected ? scheme.onPrimary : scheme.onSurface;
+    final radius = BorderRadius.circular(8);
+    final meaning = custom ? '$label，自定义分钟' : '$label 分钟';
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selected ? '$meaning，已选中' : meaning,
+      child: Material(
+        color: fill,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Container(
+            height: 36,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: border, width: selected ? 1.4 : 1),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (custom && !selected) ...[
+                  Icon(Icons.edit_outlined, size: 13, color: fg),
+                  const SizedBox(width: 2),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: fg,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: 2),
+                  Icon(Icons.check, size: 14, color: fg),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _standard(BuildContext context) {
     return Material(
       color: selected ? _selectedFill : _idleFill,
       borderRadius: BorderRadius.circular(6),
@@ -379,12 +464,7 @@ class _InstitutionDurationPresetsEditorState
             color: Color(0xFF334155),
           ),
         ),
-        const SizedBox(height: 4),
-        const Text(
-          '排课表单只显示勾选项；临时奇怪时长仍可点「自定义」。',
-          style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-        ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         LayoutBuilder(
           builder: (context, constraints) {
             const gap = 4.0;

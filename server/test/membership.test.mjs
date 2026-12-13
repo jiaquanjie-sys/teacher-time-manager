@@ -47,7 +47,7 @@ test('API independently blocks unpaid, expired and suspended uploads while allow
   const base = `http://127.0.0.1:${service.server.address().port}`;
   let token;
   async function call(path,method='GET',payload) {
-    const res = await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
+    const res = await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(now),'X-TTM-Server-Seen':String(now),...(token?{Authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
     return {status:res.status,body:await res.json()};
   }
   try {

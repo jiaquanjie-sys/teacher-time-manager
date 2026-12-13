@@ -1,4 +1,5 @@
 import 'package:teacher_time_manager/domain/models/agenda.dart';
+import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/grade_salary.dart';
@@ -17,6 +18,7 @@ class MonthAgendaSnapshot {
     required this.allSessions,
     required this.institutions,
     required this.salaryRecords,
+    this.customTasks = const [],
   });
 
   final List<TimeBlock> tutoringBlocks;
@@ -28,6 +30,7 @@ class MonthAgendaSnapshot {
   final List<TutoringSession> allSessions;
   final List<SalaryInstitution> institutions;
   final List<SalaryRecord> salaryRecords;
+  final List<CustomTask> customTasks;
 }
 
 String resolveYearMonth({String? yearMonth, DateTime? anchor}) {
@@ -517,6 +520,36 @@ MonthAgenda buildMonthAgenda({
               ),
             )
             .merge(studentColorMeta(tutoringClass)),
+      ),
+    );
+  }
+
+  for (final task in snapshot.customTasks) {
+    if (task.status == CustomTaskStatus.skipped) continue;
+    final start = DateTime.tryParse(task.scheduledAt)?.toLocal();
+    if (start == null) continue;
+    final end = start.add(Duration(minutes: task.durationMinutes));
+    final typePrefix = task.typeLabel.trim();
+    pushBlock(
+      toLocalDateString(start),
+      AgendaBlock(
+        id: 'custom:${task.id}',
+        title: typePrefix.isEmpty ? task.title : '$typePrefix · ${task.title}',
+        start: start.toUtc().toIso8601String(),
+        end: end.toUtc().toIso8601String(),
+        category: AgendaCategory.custom,
+        meta: AgendaBlockMeta(
+          customTaskId: task.id,
+          typeLabel: task.typeLabel,
+          taskTitle: task.title,
+          taskColor: task.color,
+          completionStatus: task.status == CustomTaskStatus.done
+              ? 'completed'
+              : 'pending',
+          salaryAmount: task.payableSalary > 0 ? task.payableSalary : null,
+          className: task.notes.isEmpty ? null : task.notes,
+          toggleable: true,
+        ),
       ),
     );
   }

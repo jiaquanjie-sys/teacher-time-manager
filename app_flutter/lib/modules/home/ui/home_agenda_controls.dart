@@ -15,7 +15,7 @@ const _chipBorder = Color(0xFFD5E3DE);
 
 class HomeToolbarSizes {
   /// 严格冲突开关 + 隐藏金额开关 + 周/月切换（32+4+32+4+76）。
-  static const controls = 148.0;
+  static const controls = 184.0;
   static const stats = 220.0;
   static const period = 268.0;
   static const student = 128.0;

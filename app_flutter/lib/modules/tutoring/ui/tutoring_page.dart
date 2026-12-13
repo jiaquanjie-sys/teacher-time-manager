@@ -7,6 +7,7 @@ import 'package:teacher_time_manager/app/appearance_scope.dart';
 import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
+import 'package:teacher_time_manager/data/db/write_access.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/data/repositories/lesson_feedback_repository.dart';
 import 'package:teacher_time_manager/data/repositories/user_settings_repository.dart';
@@ -25,6 +26,7 @@ import 'package:teacher_time_manager/domain/services/semester_calendar.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
+import 'package:teacher_time_manager/domain/services/lesson_server_commit.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
 import 'package:teacher_time_manager/modules/settings/ui/license_panel.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
@@ -72,6 +74,18 @@ class _TutoringPageState extends State<TutoringPage> {
   List<TutoringSession> _sessions = const [];
   MonthSalarySummary? _monthSummary;
   bool _lessonFields = false;
+
+  bool get _writesAllowed {
+    try {
+      assertDatabaseWritable(widget.database);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  VoidCallback? _writeAction(VoidCallback action) =>
+      _writesAllowed ? action : null;
 
   @override
   void initState() {
@@ -164,26 +178,7 @@ class _TutoringPageState extends State<TutoringPage> {
   }
 
   Future<void> _offerFeedback(TutoringSession session) async {
-    if (session.lessonType == LessonType.trial) return;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('写课后反馈？'),
-        content: const Text('已记课完成。是否现在填写发给家长的课后反馈？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('稍后再说'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('去填写'),
-          ),
-        ],
-      ),
-    );
-    if (go != true || !mounted) return;
-    await _openFeedback(session);
+    // 记课后暂不弹出课后反馈。需要时仍可从课次里手动撰写。
   }
 
   void _showToast(String message) {
@@ -208,12 +203,15 @@ class _TutoringPageState extends State<TutoringPage> {
   }
 
   Future<void> _openStudentForm({TutoringClass? existing}) async {
-    if (existing == null && !await _ensureInstitution()) return;
+    if (existing == null && !await ensureCanAddStudent(context, widget.database)) return;
     if (!mounted) return;
+    final institutions = existing == null
+        ? RulesInstitutionService.usableForNewStudents(_service.repo)
+        : _institutions;
     final result = await showDialog<_StudentFormResult>(
       context: context,
       builder: (context) => _StudentFormDialog(
-        institutions: _institutions,
+        institutions: institutions,
         existing: existing,
         database: widget.database,
       ),
@@ -251,7 +249,8 @@ class _TutoringPageState extends State<TutoringPage> {
         title: const Text('删除学生'),
         content: Text(
           '确认删除「${student.name}」？\n'
-          '已记课完成的课时会保留在课表中；未完成的排课将被清除。',
+          '已记课完成的课程和金额会保留；未完成的排课将被清除。\n'
+          '若已经没有其他已记课课程，未结算的转化奖励会去掉，薪资随之变动。',
         ),
         actions: [
           TextButton(
@@ -375,12 +374,15 @@ class _TutoringPageState extends State<TutoringPage> {
   }
 
   Future<void> _openQuickLesson() async {
-    if (!await _ensureInstitution() || !mounted) return;
+    if (!mounted) return;
     final result = await showDialog<_QuickLessonResult>(
       context: context,
       builder: (context) => _QuickLessonDialog(
         students: _students,
         institutions: _institutions,
+        newStudentInstitutions:
+            RulesInstitutionService.usableForNewStudents(_service.repo),
+        database: widget.database,
       ),
     );
     if (result == null) return;
@@ -450,9 +452,14 @@ class _TutoringPageState extends State<TutoringPage> {
       builder: (context) => _SessionFormDialog(noShow: noShow, fields: fields),
     );
     fields?.dispose();
-    if (result == null) return;
+    if (!mounted || result == null) return;
+    TutoringSession? session;
     try {
-      final session = _service.recordSession(
+      final store = CloudAccountScope.syncOf(context);
+      if (store != null && store.generation != null && store.hasOpenBatch) {
+        throw const AppException('已有同步正在提交，请稍后再记课');
+      }
+      session = _service.recordSession(
         noShow: noShow,
         classId: student.id,
         scheduledAt: result.startIso,
@@ -465,11 +472,25 @@ class _TutoringPageState extends State<TutoringPage> {
       if (result.fields != null) {
         CustomFieldService(widget.database).save('lesson', session.id, result.fields!);
       }
+      final client = CloudAccountScope.clientOf(context);
+      if (client != null && store != null) {
+        _showToast('提交中…');
+        await LessonServerCommit.confirm(
+            client: client, store: store, sessionId: session.id);
+      }
       _showToast(noShow ? '已记录鸽子课（学生未出勤）' : '已记课');
       await _reload();
       if (!noShow) await _offerFeedback(session);
+    } on LessonAmountPending catch (error) {
+      _showToast(error.message);
+      await _reload();
     } catch (error) {
-      _showToast(userErrorMessage(error));
+      final message = userErrorMessage(error);
+      if (session != null &&
+          (message.contains('没有保存') || message.contains('无法连接'))) {
+        AgendaRepository(widget.database).deleteSessionPermanently(session.id);
+      }
+      _showToast(message);
     }
   }
 
@@ -576,9 +597,11 @@ class _TutoringPageState extends State<TutoringPage> {
                     setState(() {});
                     _reload();
                   },
-                  onCreate: () => _openStudentForm(),
-                  onEdit: (student) => _openStudentForm(existing: student),
-                  onDelete: _deleteStudent,
+                  onCreate: _writeAction(() => _openStudentForm()),
+                  onEdit: _writesAllowed
+                      ? (student) => _openStudentForm(existing: student)
+                      : (_) {},
+                  onDelete: _writesAllowed ? _deleteStudent : (_) {},
                 ),
               ),
               const VerticalDivider(width: 1),
@@ -591,27 +614,28 @@ class _TutoringPageState extends State<TutoringPage> {
                       runSpacing: 8,
                       children: [
                         FilledButton.tonalIcon(
-                          onPressed: _openQuickLesson,
+                          onPressed: _writeAction(_openQuickLesson),
                           icon: const Icon(Icons.add),
                           label: const Text('新建辅导课'),
                         ),
                         FilledButton.tonalIcon(
-                          onPressed: _openScheduleForm,
+                          onPressed: _writeAction(_openScheduleForm),
                           icon: const Icon(Icons.event),
                           label: const Text('添加排课'),
                         ),
                         FilledButton.tonalIcon(
-                          onPressed: _openTrialForm,
+                          onPressed: _writeAction(_openTrialForm),
                           icon: const Icon(Icons.hearing),
                           label: const Text('添加试听课'),
                         ),
                         FilledButton.tonalIcon(
-                          onPressed: _openSessionForm,
+                          onPressed: _writeAction(_openSessionForm),
                           icon: const Icon(Icons.check_circle_outline),
                           label: const Text('记课完成'),
                         ),
                         FilledButton.tonalIcon(
-                          onPressed: () => _openSessionForm(noShow: true),
+                          onPressed: _writeAction(
+                              () => _openSessionForm(noShow: true)),
                           icon: const Icon(Icons.person_off_outlined),
                           label: const Text('鸽子课'),
                         ),
@@ -632,19 +656,24 @@ class _TutoringPageState extends State<TutoringPage> {
                         for (final item in _schedules)
                           if (isScheduleFullyRecorded(item, _sessions)) item,
                       ],
-                      onEdit: (item) => _openScheduleForm(existing: item),
-                      onDelete: (item) async {
+                      onEdit: _writesAllowed
+                          ? (item) => _openScheduleForm(existing: item)
+                          : (_) {},
+                      onDelete: _writesAllowed
+                          ? (item) async {
                         _service.deleteSchedule(item.id);
                         _showToast('已删除排课');
                         await _reload();
-                      },
+                      }
+                          : (_) {},
                     ),
                     const SizedBox(height: 16),
                     _SessionList(
                       key: ValueKey(_selectedClassId ?? 'none'),
                       sessions: _sessions,
-                      onConvertTrial: _convertTrial,
-                      onUpdateTrialKind: _updateTrialKind,
+                      onConvertTrial: _writesAllowed ? _convertTrial : (_) {},
+                      onUpdateTrialKind:
+                          _writesAllowed ? _updateTrialKind : null,
                       onFeedback: _openFeedback,
                       onFields: _lessonFields
                           ? (session) => showCustomFieldsDialog(context, widget.database,
@@ -654,7 +683,8 @@ class _TutoringPageState extends State<TutoringPage> {
                               institutionId: CustomFieldService(widget.database)
                                   .lessonInstitution(session.id))
                           : null,
-                      onCancelComplete: (session) async {
+                      onCancelComplete: _writesAllowed
+                          ? (session) async {
                         if (session.lessonType == LessonType.trial) {
                           _service.commands.cancelTrialCompleted(session.id);
                         } else {
@@ -662,12 +692,45 @@ class _TutoringPageState extends State<TutoringPage> {
                         }
                         _showToast('已取消记课');
                         await _reload();
-                      },
-                      onMarkTrialComplete: (session) async {
+                      }
+                          : (_) {},
+                      onMarkTrialComplete: _writesAllowed
+                          ? (session) async {
+                        final store = CloudAccountScope.syncOf(context);
+                        if (store != null &&
+                            store.generation != null &&
+                            store.hasOpenBatch) {
+                          _showToast('已有同步正在提交，请稍后再记课');
+                          return;
+                        }
                         final completed =
                             _service.commands.markTrialCompleted(session.id);
+                        try {
+                          final client = CloudAccountScope.clientOf(context);
+                          if (client != null && store != null) {
+                            _showToast('提交中…');
+                            await LessonServerCommit.confirm(
+                                client: client,
+                                store: store,
+                                sessionId: completed.id);
+                          }
+                        } on LessonAmountPending catch (error) {
+                          _showToast(error.message);
+                          await _reload();
+                          return;
+                        } catch (error) {
+                          final message = userErrorMessage(error);
+                          if (message.contains('没有保存') ||
+                              message.contains('无法连接')) {
+                            _service.commands.cancelTrialCompleted(completed.id);
+                          }
+                          _showToast(message);
+                          await _reload();
+                          return;
+                        }
                         _showToast('试听已记课');
                         await _reload();
+                        if (!mounted) return;
                         try {
                           final converted = await promptTrialConversion(
                             context: context,
@@ -684,20 +747,23 @@ class _TutoringPageState extends State<TutoringPage> {
                             userErrorMessage(error),
                           );
                         }
-                      },
+                      }
+                          : (_) {},
                     ),
                     const SizedBox(height: 16),
                     InstitutionSalaryPanel(
                       service: _service,
                       institutions: _institutions,
                       onChanged: _reload,
+                      writable: _writesAllowed,
                     ),
                     const SizedBox(height: 16),
                     if (_monthSummary != null)
                       _MonthSummaryCard(
                         database: widget.database,
                         summary: _monthSummary!,
-                        onSettle: (recordId) async {
+                        onSettle: _writesAllowed
+                            ? (recordId) async {
                           try {
                             if (recordId.startsWith(rulesRedemptionRecordPrefix)) {
                               final cloud = CloudAccountScope.clientOf(context);
@@ -729,7 +795,8 @@ class _TutoringPageState extends State<TutoringPage> {
                               userErrorMessage(error),
                             );
                           }
-                        },
+                        }
+                            : (_) {},
                       ),
                   ],
                 ),
@@ -757,7 +824,7 @@ class _StudentSidebar extends StatefulWidget {
   final List<SalaryInstitution> institutions;
   final String? selectedId;
   final ValueChanged<String> onSelect;
-  final VoidCallback onCreate;
+  final VoidCallback? onCreate;
   final ValueChanged<TutoringClass> onEdit;
   final ValueChanged<TutoringClass> onDelete;
 
@@ -1719,11 +1786,17 @@ String sessionStatusLabel(TutoringSessionStatus status) {
 /// 本月汇总中延迟权益兑现行的结算请求标识前缀，后接兑现的来源 ID。
 const rulesRedemptionRecordPrefix = 'rules-redemption:';
 
-/// 机构下拉框的初始值：内置文小星仍在列表中时沿用它，否则取第一家可见机构（新账号的种子机构已隐藏）。
-String _preferredInstitutionId(List<SalaryInstitution> institutions) =>
-    institutions.isEmpty || institutions.any((item) => item.id == defaultInstitutionId)
-        ? defaultInstitutionId
-        : institutions.first.id;
+/// 机构下拉框的初始值。只返回列表里真实存在的机构；有规则机构时优先规则机构。
+String _preferredInstitutionId(List<SalaryInstitution> institutions) {
+  if (institutions.any((item) => item.id == defaultInstitutionId && item.rulesMode)) {
+    return defaultInstitutionId;
+  }
+  for (final item in institutions) {
+    if (item.rulesMode) return item.id;
+  }
+  if (institutions.isNotEmpty) return institutions.first.id;
+  return '';
+}
 
 class _MonthSummaryCard extends StatelessWidget {
   const _MonthSummaryCard({
@@ -1753,7 +1826,24 @@ class _MonthSummaryCard extends StatelessWidget {
               '${summary.overtimeBonus > 0 ? '（含超课时 ¥${summary.overtimeBonus.toStringAsFixed(2)}）' : ''}\n'
               '本月总量（投影） ¥${summary.projectedSalary.toStringAsFixed(2)}',
             ),
+            for (final notice in summary.coverageNotices)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(notice, style: Theme.of(context).textTheme.bodySmall),
+              ),
             const SizedBox(height: 12),
+            for (final task in summary.taskSalaries.where((item) => item.earned))
+              Text(
+                '任务薪资 · ${task.title} · ¥${task.amount.toStringAsFixed(2)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            for (final task in summary.taskSalaries.where((item) => !item.earned))
+              Text(
+                '任务薪资（预计） · ${task.title} · ¥${task.amount.toStringAsFixed(2)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             for (final row in summary.records.take(30))
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1938,7 +2028,16 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   _rebuildFields();
                 }),
               ),
-              if (_pricingMode == 'grade') ...[
+              if ((widget.existing == null || _pricingMode == 'grade') &&
+                  widget.institutions.isEmpty) ...[
+                const SizedBox(height: 8),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(newStudentNeedsRulesInstitutionMessage),
+                ),
+              ],
+              if ((widget.existing == null || _pricingMode == 'grade') &&
+                  widget.institutions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: widget.institutions
@@ -1956,7 +2055,7 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   ],
                   onChanged: (value) {
                     setState(() {
-                      _institutionId = value ?? defaultInstitutionId;
+                      _institutionId = value ?? _preferredInstitutionId(widget.institutions);
                       final options = gradeOptionsForInstitution(
                           _institutionId, widget.institutions);
                       if (options.isNotEmpty &&
@@ -1967,7 +2066,9 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                     });
                   },
                 ),
-                const SizedBox(height: 8),
+                if (_pricingMode == 'grade') const SizedBox(height: 8),
+              ],
+              if (_pricingMode == 'grade') ...[
                 DropdownButtonFormField<String>(
                   value: gradeOptions.any((item) => item.value == _gradeLevel)
                       ? _gradeLevel
@@ -2053,7 +2154,9 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                 name: _name.text,
                 subject: _subject.text,
                 gradeLevel: _gradeLevel,
-                institutionId: _pricingMode == 'grade' ? _institutionId : null,
+                institutionId: widget.existing == null || _pricingMode == 'grade'
+                    ? _institutionId
+                    : null,
                 customHourlyRate: _pricingMode == 'custom'
                     ? double.tryParse(_customRate.text.trim())
                     : null,
@@ -2204,7 +2307,7 @@ class _ScheduleFormDialogState extends State<_ScheduleFormDialog> {
                 AppDateField(
                   label: '结束日期（可空=长期）',
                   value: _to,
-                  hint: '不选表示长期',
+                  hint: null,
                   allowEmpty: true,
                   onChanged: (value) => setState(() => _to = value),
                 ),
@@ -2286,10 +2389,14 @@ class _QuickLessonDialog extends StatefulWidget {
   const _QuickLessonDialog({
     required this.students,
     required this.institutions,
+    required this.newStudentInstitutions,
+    required this.database,
   });
 
   final List<TutoringClass> students;
   final List<SalaryInstitution> institutions;
+  final List<SalaryInstitution> newStudentInstitutions;
+  final Database database;
 
   @override
   State<_QuickLessonDialog> createState() => _QuickLessonDialogState();
@@ -2300,7 +2407,7 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
   String? _existingClassId;
   final _name = TextEditingController();
   final _subject = TextEditingController();
-  late var _institutionId = _preferredInstitutionId(widget.institutions);
+  late var _institutionId = _preferredInstitutionId(widget.newStudentInstitutions);
   var _gradeLevel = 'senior_1';
   late String _start;
   var _durationMinutes = 60;
@@ -2394,23 +2501,32 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
                       labelText: '科目', border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: _institutionId,
-                  decoration: const InputDecoration(
-                      labelText: '机构', border: OutlineInputBorder()),
-                  items: [
-                    for (final item in widget.institutions)
-                      DropdownMenuItem(value: item.id, child: Text(item.name)),
-                  ],
-                  onChanged: (value) {
-                    setState(() {
-                      _institutionId = value ?? defaultInstitutionId;
-                      final options = gradeOptionsForInstitution(
-                          _institutionId, widget.institutions);
-                      if (options.isNotEmpty) _gradeLevel = options.first.value;
-                    });
-                  },
-                ),
+                if (widget.newStudentInstitutions.isEmpty)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(newStudentNeedsRulesInstitutionMessage),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    value: widget.newStudentInstitutions
+                            .any((item) => item.id == _institutionId)
+                        ? _institutionId
+                        : widget.newStudentInstitutions.first.id,
+                    decoration: const InputDecoration(
+                        labelText: '机构', border: OutlineInputBorder()),
+                    items: [
+                      for (final item in widget.newStudentInstitutions)
+                        DropdownMenuItem(value: item.id, child: Text(item.name)),
+                    ],
+                    onChanged: (value) {
+                      setState(() {
+                        _institutionId = value ?? widget.newStudentInstitutions.first.id;
+                        final options = gradeOptionsForInstitution(
+                            _institutionId, widget.newStudentInstitutions);
+                        if (options.isNotEmpty) _gradeLevel = options.first.value;
+                      });
+                    },
+                  ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: grades.any((item) => item.value == _gradeLevel)
@@ -2471,10 +2587,15 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
         TextButton(
             onPressed: () => Navigator.pop(context), child: const Text('取消')),
         FilledButton(
-          onPressed: () {
+          onPressed: () async {
+            if (_mode == 'new' && widget.newStudentInstitutions.isEmpty) {
+              await ensureCanAddStudent(context, widget.database);
+              return;
+            }
             try {
               final start = requireValidHhmm(_start);
               final from = requireValidDateOnly(_from);
+              if (!context.mounted) return;
               Navigator.pop(
                 context,
                 _QuickLessonResult(

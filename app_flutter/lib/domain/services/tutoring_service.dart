@@ -2,6 +2,7 @@ import 'package:teacher_time_manager/domain/services/agenda_edit_service.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
+import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
@@ -10,6 +11,7 @@ import 'package:teacher_time_manager/domain/services/agenda_conflict.dart';
 import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/grade_salary.dart';
+import 'package:teacher_time_manager/domain/services/institution_deletion.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary_rule_kind.dart';
 import 'package:teacher_time_manager/domain/services/lesson_duration_presets.dart';
@@ -35,6 +37,8 @@ class MonthSalarySummary {
     required this.records,
     this.rulesStatus = const {},
     this.rewards = const [],
+    this.taskSalaries = const [],
+    this.coverageNotices = const [],
   });
 
   final String yearMonth;
@@ -52,6 +56,12 @@ class MonthSalarySummary {
   /// 本月课次触发的延迟权益兑现（例如转化奖励课），金额已计入 [earnedSalary]；
   /// 规则包声明 per_lesson 的可以像单节课一样单独标记结算。
   final List<({RulesRedemptionSalary salary, TutoringSession session, String className})> rewards;
+
+  /// 计划日期落在本月、金额大于 0 的任务。已完成的计入 [earnedSalary]，未完成只计入预计。
+  final List<({String id, String title, double amount, bool earned})> taskSalaries;
+
+  /// 查询范围盖不住的期间总额，或不能分到单个机构的共同总额。不计入 [earnedSalary]。
+  final List<String> coverageNotices;
 }
 
 class InstitutionComplexSalaryTrial {
@@ -126,9 +136,26 @@ class TutoringService {
       }
       rate = customHourlyRate;
     }
-    final resolvedInstitution =
-        rate != null ? null : (institutionId ?? defaultInstitutionId);
     final previous = id == null ? null : repo.listClasses().where((c) => c.id == id).firstOrNull;
+    // 账号壳会安装规则框架探测。未安装时沿用原有写入，避免把历史测试和迁移前数据误判成新学生。
+    // 安装之后，新学生（含自定义单价）只能挂已绑定规则的机构，不能回退到旧机构。
+    final String? resolvedInstitution;
+    if (previous == null && rulesFrameworkProbe != null) {
+      resolvedInstitution =
+          RulesInstitutionService.requireForNewStudent(repo, institutionId);
+    } else if (previous == null) {
+      final requested = institutionId?.trim() ?? '';
+      resolvedInstitution = requested.isEmpty ? null : requested;
+    } else if (rulesFrameworkProbe != null) {
+      final requested = institutionId?.trim();
+      resolvedInstitution = (requested == null || requested.isEmpty)
+          ? previous.institutionId
+          : requested;
+    } else {
+      final requested = institutionId?.trim() ?? '';
+      resolvedInstitution =
+          requested.isEmpty ? previous.institutionId : requested;
+    }
     if (resolvedInstitution != null && (previous == null ||
         previous.institutionId != resolvedInstitution || previous.gradeLevel != gradeLevel)) {
       RulesInstitutionService(repo.db, now: clock.now).validateAssignedGrade(resolvedInstitution, gradeLevel);
@@ -153,7 +180,25 @@ class TutoringService {
     );
   }
 
-  void deleteStudent(String id) => repo.deleteClass(id);
+  void deleteStudent(String id) {
+    repo.deleteClass(id);
+    // 已记课课程及其金额仍保留。若删完后已没有这类课程，未结算转化奖励失去依据，随薪资一起撤回。
+    withSalaryConsistency(repo, _nowIso, () {
+      commands.dropConversionRewardWithoutCourseBasis(id);
+    });
+  }
+
+  String? _institutionOfClass(String classId) =>
+      repo.classById(classId)?.institutionId;
+
+  void _requireAssignedInstitution(String classId) {
+    final tutoringClass = repo.classById(classId);
+    if (tutoringClass == null) return;
+    final institution = tutoringClass.institutionId?.trim() ?? '';
+    if (institution.isEmpty) {
+      throw const AppException('未归属机构的学生不能排课或记课');
+    }
+  }
 
   TutoringSchedule upsertSchedule({
     String? id,
@@ -166,6 +211,11 @@ class TutoringService {
     List<String> selectedDates = const [],
     bool skipSchoolCheck = false,
   }) {
+    if (id == null || id.trim().isEmpty) {
+      _requireAssignedInstitution(classId);
+      InstitutionDeletion.assertCanCreateSchedule(
+          repo.db, _institutionOfClass(classId));
+    }
     var from = effectiveFrom.trim();
     var dayOfWeek = 1;
     var dates = <String>[];
@@ -270,6 +320,14 @@ class TutoringService {
     String? trialKind,
     bool noShow = false,
   }) {
+    if (id == null || id.trim().isEmpty) {
+      _requireAssignedInstitution(classId);
+      InstitutionDeletion.assertCanCreateSession(
+        repo.db,
+        institutionId: _institutionOfClass(classId),
+        occurrenceKey: occurrenceKey,
+      );
+    }
     return withSalaryConsistency(repo, _nowIso, () {
       // 规则模式机构的任何课型都可以是鸽子课，怎么计薪由规则包决定（D41）。
       if (noShow &&
@@ -362,23 +420,30 @@ class TutoringService {
     if (start == null) {
       throw const AppException('试听时间无效');
     }
-    final classId = _ensureTrialPoolClass(
-      gradeLevel,
-      institutionId,
-      gradeLabel,
-    );
     // 新建试听一律待上，不因时间已过自动记课；记课须显式操作。
-    return recordSession(
-      classId: classId,
+    // 试听是独立课次，不创建隐藏班级。
+    final institution = institutionId?.trim() ?? '';
+    if (institution.isEmpty) throw const AppException('试听必须选择机构');
+    final session = repo.upsertSession(
+      classId: '',
+      institutionId: institution,
       scheduledAt: start.toUtc().toIso8601String(),
-      actualStart: null,
-      actualEnd: null,
       status: TutoringSessionStatus.scheduled,
       durationMinutes: trialDurationMinutes,
       lessonType: LessonType.trial,
       notes: formatTrialSessionNotes(name, notes),
       trialKind: normalizeTrialKind(trialKind),
+      nowIso: _nowIso,
     );
+    _insertTrialLesson(
+      sessionId: session.id,
+      studentName: name,
+      gradeLevel: gradeLevel,
+      scheduledAt: session.scheduledAt,
+      institutionId: institutionId,
+      notes: notes ?? '',
+    );
+    return session;
   }
 
   TutoringSession updateTrialKind({
@@ -458,12 +523,13 @@ class TutoringService {
         academicPerformance: academicPerformance,
         schoolProgress: schoolProgress,
       );
-      if (RulesScope.of(repo.db).classIds.contains(saved.id)) {
-        _recordRulesConversion(session, saved, grantConversionReward ?? true);
-        return saved;
-      }
+      // 扩科不发奖励。新签默认发，调用方也可以显式关掉。
       final grant = normalizeTrialKind(session.trialKind) == trialKindNewSign &&
           (grantConversionReward ?? true);
+      if (RulesScope.of(repo.db).classIds.contains(saved.id)) {
+        _recordRulesConversion(session, saved, grant);
+        return saved;
+      }
       final rewardHours = grant
           ? resolveConversionRewardHours(
               saved.institutionId,
@@ -775,7 +841,8 @@ class TutoringService {
       }
       final tutoringClass = classes[session.classId];
       if (tutoringClass == null) continue;
-      final institutionId = tutoringClass.institutionId ?? defaultInstitutionId;
+      final institutionId = tutoringClass.institutionId?.trim() ?? '';
+      if (institutionId.isEmpty) continue;
       final hours = (session.durationMinutes ?? 0) / 60;
       final current = summaries[institutionId] ??
           (
@@ -893,7 +960,8 @@ class TutoringService {
               ? trialCountedHours(minutes)
               : minutes / 60;
       final record = recordBySession[session.id];
-      if (record != null) {
+      final replaced = rulesStatus[session.id]?.status == 'replaced';
+      if (record != null && !replaced) {
         earned += effectiveRecordAmount(
             record.calculatedAmount, record.adjustedAmount);
       }
@@ -1074,6 +1142,28 @@ class TutoringService {
           ),
     ]..sort((a, b) => b.session.scheduledAt.compareTo(a.session.scheduledAt));
 
+    final taskPay = _taskSalaryInMonth(parts[0], parts[1]);
+    earned += taskPay.earned;
+    projected += taskPay.projected;
+
+    final hasRewardTable = repo.db
+        .select(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'salary_rewards'")
+        .isNotEmpty;
+    if (hasRewardTable) {
+      final counted = {for (final r in rewards) r.session.id};
+      for (final session in completed) {
+        if (session.lessonType != LessonType.trial) continue;
+        if (counted.contains(session.id)) continue;
+        for (final row in repo.db.select(
+          'SELECT amount FROM salary_rewards WHERE source_session_id = ?',
+          [session.id],
+        )) {
+          earned += (row['amount'] as num?)?.toDouble() ?? 0;
+        }
+      }
+    }
+
     return MonthSalarySummary(
       yearMonth: ym,
       completedHours: roundMoney(completedHours),
@@ -1085,35 +1175,56 @@ class TutoringService {
       records: rows,
       rulesStatus: rulesStatus,
       rewards: rewards,
+      taskSalaries: taskPay.lines,
+      coverageNotices: rules?.coverageNotices ?? const [],
     );
   }
 
-  String _ensureTrialPoolClass(
-    String gradeLevel,
-    String? institutionId,
-    String? gradeLabel,
-  ) {
-    final institution = institutionId ?? defaultInstitutionId;
-    final poolName = buildTrialPoolClassName(gradeLevel, gradeLabel);
-    final existing = repo.listClasses().where(
-          (item) =>
-              isTrialPoolClass(name: item.name, subject: item.subject) &&
-              item.gradeLevel == gradeLevel &&
-              (item.institutionId ?? defaultInstitutionId) == institution,
-        );
-    if (existing.isNotEmpty) return existing.first.id;
-    return repo
-        .upsertClass(
-          name: poolName,
-          subject: trialPoolSubject,
-          gradeLevel: gradeLevel,
-          institutionId: institution,
-          studentCount: 0,
-          defaultDurationMinutes: trialDurationMinutes,
-          isActive: false,
-          nowIso: _nowIso,
-        )
-        .id;
+  ({double earned, double projected, List<({String id, String title, double amount, bool earned})> lines})
+      _taskSalaryInMonth(int year, int month) {
+    var earned = 0.0;
+    var projected = 0.0;
+    final lines = <({String id, String title, double amount, bool earned})>[];
+    for (final task in repo.listCustomTasks()) {
+      final amount = task.payableSalary;
+      if (amount <= 0 || task.status == CustomTaskStatus.skipped) continue;
+      final at = DateTime.tryParse(task.scheduledAt)?.toLocal();
+      if (at == null || at.year != year || at.month != month) continue;
+      final done = task.status == CustomTaskStatus.done;
+      projected += amount;
+      if (done) earned += amount;
+      lines.add((id: task.id, title: task.title, amount: amount, earned: done));
+    }
+    lines.sort((a, b) => a.title.compareTo(b.title));
+    return (earned: earned, projected: projected, lines: lines);
+  }
+
+  void _insertTrialLesson({
+    required String sessionId,
+    required String studentName,
+    required String gradeLevel,
+    required String scheduledAt,
+    required String? institutionId,
+    required String notes,
+  }) {
+    final exists = repo.db.select(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trial_lessons'");
+    if (exists.isEmpty) return;
+    repo.db.execute(
+        'INSERT INTO trial_lessons(id, student_name, grade_level, scheduled_at, institution_id, '
+        'session_id, notes, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [
+          sessionId,
+          studentName,
+          gradeLevel,
+          scheduledAt,
+          institutionId,
+          sessionId,
+          notes,
+          'scheduled',
+          _nowIso,
+          _nowIso,
+        ]);
   }
 
   void _assertNoSameClassOverlap({

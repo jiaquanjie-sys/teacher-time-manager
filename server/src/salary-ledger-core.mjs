@@ -158,6 +158,9 @@ export function createRevisionIndex(revisions, events, scopeColumn = 'institutio
 }
 
 const byEffective = (a, b) => a.effective_from < b.effective_from ? -1 : a.effective_from > b.effective_from ? 1 : a.id < b.id ? -1 : 1;
+// 2026-12-06 是已确认的改版决定日。该日所在公历月仍按组完成，2027-01-01 起不再归组。
+export const groupDecisionDate = '2026-12-06';
+export const groupLastDate = '2026-12-31';
 
 /**
  * 机构在某日所属的计薪组（D20 的加入/移出历史）。机构没有任何成员事件时沿用 calculation_group_id；
@@ -175,9 +178,10 @@ export function createMembershipIndex(events, institutions) {
   return {
     resolve(institutionId, date) {
       if (!institutionId) return {groupId: null, conflict: false};
+      if (date > groupLastDate) return {groupId: null, conflict: false};
       const list = active.get(institutionId);
       if (!list) return {groupId: institutions.get(institutionId)?.calculation_group_id || null, conflict: false};
-      const upto = list.filter(e => e.effective_from <= date);
+      const upto = list.filter(e => e.effective_from <= date && !(e.action === 'join' && e.effective_from > groupDecisionDate));
       if (!upto.length) return {groupId: null, conflict: false};
       const last = upto.at(-1);
       if (upto.filter(e => e.effective_from === last.effective_from).length > 1) return {groupId: null, conflict: true};
@@ -324,7 +328,7 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
     const occurrence = frozenOccurrence(row, zone);
     const kind = row.lesson_type === 'trial' ? 'trial' : isRewardNote(row.notes) ? 'conversion_reward' : 'regular';
     const lesson = {
-      id: row.id, row, studentId: row.class_id, student, institutionId, rules: isRules(institutionId), occurrence, kind,
+      id: row.id, row, studentId: row.class_id || '', student, institutionId, rules: isRules(institutionId), occurrence, kind,
       noShow: snapshot.attendance === 'no_show',
       minutes: Number.isSafeInteger(row.duration_minutes) && row.duration_minutes >= 0 ? row.duration_minutes : null,
       gradeKey: (typeof snapshot.gradeLevel === 'string' && snapshot.gradeLevel) || student?.grade_level || null,
@@ -344,7 +348,7 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
       date: o.date, startTime: o.time, timezone: o.timezone, utc: o.key.utc,
       ...(lesson.institutionId ? {institutionId: lesson.institutionId} : {}),
       ...(group ? {groupId: group} : {}),
-      studentId: lesson.studentId,
+      studentId: lesson.studentId || `trial:${lesson.id}`,
       ...(lesson.gradeKey ? {gradeKey: lesson.gradeKey} : {}),
       ...(lesson.kind === 'trial' ? {trial: {kind: lesson.row.trial_kind || 'new_sign', converted: !!lesson.conversion}} : {}),
       ...(lesson.kind === 'conversion_reward' && rewardHours(lesson.row.notes) !== null ? {rewardHours: rewardHours(lesson.row.notes)} : {}),
@@ -380,10 +384,11 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
     const revision = priced[0].revision;
     const pkg = packageOf(revision);
     const ids = new Set(priced.map(l => l.id));
-    const studentIds = new Set(priced.map(l => l.studentId));
+    const engineStudentId = lesson => lesson.studentId || `trial:${lesson.id}`;
+    const studentIds = new Set(priced.map(engineStudentId));
     const batch = [];
     for (const lesson of lessons) {
-      if (!studentIds.has(lesson.studentId)) continue;
+      if (!studentIds.has(engineStudentId(lesson))) continue;
       if (ids.has(lesson.id)) batch.push({...lessonInput(lesson, revision), pricingKey: pricingKey(lesson), price: true});
       else if (lesson.kind === 'regular' && !lesson.noShow && lesson.minutes > 0) {
         const group = groupAt(lesson.institutionId, lesson.occurrence.date);
@@ -464,6 +469,9 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
     const r = resolvePeriod(groupIndex, groupId, lesson.occurrence.date);
     if (failed(r.status)) { problems.push({scope: 'period', calculationScope: 'group', scopeId: groupId, sessionId: lesson.id, code: periodProblemCode(r.status)}); continue; }
     if (r.status !== 'ok') continue;
+    // 已经开始的共同计薪周期仍按组计算。下一周期起改由各机构单独计算。
+    const openedThrough = asOf ?? new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+    if (r.window.start > openedThrough) continue;
     const key = `2\u0000${groupId}\u0000${r.revision.id}\u0000${r.window.key}`;
     if (!periodGroups.has(key)) periodGroups.set(key, {scope: 'group', scopeId: groupId, revision: r.revision, timezone: r.event.effective_timezone, window: r.window});
   }
@@ -549,16 +557,17 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
       if (handedTo && isRules(handedTo.institution_id)) sources.add(`conv:${lesson.id}`);
       continue;
     }
-    // 用户选了「不发奖励」的转化（结构化标记，或迁移来的备注「奖励禁用」）不交给规则包。
-    if (lesson.conversion.rewardEnabled === false || (lesson.row.notes ?? '').includes(REWARD_DISABLED)) continue;
+    // 扩科不发奖励。用户关闭奖励，或备注标了「奖励禁用」，也不交给规则包。
     const c = lesson.conversion;
+    if ((lesson.row.trial_kind ?? '') === 'expand' || c.rewardEnabled === false || (lesson.row.notes ?? '').includes(REWARD_DISABLED)) continue;
     const target = students.get(c.toClassId);
-    const utc = normalizeUtc(c.at);
-    if (!target || !utc || !isRules(target.institution_id)) continue;
+    if (!target || !isRules(target.institution_id)) continue;
+    // 奖励是这节试听之后的第一节正式课。排序用试听课上课时间，不用后来补记转化、
+    // 重建学生时写下的时间，否则已经上完的那节正式课会排到转化之前，奖励发不出来。
+    const utc = lesson.occurrence.key.utc;
     const id = `conv:${lesson.id}`;
     sources.add(id);
-    const timezone = validTimezone(c.timezone) ? c.timezone : zone;
-    const date = datePattern.test(c.localDate ?? '') ? c.localDate : localParts(utc, timezone).date;
+    const date = lesson.occurrence.date;
     const previous = stored.get(id);
     const context = previous ? objectOf(previous.pricing_context) : null;
     let revisionId = previous?.revision_id;

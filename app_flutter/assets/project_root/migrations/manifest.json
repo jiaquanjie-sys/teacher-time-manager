@@ -54,7 +54,15 @@
     "migrations/051_salary_adjustments_local_time.sql",
     "migrations/052_student_institution_events.sql",
     "migrations/053_archive_unused_institutions.sql",
-    "migrations/054_archive_inactive_institutions.sql", "migrations/055_custom_completed_colors.sql"
+    "migrations/054_archive_inactive_institutions.sql",
+    "migrations/055_custom_completed_colors.sql",
+    "migrations/056_common_daily_tasks.sql",
+    "migrations/057_task_salary.sql",
+    "migrations/058_keep_hidden_legacy_institutions.sql",
+    "migrations/059_institution_codes_and_rewards.sql",
+    "migrations/060_trial_without_class.sql",
+    "migrations/061_manual_amount_and_deletion_lock.sql",
+    "migrations/062_salary_reversals_and_adjustments.sql"
   ],
   "_comments": {
     "001": "M01 user-settings — register in migrations/ and append path here",

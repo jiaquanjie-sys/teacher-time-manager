@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
+import 'package:teacher_time_manager/modules/home/ui/app_color_picker_dialog.dart';
 
 class StudentColorPick {
   const StudentColorPick({
@@ -216,7 +217,6 @@ class _StudentColorDialogState extends State<_StudentColorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final hsv = HSVColor.fromColor(_current);
     return AlertDialog(
       title: Text(widget.title),
       actionsOverflowButtonSpacing: 0,
@@ -286,29 +286,14 @@ class _StudentColorDialogState extends State<_StudentColorDialog> {
                 ],
               ),
               const SizedBox(height: 12),
-              const Text('调色盘'),
-              _SliderRow(
-                label: '色相',
-                value: hsv.hue,
-                max: 360,
-                onChanged: (value) =>
-                    _setCurrent(hsv.withHue(value).toColor()),
+              Center(
+                child: ColorWheelPicker(
+                  color: _current,
+                  size: 200,
+                  onChanged: _setCurrent,
+                ),
               ),
-              _SliderRow(
-                label: '饱和',
-                value: hsv.saturation,
-                max: 1,
-                onChanged: (value) =>
-                    _setCurrent(hsv.withSaturation(value).toColor()),
-              ),
-              _SliderRow(
-                label: '明度',
-                value: hsv.value,
-                max: 1,
-                onChanged: (value) =>
-                    _setCurrent(hsv.withValue(value).toColor()),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TextField(
                 controller: _hex,
                 decoration: const InputDecoration(
@@ -405,32 +390,3 @@ class _Preview extends StatelessWidget {
   }
 }
 
-class _SliderRow extends StatelessWidget {
-  const _SliderRow({
-    required this.label,
-    required this.value,
-    required this.max,
-    required this.onChanged,
-  });
-
-  final String label;
-  final double value;
-  final double max;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(width: 36, child: Text(label, style: const TextStyle(fontSize: 12))),
-        Expanded(
-          child: Slider(
-            value: value.clamp(0, max),
-            max: max,
-            onChanged: onChanged,
-          ),
-        ),
-      ],
-    );
-  }
-}

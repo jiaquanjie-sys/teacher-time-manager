@@ -1,6 +1,7 @@
 import 'appearance_backdrop.dart';
 import 'dart:async';
 import 'package:teacher_time_manager/domain/services/workspace_changes.dart';
+import 'package:teacher_time_manager/domain/services/institution_deletion.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
 import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'dart:io';
@@ -144,6 +145,7 @@ class _AppShellState extends State<AppShell> {
     final declaredColumns = File(
         '${widget.bootstrap.dataDir}${Platform.pathSeparator}record-sync-columns.json');
     rulesFrameworkProbe = () => rulesFrameworkDeclaredBy(declaredColumns);
+    InstitutionDeletion.run(db, DateTime.now());
     StudentReclassificationService.studentMoveEventsDeclared = () =>
         syncTableDeclaredBy(declaredColumns, 'student_institution_events');
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -215,7 +217,6 @@ class _AppShellState extends State<AppShell> {
           reloadToken: _homeReloadToken,
           database: db,
           onOpenStats: () => setState(() => _section = AppSection.stats),
-          onOpenTutoring: () => setState(() => _section = AppSection.tutoring),
         ),
       AppSection.stats => StatsPage(database: db),
       AppSection.settings => SettingsPage(

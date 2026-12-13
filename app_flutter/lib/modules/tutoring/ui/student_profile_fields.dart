@@ -145,15 +145,24 @@ class _StudentProfileFieldsState extends State<StudentProfileFields> {
 
   @override
   Widget build(BuildContext context) {
-    final gap = widget.compact ? 4.0 : 8.0;
-    final style = widget.compact ? const TextStyle(fontSize: 12) : null;
+    final gap = widget.compact ? 3.0 : 8.0;
+    final style = widget.compact ? const TextStyle(fontSize: 11) : null;
     final decoration = InputDecoration(
       isDense: widget.compact,
-      border: const OutlineInputBorder(),
+      filled: true,
+      fillColor: const Color(0xFFFFFFFF),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(widget.compact ? 6 : 4),
+        borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(widget.compact ? 6 : 4),
+        borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+      ),
       contentPadding: widget.compact
-          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
           : null,
-      labelStyle: widget.compact ? const TextStyle(fontSize: 11) : null,
+      labelStyle: widget.compact ? const TextStyle(fontSize: 10) : null,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,7 +181,7 @@ class _StudentProfileFieldsState extends State<StudentProfileFields> {
           controller: _academic,
           style: style,
           minLines: 1,
-          maxLines: widget.compact ? 4 : 6,
+          maxLines: widget.compact ? 2 : 6,
           decoration: decoration.copyWith(labelText: '学生情况'),
           onChanged: (_) => _emit(),
         ),
@@ -181,7 +190,7 @@ class _StudentProfileFieldsState extends State<StudentProfileFields> {
           controller: _progress,
           style: style,
           minLines: 1,
-          maxLines: widget.compact ? 4 : 6,
+          maxLines: widget.compact ? 2 : 6,
           decoration: decoration.copyWith(labelText: '教学进度'),
           onChanged: (_) => _emit(),
         ),

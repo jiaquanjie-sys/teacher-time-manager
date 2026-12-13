@@ -21,6 +21,7 @@ import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/lesson_duration_field.dart';
+import 'package:teacher_time_manager/modules/tutoring/ui/rules_institution_dialogs.dart';
 
 class AiScheduleChat extends StatefulWidget {
   const AiScheduleChat({
@@ -44,13 +45,7 @@ class AiScheduleChat extends StatefulWidget {
 
 class _AiScheduleChatState extends State<AiScheduleChat> {
   final _input = TextEditingController();
-  final _turns = <({bool fromUser, String text, String? protocol})>[
-    (
-      fromUser: false,
-      text: '说学生和需求即可。需要课表时系统会按模型要的日期回传空档，你确认后才写入。',
-      protocol: null,
-    ),
-  ];
+  final _turns = <({bool fromUser, String text, String? protocol})>[];
   List<ResolvedScheduleDraft> _drafts = const [];
   var _busy = false;
   String? _error;
@@ -457,6 +452,11 @@ class _AiScheduleChatState extends State<AiScheduleChat> {
       return;
     }
     final targets = index == null ? List.of(_drafts) : [_drafts[index]];
+    if (targets.any((item) => item.existing == null)) {
+      if (!await ensureCanAddStudent(context, widget.tutoring.repo.db) || !mounted) {
+        return;
+      }
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -667,13 +667,6 @@ class _AiScheduleChatState extends State<AiScheduleChat> {
             Text('AI 排课',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              '先出草案，确认后才写入。不改、不删已有课。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: const Color(0xFF64748B)),
-            ),
             const SizedBox(height: 8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 220),

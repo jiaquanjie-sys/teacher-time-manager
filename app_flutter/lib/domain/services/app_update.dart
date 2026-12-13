@@ -8,6 +8,9 @@ import 'package:path/path.dart' as p;
 import 'update_trust.dart';
 import '../../data/remote/cloud_client.dart';
 
+/// 更新器确认可以接手后写入此文件，主程序看到后才退出。
+const updateReadyFileName = 'accepted.txt';
+
 bool safeUpdatePath(String path) {
   if (path.length > 200 || !RegExp(r'^[a-zA-Z0-9_./-]+$').hasMatch(path))
     return false;

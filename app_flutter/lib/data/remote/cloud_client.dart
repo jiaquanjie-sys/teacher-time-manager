@@ -2,6 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
+const protocolGeneration = '2026-12-06';
+
+String get devicePlatform {
+  if (Platform.isWindows) return 'windows';
+  if (Platform.isMacOS) return 'macos';
+  if (Platform.isAndroid) return 'android';
+  if (Platform.isIOS) return 'ios';
+  throw UnsupportedError('无法确认设备类别');
+}
+
 class CloudFailure implements Exception {
   CloudFailure(this.message, [this.status = 0]);
   final String message;
@@ -35,8 +45,20 @@ class CloudClient {
   int? schemaVersion;
   Map<String, dynamic>? offlineAuthorization;
   bool offlineReadOnly = false;
+  /// Byte size of the most recent successful or failed HTTP response body.
+  /// Used for startup diagnostics; never includes credentials.
+  int? lastResponseBytes;
+  String? _serverNow;
   Future<Map<String, dynamic>> request(String method, String path,
       [Map<String, dynamic>? payload]) async {
+    final writing = method != 'GET' && method != 'HEAD';
+    if (writing && _serverNow == null && token != null) {
+      try {
+        await _request('GET', '/health', null);
+      } catch (_) {
+        // Warm X-TTM-Server-Now when possible; the write still carries skew checks.
+      }
+    }
     try {
       return await _request(method, path, payload);
     } on HandshakeException {
@@ -73,6 +95,13 @@ class CloudClient {
         if (schemaVersion != null) {
           req.headers.set('X-TTM-Schema', '$schemaVersion');
         }
+        req.headers.set('X-TTM-Protocol', protocolGeneration);
+        req.headers.set('X-TTM-Platform', devicePlatform);
+        req.headers.set(
+            'X-TTM-Client-Now', '${DateTime.now().millisecondsSinceEpoch}');
+        if (_serverNow != null) {
+          req.headers.set('X-TTM-Server-Seen', _serverNow!);
+        }
         if (payload != null) {
           req.headers.contentType = ContentType.json;
           req.add(utf8.encode(jsonEncode(payload)));
@@ -83,6 +112,9 @@ class CloudClient {
           bytes.addAll(part);
           if (bytes.length > 21 * 1024 * 1024) throw CloudFailure('云端资料过大');
         }
+        lastResponseBytes = bytes.length;
+        final issued = res.headers.value('x-ttm-server-now');
+        if (issued != null && issued.isNotEmpty) _serverNow = issued;
         final result = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         if (res.statusCode >= 400) {
           throw CloudFailure(

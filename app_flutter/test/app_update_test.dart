@@ -12,6 +12,11 @@ void main() {
   UpdateManifest manifest() => UpdateManifest.verify(
       Map<String, dynamic>.from(fixture['envelope'] as Map),
       publicKey: fixture['publicKey'] as String);
+  test('running app build gates installation', () {
+    expect(() => ensureUpdateIncreases(61, 58), returnsNormally);
+    expect(() => ensureUpdateIncreases(61, 61), throwsStateError);
+    expect(() => ensureUpdateIncreases(59, 61), throwsStateError);
+  });
   test('signature and Windows path constraints reject unsafe updates', () {
     expect(manifest().build, 25);
     final corrupt = Map<String, dynamic>.from(fixture['envelope'] as Map)

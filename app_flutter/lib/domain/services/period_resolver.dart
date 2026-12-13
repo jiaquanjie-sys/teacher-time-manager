@@ -68,6 +68,15 @@ ResolvedPeriodBounds resolvePeriodBounds({
         start = parseDateOnly(semester.startDate);
         end = addCalendarDays(parseDateOnly(semester.endDate), 1);
       }
+    case StatsPeriodKind.year:
+      start = DateTime(anchor.year, 1, 1);
+      end = DateTime(anchor.year + 1, 1, 1);
+    case StatsPeriodKind.all:
+      start = DateTime(1970, 1, 1);
+      end = addCalendarDays(
+        DateTime(anchor.year, anchor.month, anchor.day),
+        1,
+      );
   }
 
   return ResolvedPeriodBounds(kind: period.kind, start: start, end: end);
@@ -75,5 +84,6 @@ ResolvedPeriodBounds resolvePeriodBounds({
 
 int periodDayCount(ResolvedPeriodBounds bounds) {
   final minutes = bounds.end.difference(bounds.start).inMinutes;
-  return (minutes / (24 * 60)).ceil().clamp(1, 366);
+  final days = (minutes / (24 * 60)).ceil();
+  return days < 1 ? 1 : days;
 }

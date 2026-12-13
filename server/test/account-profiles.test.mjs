@@ -11,7 +11,7 @@ test('phone registration, name collisions, email binding and profile changes pre
  await new Promise(resolve=>service.server.listen(0,'127.0.0.1',resolve));
  const base=`http://127.0.0.1:${service.server.address().port}`;
  async function call(path,input,token,method=input?'POST':'GET'){
-  const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:input?JSON.stringify(input):undefined});return {status:response.status,data:await response.json()};
+  const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(token?{Authorization:`Bearer ${token}`}:{})},body:input?JSON.stringify(input):undefined});return {status:response.status,data:await response.json()};
  }
  const password='long-user-password';
  try{
@@ -23,21 +23,26 @@ test('phone registration, name collisions, email binding and profile changes pre
   assert.equal((await call('/v1/register',{phone:'13800000001',realName:'李四',password})).status,409);
   assert.equal(service.db.prepare('SELECT count(*) n FROM users').get().n,1);
   assert.equal((await call('/v1/login',{identifier:'张三',password})).data.userId,a.data.userId);
-  assert.equal((await call('/v1/login',{identifier:'+86 138-0000-0001',password})).data.userId,a.data.userId);
+  const again=await call('/v1/login',{identifier:'+86 138-0000-0001',password});
+  assert.equal(again.data.userId,a.data.userId);
+  const token=again.data.token;
   const b=await call('/v1/register',{phone:'13800000002',realName:'张三',password});assert.equal(b.status,201);
   assert.equal((await call('/v1/login',{identifier:'张三',password})).status,409);
   const changes={phone:'13800000001',realName:'张三',email:'Alice@Example.com',password};
-  assert.equal((await call('/v1/profile',changes,a.data.token,'PUT')).data.email,'alice@example.com');
-  assert.equal((await call('/v1/login',{identifier:'ALICE@example.com',password})).data.userId,a.data.userId);
-  assert.equal((await call('/v1/profile',{...changes,phone:'13800000002'},a.data.token,'PUT')).status,409);
-  assert.equal((await call('/v1/profile',{...changes,password:'wrong-password'},a.data.token,'PUT')).status,403);
+  assert.equal((await call('/v1/profile',changes,token,'PUT')).data.email,'alice@example.com');
+  const emailed=await call('/v1/login',{identifier:'ALICE@example.com',password});
+  assert.equal(emailed.data.userId,a.data.userId);
+  let current=emailed.data.token;
+  assert.equal((await call('/v1/profile',{...changes,phone:'13800000002'},current,'PUT')).status,409);
+  assert.equal((await call('/v1/profile',{...changes,password:'wrong-password'},current,'PUT')).status,403);
   assert.equal((await call('/v1/profile',{...changes,phone:'13800000002',email:'alice@example.com'},b.data.token,'PUT')).status,409);
   assert.equal((await call('/v1/profile',null,b.data.token)).data.email,'');
   const pack={format:'teacher-time-manager-datapack',version:2,tables:{},files:{}};
-  assert.equal((await call('/v1/snapshot',{revision:0,pack},a.data.token,'PUT')).status,200);
-  assert.equal((await call('/v1/profile',{...changes,realName:'张小三',email:'new@example.com'},a.data.token,'PUT')).status,200);
-  assert.equal((await call('/v1/login',{identifier:'张小三',password})).data.userId,a.data.userId);
-  assert.equal((await call('/v1/snapshot',null,a.data.token)).data.revision,1);
+  assert.equal((await call('/v1/snapshot',{revision:0,pack},current,'PUT')).status,200);
+  assert.equal((await call('/v1/profile',{...changes,realName:'张小三',email:'new@example.com'},current,'PUT')).status,200);
+  const renamed=await call('/v1/login',{identifier:'张小三',password});
+  assert.equal(renamed.data.userId,a.data.userId);
+  assert.equal((await call('/v1/snapshot',null,renamed.data.token)).data.revision,1);
   assert.equal((await call('/v1/snapshot',null,b.data.token)).data.pack,null);
   assert.equal((await call('/v1/login',{identifier:'alice@example.com',password})).status,401);
   await createAdministrator(service.db,'owner','long-admin-password');
@@ -56,7 +61,7 @@ test('phone registration, name collisions, email binding and profile changes pre
 test('legacy email user completes profile without creating a new account or losing snapshots',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'ttm-old-profile-'));const service=createService({directory});
  await new Promise(resolve=>service.server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${service.server.address().port}`;
- async function call(path,input,token,method='POST'){const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:input?JSON.stringify(input):undefined});return {status:response.status,data:await response.json()};}
+ async function call(path,input,token,method='POST'){const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(token?{Authorization:`Bearer ${token}`}:{})},body:input?JSON.stringify(input):undefined});return {status:response.status,data:await response.json()};}
  try{
   const password='long-user-password';
   const first=(await call('/v1/register',{phone:'13800000003',realName:'旧用户',email:'old@example.com',password})).data;

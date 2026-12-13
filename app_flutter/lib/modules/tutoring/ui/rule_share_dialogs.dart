@@ -673,15 +673,30 @@ class _ShareImportDialogState extends State<_ShareImportDialog> {
         params: form.values());
   }
 
-  void _createInstitution() {
+  Future<void> _createInstitution() async {
     setState(() => _error = null);
+    final target = _targetWithParams();
+    if (target == null) return;
+    final client = widget.ui.client?.client;
+    if (client == null || client.token == null) {
+      setState(() => _error = '请登录并联网后再新建机构，机构编号由服务器分配');
+      return;
+    }
     try {
-      final target = _targetWithParams();
-      if (target == null) return;
-      _service.createInstitution(name: _name.text, target: target, grades: _grades);
-      setState(() => _done = '已新建机构「${_name.text.trim()}」，从本月 1 日起按「${_share!.name} ${target.version}」计薪');
+      final assigned = await client.request('POST', '/v1/institution-codes', {
+        'requestId': 'share-${_share?.code ?? _name.text}-${_name.text.hashCode}',
+        'name': _name.text.trim(),
+      });
+      if (!mounted) return;
+      _service.createInstitution(
+          id: assigned['instanceId'] as String,
+          publicCode: assigned['code'] as String,
+          name: _name.text,
+          target: target,
+          grades: _grades);
+      setState(() => _done = '已新建机构「${_name.text.trim()}」${assigned['code']}，从本月 1 日起按「${_share!.name} ${target.version}」计薪');
     } catch (e) {
-      setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = _message(e));
     }
   }
 

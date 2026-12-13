@@ -52,7 +52,7 @@ class CloudMembership extends ChangeNotifier {
     offline=true;
     _notifyIfChanged();
   }
-  bool get canWrite => entitled && !syncReadOnly && !updateReadOnly;
+  bool get canWrite => entitled && !offline && !syncReadOnly && !updateReadOnly;
   bool get entitled =>
       known &&
       !denied &&
@@ -71,6 +71,7 @@ class CloudMembership extends ChangeNotifier {
       return '会员已到期，资料仍可查看和导出';
     }
     if (elapsed.elapsed >= grace) return '离线授权已到期，请联网验证；已有资料和草稿仍保留';
+    if (offline) return '网络不可用，当前资料只读';
     final date = DateTime.fromMillisecondsSinceEpoch(expiresAt!).toLocal();
     return '${offline ? '暂时离线 · ' : ''}会员有效至 ${date.toString().split('.').first}';
   }

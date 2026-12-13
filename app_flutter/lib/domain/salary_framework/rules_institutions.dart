@@ -19,6 +19,7 @@ class RuleBindingInfo {
   const RuleBindingInfo({
     required this.institutionId,
     required this.institutionName,
+    required this.publicCode,
     required this.officialInstitutionId,
     required this.revision,
     required this.text,
@@ -28,6 +29,7 @@ class RuleBindingInfo {
 
   final String institutionId;
   final String institutionName;
+  final String publicCode;
   final String? officialInstitutionId;
 
   /// 机构最近写入的修订；没有修订时为 null（不应出现在规则模式机构上）。
@@ -151,6 +153,20 @@ class RuleUpdateOffer {
 /// 云端不支持规则框架时的统一提示。
 const rulesUnsupportedReason = '云端服务暂不支持规则机构，升级后可用';
 
+/// 还没有可用来录入新学生的规则机构。
+const newStudentNeedsRulesInstitutionMessage =
+    '请先创建或加入机构并绑定计薪规则，再添加学生。';
+const newStudentChooseRulesInstitutionMessage =
+    '请选择已绑定计薪规则的机构后再添加学生。';
+
+/// 服务器未声明规则框架，或规则机构无法确认可用。不得改挂旧机构。
+const rulesInstitutionUnconfirmedMessage =
+    '云端服务暂不支持规则机构，无法确认规则机构可用。$newStudentNeedsRulesInstitutionMessage';
+
+/// 指定了旧算法机构，或指定的机构尚未绑定可用规则。
+const newStudentLegacyInstitutionMessage =
+    '新学生只能关联已创建、有效且已绑定计薪规则的机构。';
+
 /// 规则框架同步必须由服务器声明的表与列（任务 06：bootstrap 下发、保存在 record-sync-columns.json）。
 const _requiredFrameworkSync = {
   'salary_institutions': ['calc_mode', 'official_institution_id', 'user_visible'],
@@ -204,12 +220,23 @@ class RulesInstitutionService {
   RulesFramework get rules => RulesFramework(db, now: _now);
 
   /// 会员到期、资料只读时不应用升级、不写参数（第十二节第 5 条）。
+  /// 只读也可能来自同步失败或账号停用。云端工作台会安装 [readOnlyExplanation]，
+  /// 没有安装时不把原因说成会员到期。
+  static String? Function()? readOnlyExplanation;
+
   bool get readOnly {
     try {
       return db.select('PRAGMA query_only').first.values.first == 1;
     } on SqliteException {
       return false;
     }
+  }
+
+  String? get readOnlyMessage {
+    if (!readOnly) return null;
+    final explained = readOnlyExplanation?.call();
+    if (explained != null && explained.trim().isNotEmpty) return explained.trim();
+    return '资料只读：不能修改机构规则或应用升级，已记金额照常显示';
   }
 
   static bool get frameworkSupported => rulesFrameworkProbe?.call() ?? false;
@@ -219,6 +246,47 @@ class RulesInstitutionService {
   /// 保证旧服务器上的新账号仍有可用机构。
   static List<SalaryInstitution> pickableInstitutions(AgendaRepository repo) =>
       repo.listSalaryInstitutions(visibleOnly: frameworkSupported);
+
+  /// 可以挂新学生的机构：已显示、规则模式，且当前修订的规则包能读到。
+  /// 服务器未声明规则框架时返回空列表，调用方不得改用旧机构。
+  static List<SalaryInstitution> usableForNewStudents(AgendaRepository repo) {
+    if (!frameworkSupported) return const [];
+    final service = RulesInstitutionService(repo.db);
+    return [
+      for (final item in repo.listSalaryInstitutions(visibleOnly: true))
+        if (item.rulesMode && _ruleBindingReady(service, item.id)) item,
+    ];
+  }
+
+  static bool _ruleBindingReady(RulesInstitutionService service, String id) {
+    final info = service.binding(id);
+    return info != null &&
+        info.revision != null &&
+        info.text != null &&
+        (info.problem == null || info.problem!.trim().isEmpty);
+  }
+
+  /// 新学生必须落到一所已绑定规则的机构。未指定时不回退到 inst-default。
+  /// 只有一所可用机构时采用它；有多所时必须由调用方指明。
+  static String requireForNewStudent(AgendaRepository repo, String? requested) {
+    if (!frameworkSupported) {
+      throw const AppException(rulesInstitutionUnconfirmedMessage);
+    }
+    final usable = usableForNewStudents(repo);
+    final id = requested?.trim() ?? '';
+    if (id.isEmpty) {
+      if (usable.length == 1) return usable.single.id;
+      if (usable.isEmpty) {
+        throw const AppException(newStudentNeedsRulesInstitutionMessage);
+      }
+      throw const AppException(newStudentChooseRulesInstitutionMessage);
+    }
+    if (usable.any((item) => item.id == id)) return id;
+    if (usable.isEmpty) {
+      throw const AppException(newStudentNeedsRulesInstitutionMessage);
+    }
+    throw const AppException(newStudentLegacyInstitutionMessage);
+  }
 
   /// 首次录入学生或课次前必须先加入官方机构或创建绑定规则包的自定义机构（第九节第五部分）。
   /// 服务器不支持规则框架时不引导，沿用旧算法流程。
@@ -250,10 +318,19 @@ class RulesInstitutionService {
       ];
 
   RuleBindingInfo? binding(String institutionId) {
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_institutions)'))
+        row['name'] as String
+    };
+    final codeSql = columns.contains('public_code') ? 'public_code' : "'' AS public_code";
+    final deletionSql = columns.contains('deletion_state')
+        ? "COALESCE(deletion_state, '') AS deletion_state"
+        : "'' AS deletion_state";
     final rows = db.select(
-        'SELECT id, name, official_institution_id FROM salary_institutions WHERE id = ?',
+        'SELECT id, name, official_institution_id, $codeSql, $deletionSql FROM salary_institutions WHERE id = ?',
         [institutionId]);
     if (rows.isEmpty) return null;
+    final deleted = rows.first['deletion_state'] == 'completed';
     final rf = rules;
     final revision = rf.latestRevision(institutionId);
     String? text;
@@ -283,7 +360,8 @@ class RulesInstitutionService {
     }
     return RuleBindingInfo(
       institutionId: institutionId,
-      institutionName: rows.first['name'] as String,
+      institutionName: deleted ? '已删除机构' : rows.first['name'] as String,
+      publicCode: deleted ? '' : (rows.first['public_code'] as String? ?? '').trim(),
       officialInstitutionId: rows.first['official_institution_id'] as String?,
       revision: revision,
       text: text,
@@ -498,9 +576,8 @@ class RulesInstitutionService {
   }
 
   void _requireWritable() {
-    if (readOnly) {
-      throw const AppException('会员已到期，资料只读：不能修改规则或应用升级，已记金额照常显示');
-    }
+    final message = readOnlyMessage;
+    if (message != null) throw AppException(message);
   }
 
   void _requireFramework() {
@@ -557,8 +634,10 @@ class RulesInstitutionService {
   }
 
   /// 新建规则模式机构（加入官方机构或自定义机构），从本月 1 日起按规则计薪（D26 绑定当月 1 日）。
-  /// 加入文小星、睿学时复用未被引用、已隐藏的内置种子行（D25）。
+  /// 不再复用隐藏的 inst-default / inst-ruixue。界面新建时应传入服务器分配的编号。
   String createInstitution({
+    String? id,
+    String? publicCode,
     required String name,
     String? officialInstitutionId,
     required RuleTarget target,
@@ -572,37 +651,37 @@ class RulesInstitutionService {
     requireInstitutionPackage(target.text);
     validateParams(target.text, target.params);
     validateGradeCoverage(target.text, target.params, grades);
-    final seed = switch (officialInstitutionId) {
-      'wenxiaoxing' => 'inst-default',
-      'ruixue' => 'inst-ruixue',
-      _ => null,
-    };
-    late String id;
+    late String institutionId;
     _transaction(() {
-      final reusable = seed != null &&
-          db.select(
-              "SELECT 1 FROM salary_institutions WHERE id = ? AND user_visible = 0 AND calc_mode = 'legacy' "
-              'AND NOT EXISTS (SELECT 1 FROM tutoring_classes WHERE institution_id = ?) '
-              'AND NOT EXISTS (SELECT 1 FROM tutoring_sessions WHERE institution_id = ?) '
-              'AND NOT EXISTS (SELECT 1 FROM salary_records r JOIN tutoring_sessions s ON s.id = r.session_id '
-              '  JOIN tutoring_classes c ON c.id = s.class_id WHERE c.institution_id = ?)',
-              [seed, seed, seed, seed]).isNotEmpty;
       final now = _nowIso;
-      if (reusable) {
-        id = seed;
+      final assigned = id?.trim() ?? '';
+      final code = publicCode?.trim() ?? '';
+      if (assigned.isEmpty && code.isNotEmpty) {
+        throw const AppException('请登录并联网后再新建机构，机构编号由服务器分配');
+      }
+      institutionId = assigned.isNotEmpty
+          ? assigned
+          : 'inst-${_now().millisecondsSinceEpoch}-${_hex(3)}';
+      if (db.select('SELECT 1 FROM salary_institutions WHERE id = ?', [institutionId]).isNotEmpty) {
+        throw const AppException('该机构已存在，不能重复建立');
+      }
+      final hasCode = db
+          .select('PRAGMA table_info(salary_institutions)')
+          .any((row) => row['name'] == 'public_code');
+      if (hasCode) {
         db.execute(
-            "UPDATE salary_institutions SET calc_mode = 'rules', user_visible = 1, official_institution_id = ?, updated_at = ? WHERE id = ?",
-            [officialInstitutionId, now, id]);
+            'INSERT INTO salary_institutions (id, name, teacher_name, is_default, created_at, updated_at, '
+            "calc_mode, user_visible, official_institution_id, public_code) VALUES (?, ?, '', 0, ?, ?, 'rules', 1, ?, ?)",
+            [institutionId, trimmed, now, now, officialInstitutionId, publicCode]);
       } else {
-        id = 'inst-${_now().millisecondsSinceEpoch}-${_hex(3)}';
         db.execute(
             'INSERT INTO salary_institutions (id, name, teacher_name, is_default, created_at, updated_at, '
             "calc_mode, user_visible, official_institution_id) VALUES (?, ?, '', 0, ?, ?, 'rules', 1, ?)",
-            [id, trimmed, now, now, officialInstitutionId]);
+            [institutionId, trimmed, now, now, officialInstitutionId]);
       }
-      _writeGrades(id, grades);
+      _writeGrades(institutionId, grades);
       rules.applyRuleRevision(
-          institutionId: id,
+          institutionId: institutionId,
           packageId: target.packageId,
           version: target.version,
           packageSource: target.source,
@@ -613,7 +692,7 @@ class RulesInstitutionService {
           reason: officialInstitutionId == null ? '新建自定义机构' : '加入官方机构');
     });
     CustomFieldService(db, now: _now).syncDefinitions();
-    return id;
+    return institutionId;
   }
 
   void _writeGrades(String institutionId, List<({String key, String label})> grades) {
@@ -758,4 +837,37 @@ class RulesInstitutionService {
     }
     return offers;
   }
+}
+
+/// 机构规则编辑被拒绝时的说明。同步未恢复优先于会员状态，避免会员有效时仍显示到期。
+String institutionRulesReadOnlyMessage({
+  required bool updateDownload,
+  required bool authRequired,
+  required bool syncBlocked,
+  required String syncDetail,
+  required bool suspended,
+  required bool membershipKnown,
+  required bool membershipDenied,
+  required bool membershipExpired,
+  required bool membershipMissing,
+  required bool offlineGraceExpired,
+}) {
+  const kept = '已记金额照常显示';
+  if (updateDownload) {
+    return '正在下载必须安装的更新，资料只读：不能修改机构规则，$kept';
+  }
+  if (authRequired) return '登录已失效，资料只读：请重新登录后再修改机构规则';
+  if (syncBlocked) {
+    final detail = syncDetail.trim();
+    if (detail.isEmpty) return '同步尚未恢复，资料只读：不能修改机构规则，$kept';
+    return '同步尚未恢复，资料只读：不能修改机构规则。$detail';
+  }
+  if (suspended) return '账号已停用，资料只读：不能修改机构规则，请联系管理员。$kept';
+  if (!membershipKnown || membershipDenied) {
+    return '会员状态尚未验证，资料只读：请联网刷新后再修改机构规则';
+  }
+  if (membershipMissing) return '尚未开通会员，资料只读：请兑换授权码后再修改机构规则';
+  if (membershipExpired) return '会员已到期，资料只读：不能修改机构规则或应用升级，$kept';
+  if (offlineGraceExpired) return '离线授权已到期，资料只读：请联网验证后再修改机构规则';
+  return '资料只读：不能修改机构规则或应用升级，$kept';
 }

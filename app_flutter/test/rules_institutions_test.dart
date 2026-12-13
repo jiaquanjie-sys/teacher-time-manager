@@ -61,6 +61,7 @@ void main() {
   tearDown(() async {
     officialRuleCache = null;
     rulesFrameworkProbe = null;
+    RulesInstitutionService.readOnlyExplanation = null;
     db.dispose();
     await server.close();
     temp.deleteSync(recursive: true);
@@ -94,6 +95,23 @@ void main() {
 
   int? fen(String sessionId) =>
       RulesFramework(db, now: () => now).sessionSalaries()[sessionId]?.previewFen;
+
+  test('a public code without a server instance id cannot create an institution', () async {
+    final target = await official(wxx, '1.0.0');
+    expect(
+      () => service.createInstitution(
+        publicCode: 'ABCDEFGH',
+        name: '文小星',
+        target: target,
+        grades: const [(key: 'senior_1', label: '高一')],
+      ),
+      throwsA(isA<AppException>().having(
+        (error) => error.message,
+        'message',
+        '请登录并联网后再新建机构，机构编号由服务器分配',
+      )),
+    );
+  });
 
   test('failed pending grade batch cannot subtract completed salary', () async {
     final target = await official(wxx, '1.0.0');
@@ -181,7 +199,7 @@ void main() {
   });
 
   test('moving students to new rules preserves historical overtime and institution totals', () async {
-    final student=tutoring.upsertStudent(name:'历史学生',subject:'数学',gradeLevel:'senior_1',institutionId:'inst-default');
+    final student=repo.upsertClass(name:'历史学生',subject:'数学',gradeLevel:'senior_1',institutionId:'inst-default',nowIso:now.toIso8601String());
     final session=lesson(student.id,'2026-10-20T02:00:00.000Z',minutes:120);
     db.execute("UPDATE tutoring_sessions SET institution_id='inst-default' WHERE id=?",[session.id]);
     db.execute("UPDATE salary_institutions SET overtime_bonus_enabled=1,overtime_bonus_per_hour=10,monthly_hour_quota=1,overtime_bonus_scope='excess_only' WHERE id='inst-default'");
@@ -217,15 +235,15 @@ void main() {
   });
 
   test('inactive builtin students and unaffiliated negotiated students do not block archive', () {
-    final old = tutoring.upsertStudent(name:'历史学生',subject:'数学',gradeLevel:'senior_1',institutionId:'inst-default');
-    tutoring.upsertStudent(name:'议价学生',subject:'数学',gradeLevel:'senior_1',customHourlyRate:100);
+    final old = repo.upsertClass(name:'历史学生',subject:'数学',gradeLevel:'senior_1',institutionId:'inst-default',nowIso:now.toIso8601String());
+    repo.upsertClass(name:'议价学生',subject:'数学',gradeLevel:'senior_1',customHourlyRate:100,nowIso:now.toIso8601String());
     db.execute('UPDATE tutoring_classes SET is_active=0 WHERE id=?',[old.id]);
     repo.deleteSalaryInstitution('inst-default');
     expect(repo.listSalaryInstitutions(visibleOnly:true).any((i)=>i.id=='inst-default'),isFalse);
     expect(repo.classById(old.id),isNotNull);
   });
 
-  test('a new account must join an institution first; joining reuses the hidden seed and prices lessons',
+  test('a new account must join an institution first; joining does not reuse the hidden seed',
       () async {
     expect(RulesInstitutionService.needsOnboarding(db), isTrue);
     expect(repo.listSalaryInstitutions(visibleOnly: true), isEmpty, reason: '新账号不显示文小星、睿学');
@@ -238,13 +256,14 @@ void main() {
         officialInstitutionId: 'wenxiaoxing',
         target: target,
         grades: RulesInstitutionService.defaultGrades(ruleParamDecls(target.text)));
-    expect(id, 'inst-default');
+    expect(id, isNot('inst-default'));
+    expect(db.select("SELECT user_visible FROM salary_institutions WHERE id='inst-default'").single['user_visible'], 0);
     expect(RulesInstitutionService.needsOnboarding(db), isFalse);
     final visible = repo.listSalaryInstitutions(visibleOnly: true);
     expect(visible.map((i) => [i.id, i.calcMode]), [
-      ['inst-default', 'rules']
+      [id, 'rules']
     ]);
-    expect(db.select("SELECT official_institution_id FROM salary_institutions WHERE id='inst-default'")
+    expect(db.select('SELECT official_institution_id FROM salary_institutions WHERE id=?', [id])
         .single['official_institution_id'], 'wenxiaoxing');
     expect(
         [for (final r in db.select('SELECT stage, effective_from FROM institution_rule_effective_events ORDER BY stage')) [r['stage'], r['effective_from']]],
@@ -407,8 +426,32 @@ void main() {
         grades: const [(key: 'senior_1', label: '高一')]);
     db.execute('PRAGMA query_only = 1');
     expect(service.readOnly, isTrue);
+    expect(service.readOnlyMessage, isNot(contains('会员已到期')));
     expect(() => service.apply(institutionId: id, target: target, choice: RuleEffectiveChoice.monthStart),
-        throwsA(isA<AppException>().having((e) => e.message, 'message', contains('只读'))));
+        throwsA(isA<AppException>().having((e) => e.message, 'message', allOf(contains('资料只读'), isNot(contains('会员已到期'))))));
+    RulesInstitutionService.readOnlyExplanation = () => institutionRulesReadOnlyMessage(
+        updateDownload: false, authRequired: false, syncBlocked: true,
+        syncDetail: '尚未保存到云端：关联资料不完整（错误代码：CLOUD_422）',
+        suspended: false, membershipKnown: true, membershipDenied: false,
+        membershipExpired: false, membershipMissing: false, offlineGraceExpired: false);
+    expect(service.readOnlyMessage, contains('同步尚未恢复'));
+    expect(service.readOnlyMessage, isNot(contains('会员已到期')));
+    RulesInstitutionService.readOnlyExplanation = () => institutionRulesReadOnlyMessage(
+        updateDownload: false, authRequired: false, syncBlocked: false, syncDetail: '',
+        suspended: true, membershipKnown: true, membershipDenied: false,
+        membershipExpired: false, membershipMissing: false, offlineGraceExpired: false);
+    expect(service.readOnlyMessage, contains('账号已停用'));
+    RulesInstitutionService.readOnlyExplanation = () => institutionRulesReadOnlyMessage(
+        updateDownload: false, authRequired: false, syncBlocked: false, syncDetail: '',
+        suspended: false, membershipKnown: false, membershipDenied: false,
+        membershipExpired: false, membershipMissing: false, offlineGraceExpired: false);
+    expect(service.readOnlyMessage, contains('尚未验证'));
+    RulesInstitutionService.readOnlyExplanation = () => institutionRulesReadOnlyMessage(
+        updateDownload: false, authRequired: false, syncBlocked: false, syncDetail: '',
+        suspended: false, membershipKnown: true, membershipDenied: false,
+        membershipExpired: true, membershipMissing: false, offlineGraceExpired: false);
+    expect(service.readOnlyMessage, contains('会员已到期'));
+    RulesInstitutionService.readOnlyExplanation = null;
     db.execute('PRAGMA query_only = 0');
   });
 

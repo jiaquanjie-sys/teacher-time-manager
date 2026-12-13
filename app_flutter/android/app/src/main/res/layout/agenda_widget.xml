@@ -1,8 +1,71 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_background">
-    <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="今日安排" android:textSize="16sp" android:textStyle="bold" android:textColor="#176B61" />
-    <TextView android:id="@+id/widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="15sp" android:textStyle="bold" android:textColor="#152C28" android:maxLines="2" android:ellipsize="end" />
-    <TextView android:id="@+id/widget_row1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="13sp" android:textColor="#314944" android:maxLines="2" android:ellipsize="end" />
-    <TextView android:id="@+id/widget_row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="13sp" android:textColor="#314944" android:maxLines="2" android:ellipsize="end" />
-    <TextView android:id="@+id/widget_row3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="13sp" android:textColor="#314944" android:maxLines="2" android:ellipsize="end" />
-    <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textSize="11sp" android:textColor="#607570" android:maxLines="1" android:ellipsize="end" />
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background">
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="今日安排"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:textColor="#176B61"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/widget_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textSize="12sp"
+        android:textColor="#607570"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <LinearLayout
+        android:id="@+id/widget_days"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView android:id="@+id/widget_d1" style="@style/WidgetDay" />
+        <TextView android:id="@+id/widget_d2" style="@style/WidgetDay" />
+        <TextView android:id="@+id/widget_d3" style="@style/WidgetDay" />
+        <TextView android:id="@+id/widget_d4" style="@style/WidgetDay" />
+        <TextView android:id="@+id/widget_d5" style="@style/WidgetDay" />
+        <TextView android:id="@+id/widget_d6" style="@style/WidgetDay" />
+        <TextView android:id="@+id/widget_d7" style="@style/WidgetDay" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/widget_row1" style="@style/WidgetRow" />
+    <TextView android:id="@+id/widget_row2" style="@style/WidgetRow" />
+    <TextView android:id="@+id/widget_row3" style="@style/WidgetRow" />
+    <TextView android:id="@+id/widget_row4" style="@style/WidgetRow" />
+
+    <TextView
+        android:id="@+id/widget_pay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="#152C28"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="11sp"
+        android:textColor="#607570"
+        android:maxLines="2"
+        android:ellipsize="end" />
 </LinearLayout>

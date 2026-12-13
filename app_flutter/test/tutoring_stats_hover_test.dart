@@ -33,22 +33,21 @@ void main() {
     ))));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: const Offset(600, 700));
-    final cell = tester.getRect(find.text('月总量薪资'));
+    final cell = tester.getRect(find.text('已上总额'));
     await mouse.moveTo(cell.center);
     await tester.pump();
-    expect(find.text('月总量薪资明细'), findsOneWidget);
+    expect(find.text('已上总额明细'), findsOneWidget);
     // The panel ends at x=900: pause halfway across the eight-pixel gap.
     await mouse.moveTo(Offset(904, cell.center.dy));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('月总量薪资明细'), findsOneWidget);
-    await mouse.moveTo(tester.getCenter(find.text('月总量薪资明细')));
+    expect(find.text('已上总额明细'), findsOneWidget);
+    await mouse.moveTo(tester.getCenter(find.text('已上总额明细')));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('月总量薪资明细'), findsOneWidget);
+    expect(find.text('已上总额明细'), findsOneWidget);
     await mouse.moveTo(const Offset(600, 700));
     await tester.pump(const Duration(milliseconds: 150));
-    expect(find.text('月总量薪资明细'), findsNothing);
+    expect(find.text('已上总额明细'), findsNothing);
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox());
   });
 }
-

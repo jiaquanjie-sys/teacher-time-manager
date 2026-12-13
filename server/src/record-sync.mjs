@@ -2,6 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { validatePack } from './data-transfers.mjs';
+import { compareField, ProtocolError } from './protocol-session.mjs';
+import { groupDecisionDate } from './salary-ledger-core.mjs';
+import { assertInstitutionWrite } from './institution-deletion.mjs';
 import { syncSchema } from './sync-schema.mjs';
 import { installSalaryLedger, recomputeSalary, salaryDue, serverOwnedTables, diagnose, settleSalary, confirmSalaryCorrection,
   salaryLedgerState, openSuggestions } from './salary-ledger.mjs';
@@ -37,10 +40,26 @@ export function recordKey(table, row) {
 export function installRecordSync(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sync_accounts(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,generation TEXT NOT NULL,cursor INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS sync_records(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,table_name TEXT NOT NULL,record_key TEXT NOT NULL,version INTEGER NOT NULL,payload TEXT,PRIMARY KEY(user_id,table_name,record_key));
+    CREATE TABLE IF NOT EXISTS sync_records(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,table_name TEXT NOT NULL,record_key TEXT NOT NULL,version INTEGER NOT NULL,payload TEXT,field_stamps TEXT,PRIMARY KEY(user_id,table_name,record_key));
     CREATE TABLE IF NOT EXISTS sync_receipts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,operation_id TEXT NOT NULL,digest TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(user_id,operation_id));
     CREATE TABLE IF NOT EXISTS sync_changes(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,cursor INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(user_id,cursor));
+    CREATE TABLE IF NOT EXISTS field_change_audit(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      operation_id TEXT NOT NULL,
+      table_name TEXT NOT NULL,
+      record_key TEXT NOT NULL,
+      field_name TEXT NOT NULL,
+      before_value TEXT,
+      after_value TEXT,
+      device_class TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      received_at INTEGER NOT NULL,
+      reason TEXT NOT NULL
+    );
   `);
+  const recordColumns = db.prepare('PRAGMA table_info(sync_records)').all().map(column => column.name);
+  if (!recordColumns.includes('field_stamps')) db.exec('ALTER TABLE sync_records ADD COLUMN field_stamps TEXT');
   installSalaryLedger(db);
 }
 // Salary recomputation options per database: tests inject a clock or limiter, or turn it off.
@@ -74,10 +93,10 @@ export function bootstrapSync(db, id, input, view=current) {
       db.prepare('INSERT INTO sync_accounts VALUES(?,?,0)').run(id,generation);
       const pack = snapshot ? JSON.parse(snapshot.payload) : null;
       for (const table of syncTables) for (const row of pack?.tables?.[table] ?? []) {
-        db.prepare('INSERT INTO sync_records VALUES(?,?,?,?,?)').run(id,table,recordKey(table,row),1,encode(sharedRow(table,row)));
+        db.prepare('INSERT INTO sync_records(user_id,table_name,record_key,version,payload) VALUES(?,?,?,?,?)').run(id,table,recordKey(table,row),1,encode(sharedRow(table,row)));
       }
       const curriculum=pack?.files?.['lesson-feedback-curriculum.json'];
-      if(curriculum) db.prepare('INSERT INTO sync_records VALUES(?,?,?,?,?)').run(id,'sync_resources','["lesson-feedback-curriculum.json"]',1,encode({name:'lesson-feedback-curriculum.json',content:JSON.stringify(curriculum)}));
+      if(curriculum) db.prepare('INSERT INTO sync_records(user_id,table_name,record_key,version,payload) VALUES(?,?,?,?,?)').run(id,'sync_resources','["lesson-feedback-curriculum.json"]',1,encode({name:'lesson-feedback-curriculum.json',content:JSON.stringify(curriculum)}));
       state = {generation,cursor:0};
     }
     const baseRevision=input.baseRevision ?? input.revision;
@@ -107,11 +126,43 @@ export function pullSync(db,id,input,view=current) {
   }
   // A change entry is an entire atomic group: pagination never splits it.
   const rows = db.prepare('SELECT cursor,payload FROM sync_changes WHERE user_id=? AND cursor>? ORDER BY cursor LIMIT 30').all(id,input.cursor);
+  const snapshot = db.prepare('SELECT revision FROM snapshots WHERE user_id=?').get(id);
+  // keys/columns/schema let incremental clients refresh capture without a full bootstrap.
+  // Older clients ignore these fields.
   return {generation:state.generation,cursor:rows.at(-1)?.cursor ?? input.cursor,
     hasMore:(rows.at(-1)?.cursor ?? input.cursor)<state.cursor,
+    revision:snapshot?.revision ?? 0,
+    keys:Object.fromEntries(Object.entries(syncKeys).filter(([t]) => view.knows(t))),
+    schema:view.schema,
+    columns:Object.fromEntries(Object.entries(syncColumns).filter(([t]) => view.knows(t)).map(([t,cs]) => [t, view.visibleColumns(t,cs)])),
     changes:rows.map(r=>{const change=JSON.parse(r.payload);return {cursor:r.cursor,...change,records:visible(view,change.records)};})};
 }
-export function pushSync(db,id,input,now,view=current) {
+export function completeLesson(db,id,input,now,deviceClass=null,view=current,writerId=null) {
+  if (typeof input?.operationId !== 'string' || !/^[a-zA-Z0-9_-]{16,100}$/.test(input.operationId)
+      || input.record?.table !== 'tutoring_sessions' || input.record?.row?.status !== 'completed') {
+    throw failure('记课操作格式无效');
+  }
+  return transaction(db, () => {
+    const state = account(db,id,input.generation);
+    const digest = hash(input);
+    const receipt = db.prepare('SELECT * FROM sync_receipts WHERE user_id=? AND operation_id=?').get(id,input.operationId);
+    if (receipt) {
+      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409);
+      return reply(view,JSON.parse(receipt.result));
+    }
+    const {conflicts, accepted} = acceptRecords(db,id,[input.record],view,deviceClass,writerId);
+    if (conflicts.length) throw new ProtocolError(409, '云端资料已变化，本次记课没有保存', 'E_LESSON_CONFLICT');
+    const {cursor,revision} = writeChange(db,id,state,accepted,input.operationId,now,view.schema);
+    const salary = afterAccepted(db,id,now,accepted);
+    if (salary?.status === 'deferred') throw new ProtocolError(409, '记课金额暂时无法确认，本次记课没有保存', 'E_LESSON_UNPRICED');
+    const result = {generation:state.generation,cursor,revision,records:accepted,operationId:input.operationId};
+    if (salary) result.salary = salary;
+    db.prepare('INSERT INTO sync_receipts VALUES(?,?,?,?)').run(id,input.operationId,digest,JSON.stringify(result));
+    db.prepare('INSERT INTO user_activity(user_id,snapshot_updated) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET snapshot_updated=excluded.snapshot_updated').run(id,now);
+    return reply(view,result);
+  });
+}
+export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=null) {
   if (typeof input.operationId !== 'string' || !/^[a-zA-Z0-9_-]{16,100}$/.test(input.operationId)
       || !Array.isArray(input.records) || !input.records.length || input.records.length > 10000) throw failure('同步操作格式无效');
   return transaction(db, () => {
@@ -122,12 +173,12 @@ export function pushSync(db,id,input,now,view=current) {
       if (receipt.digest !== digest) throw failure('重复操作内容不一致',409);
       return reply(view,JSON.parse(receipt.result));
     }
-    const {conflicts, accepted, derived} = acceptRecords(db,id,input.records,view);
+    const {conflicts, accepted, derived} = acceptRecords(db,id,input.records,view,deviceClass,writerId);
     if (conflicts.length) return reply(view,{conflicts,generation:state.generation});
     if (derived.length) diagnose(db,id,'client_derived_rows',{operationId:input.operationId,records:derived},now);
     const {cursor,revision} = writeChange(db,id,state,accepted,input.operationId,now,view.schema);
     const result = {generation:state.generation,cursor,revision,records:accepted,operationId:input.operationId};
-    const salary = afterAccepted(db,id,now);
+    const salary = afterAccepted(db,id,now,accepted);
     if (salary) result.salary = salary;
     db.prepare('INSERT INTO sync_receipts VALUES(?,?,?,?)').run(id,input.operationId,digest,JSON.stringify(result));
     db.prepare('INSERT INTO user_activity(user_id,snapshot_updated) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET snapshot_updated=excluded.snapshot_updated').run(id,now);
@@ -155,7 +206,70 @@ export function commitMigrationRecords(db,id,{generation,records,operationId},no
 }
 export const migrationReply = (view,result) => reply(view,result);
 export const syncTransaction = transaction;
-function acceptRecords(db,id,records,view) {
+const fieldGroups = [
+  ['start', 'end'],
+  ['scheduled_at', 'actual_start', 'actual_end'],
+];
+
+export function mergeStampedFields(storedRow, sent, storedStampsJson, incomingStamps, deviceClass, writerId) {
+  if (deviceClass !== 'pc' && deviceClass !== 'phone') {
+    throw new ProtocolError(400, '无法确认设备类别', 'E_DEVICE_CLASS');
+  }
+  if (typeof writerId !== 'string' || !writerId) {
+    throw new ProtocolError(400, '无法确认修改来源', 'E_WRITER');
+  }
+  const storedStamps = storedStampsJson ? JSON.parse(storedStampsJson) : {};
+  const next = storedRow ? { ...storedRow } : { ...sent };
+  const stamps = { ...storedStamps };
+  const changes = [];
+  for (const [field, stamp] of Object.entries(incomingStamps)) {
+    if (!stamp || !Number.isSafeInteger(stamp.updatedAt)) {
+      throw new ProtocolError(400, '缺少字段修改时间', 'E_FIELD_STAMP');
+    }
+    const incoming = { value: sent?.[field], updatedAt: stamp.updatedAt, deviceClass, writerId };
+    const previous = stamps[field];
+    if (!previous) {
+      next[field] = incoming.value;
+      stamps[field] = { updatedAt: incoming.updatedAt, deviceClass, writerId };
+      changes.push({ field, before: null, after: incoming.value, deviceClass, updatedAt: incoming.updatedAt, reason: 'first' });
+      continue;
+    }
+    const winner = compareField(
+      { value: storedRow ? storedRow[field] : undefined, updatedAt: previous.updatedAt, deviceClass: previous.deviceClass, writerId: previous.writerId },
+      incoming,
+    );
+    next[field] = winner.value;
+    stamps[field] = { updatedAt: winner.updatedAt, deviceClass: winner.deviceClass, writerId: winner.writerId };
+    const before = storedRow ? storedRow[field] : null;
+    if (before !== winner.value) {
+      const reason = winner.updatedAt === previous.updatedAt && winner.deviceClass === 'pc' && previous.deviceClass !== 'pc'
+        ? 'pc_tie'
+        : winner.updatedAt > previous.updatedAt ? 'newer' : 'kept';
+      changes.push({ field, before, after: winner.value, deviceClass: winner.deviceClass, updatedAt: winner.updatedAt, reason });
+    }
+  }
+  for (const group of fieldGroups) {
+    if (!group.some(name => Object.prototype.hasOwnProperty.call(incomingStamps, name))) continue;
+    const present = group.map(name => stamps[name]).filter(Boolean);
+    if (present.length < 2) continue;
+    if (present.some(item => item.writerId !== present[0].writerId)) {
+      throw new ProtocolError(409, '开始和结束时间不能拆开合并', 'E_FIELD_GROUP');
+    }
+  }
+  return { row: next, stamps, changes };
+}
+function closedGroupWrite(table, incoming, old) {
+  if (!incoming) return false;
+  if (table === 'salary_group_membership_events' && incoming.action === 'join') {
+    return typeof incoming.effective_from !== 'string' || incoming.effective_from > groupDecisionDate;
+  }
+  if (table === 'salary_calculation_groups' && (!old || old.payload == null)) {
+    const created = typeof incoming.created_at === 'string' ? incoming.created_at.slice(0, 10) : '';
+    return !created || created > groupDecisionDate;
+  }
+  return false;
+}
+function acceptRecords(db,id,records,view,deviceClass=null,writerId=null) {
     if (!Array.isArray(records) || !records.length || records.length > 10000) throw failure('同步操作格式无效');
     const seen = new Set(), conflicts = [], accepted = [], derived = [];
     for (const item of records) {
@@ -177,27 +291,73 @@ function acceptRecords(db,id,records,view) {
       const version = old?.version ?? 0;
       // A column the client did not send is one it does not know (older schema,
       // stale capture trigger, or dropped above); keep the stored value.
-      const incoming = sent && row ? {...row,...sent} : sent;
+      let incoming = sent && row ? {...row,...sent} : sent;
+      let stamps = null;
+      let changes = [];
+      if (sent && item.stamps && typeof item.stamps === 'object' && !Array.isArray(item.stamps)) {
+        try {
+          const merged = mergeStampedFields(row, sent, old?.field_stamps ?? null, item.stamps, deviceClass, writerId);
+          incoming = merged.row;
+          stamps = merged.stamps;
+          changes = merged.changes;
+        } catch (error) {
+          if (error instanceof ProtocolError && (error.code === 'E_FIELD_TIE' || error.code === 'E_FIELD_GROUP')) {
+            conflicts.push({table:item.table,key:item.key,version,row,code:error.code});
+            continue;
+          }
+          throw error;
+        }
+      }
+      // A stored tombstone is the server's deletion. A missing row is a new
+      // record. A later row must not restore a tombstone, even when the client
+      // has adopted that version as its base.
+      if (old && old.payload == null && sent != null) {
+        conflicts.push({table:item.table,key:item.key,version,row:null});
+        continue;
+      }
       if (version !== item.baseVersion && encode(row) !== encode(incoming)) conflicts.push({table:item.table,key:item.key,version,row});
-      else accepted.push({table:item.table,key:item.key,version:encode(row)===encode(incoming)?version:version+1,row:incoming});
+      else if (closedGroupWrite(item.table, incoming, old)) {
+        conflicts.push({table:item.table,key:item.key,version,row,code:'E_GROUP_CLOSED'});
+      }
+      else {
+        assertInstitutionWrite(db, id, item.table, incoming, !old || old.payload == null, row);
+        accepted.push({table:item.table,key:item.key,version:encode(row)===encode(incoming)?version:version+1,row:incoming,stamps,changes});
+      }
     }
     return {conflicts, accepted, derived};
 }
 // Recompute rules-mode salary after accepted source data, inside the push
 // transaction. A failure never rejects the source data: it is rolled back to
 // the savepoint, recorded, and retried on the next sync.
-function afterAccepted(db,id,now) {
+function afterAccepted(db,id,now,accepted=[]) {
   const config = salaryConfig(db);
   if (!config.enabled) return null;
   db.exec('SAVEPOINT salary_recompute');
   try {
     const done = recomputeSalary(db,id,{now,commit:serverCommit(db,id,now),limiter:config.limiter});
+    const completed = accepted.filter(item => item.table === 'tutoring_sessions' && item.row?.status === 'completed');
+    if (done?.deferred && completed.length) {
+      throw new ProtocolError(409, '记课金额暂时无法确认，本次记课没有保存', 'E_LESSON_UNPRICED');
+    }
+    const completedIds = done?.deferred ? [] : completed.map(item => item.row.id);
+    const blocked = new Set((done?.blocked ?? []).map(item => item.sessionId));
+    const fatal = new Set(['E_RULE_UNAVAILABLE', 'E_REVISION_MISSING', 'E_REVISION_CONFLICT']);
+    const confirmed = db.prepare(`SELECT 1 FROM sync_records WHERE user_id=? AND table_name='salary_ledger_entries' AND payload IS NOT NULL
+      AND json_extract(payload,'$.source_type')='session' AND json_extract(payload,'$.source_id')=?
+      AND json_extract(payload,'$.entry_kind')='normal' LIMIT 1`);
+    if (completedIds.some(sessionId => (blocked.has(sessionId)
+        || (done?.problems ?? []).some(problem => problem.sessionId === sessionId && fatal.has(problem.code)))
+        && !confirmed.get(id, sessionId))) {
+      throw new ProtocolError(409, '记课金额暂时无法确认，本次记课没有保存', 'E_LESSON_UNPRICED');
+    }
     db.exec('RELEASE salary_recompute');
     if (!done) return null;
     return done.deferred ? {status:'deferred'} : {status:'confirmed',revision:done.revision,resultHash:done.resultHash};
   } catch (error) {
     db.exec('ROLLBACK TO salary_recompute');
     db.exec('RELEASE salary_recompute');
+    const completesSession = accepted.some(item => item.table === 'tutoring_sessions' && item.row?.status === 'completed');
+    if (completesSession) throw new ProtocolError(409, '记课金额暂时无法确认，本次记课没有保存', 'E_LESSON_UNPRICED');
     db.prepare('INSERT INTO salary_ledger_state(user_id,pending,updated) VALUES(?,1,?) ON CONFLICT(user_id) DO UPDATE SET pending=1,updated=excluded.updated').run(id,now);
     diagnose(db,id,'recompute_failed',{stage:'push',message:String(error?.message ?? error)},now);
     return {status:'deferred'};
@@ -247,8 +407,20 @@ function writeChange(db,id,state,accepted,operationId,now,schema,extra={}) {
     if (normalized.cleanup) throw failure('关联资料不完整，操作已保留，请先处理依赖资料',422);
     const revision=(oldSnapshot?.revision ?? 0)+1;
     const cursor = db.prepare('SELECT cursor FROM sync_accounts WHERE user_id=?').get(id).cursor+1;
-    for (const item of accepted) db.prepare('INSERT INTO sync_records VALUES(?,?,?,?,?) ON CONFLICT(user_id,table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload')
-      .run(id,item.table,item.key,item.version,item.row===null?null:encode(item.row));
+    for (const item of accepted) db.prepare(`INSERT INTO sync_records(user_id,table_name,record_key,version,payload,field_stamps) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(user_id,table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload,field_stamps=COALESCE(excluded.field_stamps,sync_records.field_stamps)`)
+      .run(id,item.table,item.key,item.version,item.row===null?null:encode(item.row),item.stamps?JSON.stringify(item.stamps):null);
+    const audit = db.prepare(`INSERT INTO field_change_audit(
+      user_id, operation_id, table_name, record_key, field_name, before_value, after_value,
+      device_class, updated_at, received_at, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const item of accepted) {
+      for (const change of item.changes ?? []) {
+        audit.run(id, operationId, item.table, item.key, change.field,
+          change.before == null ? null : JSON.stringify(change.before),
+          change.after == null ? null : JSON.stringify(change.after),
+          change.deviceClass, change.updatedAt, now, change.reason);
+      }
+    }
     if(oldSnapshot) db.prepare('INSERT OR REPLACE INTO snapshot_history VALUES(?,?,?)').run(id,oldSnapshot.revision,oldSnapshot.payload);
     db.prepare('INSERT INTO snapshots VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload').run(id,revision,JSON.stringify(normalized));
     db.prepare('DELETE FROM snapshot_history WHERE user_id=? AND revision<?').run(id,revision-4);

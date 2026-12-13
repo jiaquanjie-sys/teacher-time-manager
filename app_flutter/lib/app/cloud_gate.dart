@@ -21,6 +21,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' show Database;
 import 'package:teacher_time_manager/core/paths/account_paths.dart';
 import 'package:teacher_time_manager/core/result/result.dart';
 import 'package:teacher_time_manager/core/paths/app_paths.dart';
@@ -29,6 +30,7 @@ import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/domain/models/data_pack.dart';
 import 'package:teacher_time_manager/domain/services/data_pack_service.dart';
 import 'package:teacher_time_manager/domain/services/cloud_membership.dart';
+import 'package:teacher_time_manager/domain/services/local_snapshot_replace.dart';
 import 'package:teacher_time_manager/data/repositories/user_settings_repository.dart';
 import 'package:teacher_time_manager/data/remote/remembered_login.dart';
 import 'package:teacher_time_manager/app/service_terms.dart';
@@ -38,6 +40,7 @@ import 'package:teacher_time_manager/domain/salary_framework/official_rule_cache
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration_api.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
+import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/modules/settings/ui/rule_migration_wizard.dart';
 import 'package:teacher_time_manager/modules/settings/ui/rule_rollback_wizard.dart';
 
@@ -629,6 +632,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   });
   late final membership = CloudMembership(widget.client);
   bool ready = false, busy = false, blocked = false;
+  bool snapshotReplacePending = false;
+  bool _replaceDialogOpen = false;
   bool importing = false;
   bool starting = false;
   bool recovering = false;
@@ -638,6 +643,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   final workspaceStorage = PageStorageBucket();
   String status = '正在读取云端资料…';
   int revision = 0;
+  bool adoptRemote = false;
   String? savedDigest;
   Map<String, dynamic> pendingCleanup = {};
   late final packService = DataPackService(widget.bootstrap.database,
@@ -673,7 +679,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           'revision': revision,
           'digest': savedDigest,
           'digestFormat': 2,
-          'cleanup': pendingCleanup
+          'cleanup': pendingCleanup,
+          'adoptRemote': adoptRemote,
         }),
         flush: true);
     temp.renameSync(stateFile.path);
@@ -781,6 +788,12 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     }
     timer?.cancel();
     final db = widget.bootstrap.database;
+    final startupWatch = Stopwatch()..start();
+    final stageWatch = Stopwatch()..start();
+    void markStartup(String stage) {
+      diagnostics.event('startup.$stage', milliseconds: stageWatch.elapsedMilliseconds);
+      stageWatch.reset();
+    }
     try {
       db.execute('PRAGMA query_only=OFF');
       UserSettingsRepository(db).ensureDefaultRow();
@@ -799,10 +812,13 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
       membership.syncReadOnly = true;
       ready = true;
       hasCache = true;
-      db.execute('PRAGMA query_only=${membership.canWrite ? 0 : 1}');
-      WorkspaceChanges.forDatabase(db).accessChanged(membership.canWrite);
+      // Stay read-only until the cloud check in the finally block succeeds.
+      db.execute('PRAGMA query_only=ON');
+      WorkspaceChanges.forDatabase(db).accessChanged(false);
       if (mounted) setState(() {});
+      markStartup('local_prepare');
       await membership.refresh();
+      markStartup('membership');
       if (!mounted) return;
       if (membership.offline) throw CloudFailure('无法连接云端，请检查网络后重试');
       widget.client.offlineAuthorization = null;
@@ -823,6 +839,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
         }
       }
       revision = local['revision'] as int? ?? 0;
+      adoptRemote = local['adoptRemote'] == true;
       savedDigest = local['digest'] as String?;
       pendingCleanup =
           Map<String, dynamic>.from(local['cleanup'] as Map? ?? {});
@@ -836,67 +853,32 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
         blocked = true;
         authRequired = false;
         status = '本机同步状态文件损坏，请先备份本机资料，再选择恢复方式';
+        diagnostics.event('startup.fallback', reason: 'damaged_state');
         return;
       }
 
-      final hadConflicts = recordSync?.conflicts.length ?? 0;
-      // A reconnect records the digest before its queue is uploaded, so a
-      // matching digest alone does not prove the queue reached the cloud.
-      final hadPending = recordSync?.pendingCount ?? 0;
-      final currentPack = export();
-      final digestMatches = savedDigest != null &&
-          ((local['digestFormat'] == 2)
-                  ? digest(currentPack)
-                  : legacyDigest(currentPack)) ==
-              savedDigest;
-      final clean = digestMatches && hadConflicts == 0 && hadPending == 0;
-
-      // A cached workspace stays visible but read-only until the cloud
-      // comparison has completed and the record store is reconciled.
+      // Cached workspace stays visible but read-only until cloud validation ends.
       if (stateFile.existsSync()) {
         db.execute('PRAGMA query_only=ON');
         WorkspaceChanges.forDatabase(db).accessChanged(false);
       }
 
-      final remote = await widget.client.request('GET', '/v1/snapshot');
-      final cloudRevision = remote['revision'] as int;
-      final boot = await widget.client.request('POST', '/v2/sync/bootstrap',
-          {'revision': cloudRevision, 'baseRevision': revision});
-      if (!mounted) return;
+      if (_syncBaselineDamaged(db)) {
+        blocked = true;
+        authRequired = false;
+        status = '本机同步基准损坏，请先备份本机资料，再选择恢复方式';
+        diagnostics.event('startup.fallback', reason: 'missing_baseline');
+        return;
+      }
 
-      db.execute('PRAGMA query_only=OFF');
-      final declared = boot['columns'];
-      recordSync = RecordSyncStore(db)
-        ..install(Map<String, dynamic>.from(boot['keys'] as Map),
-            serverColumns:
-                declared is Map ? Map<String, dynamic>.from(declared) : null);
-      _resetSyncState();
-      recordSync!.seedResource(widget.bootstrap.dataDir);
-      syncKeysFile.writeAsStringSync(jsonEncode(boot['keys']), flush: true);
-      if (declared is Map) {
-        syncColumnsFile.writeAsStringSync(
-            jsonEncode({'schema': boot['schema'], 'columns': declared}),
-            flush: true);
-      } else if (syncColumnsFile.existsSync()) {
-        syncColumnsFile.deleteSync();
+      final incremental = _canIncrementalStartup(db);
+      diagnostics.event('startup.mode',
+          operation: incremental ? 'incremental' : 'bootstrap');
+      if (incremental) {
+        await _startupIncremental(db, markStartup);
+      } else {
+        await _startupBootstrap(db, local, markStartup);
       }
-      final empty = !stateFile.existsSync() &&
-          db
-                  .select(
-                      'SELECT (SELECT count(*) FROM tutoring_classes)+(SELECT count(*) FROM semesters)+(SELECT count(*) FROM custom_tasks) n')
-                  .first['n'] ==
-              0;
-      recordSync!.reconcileBootstrap(boot,
-          localClean: clean || (empty && boot['pack'] != null));
-      recordSync!.materializeResource(widget.bootstrap.dataDir);
-      final cleanup = DataIntegrityCleaner.clean(db);
-      if (DataIntegrityCleaner.changed(cleanup)) {
-        pendingCleanup = DataIntegrityCleaner.combine(pendingCleanup, cleanup);
-      }
-      revision = boot['revision'] as int;
-      savedDigest = digest(export());
-      saveState();
-      WorkspaceChanges.forDatabase(db).applied(recordSync!.keys.keys);
 
       connectionOffline = false;
       reconnectFailures = 0;
@@ -908,25 +890,45 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
       if (!blocked) unawaited(promptEmailBinding());
       if (!blocked) unawaited(checkMigration());
     } catch (e) {
-      connectionOffline = _isConnectionFailure(e);
-      authRequired = e is CloudFailure && e.status == 401;
-      if (connectionOffline) scheduleReconnect();
-      if (authRequired) membership.rejectWrite();
-      blocked = !authRequired;
-      status = '尚未保存到云端：${userErrorMessage(e)}';
+      if (e is _SyncBaselineRecovery) {
+        diagnostics.event('startup.fallback', reason: e.reason);
+        connectionOffline = false;
+        authRequired = false;
+        blocked = true;
+        status = e.message;
+      } else {
+        connectionOffline = _isConnectionFailure(e);
+        authRequired = e is CloudFailure && e.status == 401;
+        if (connectionOffline) scheduleReconnect();
+        if (authRequired) membership.rejectWrite();
+        blocked = !authRequired;
+        status = '尚未保存到云端：${userErrorMessage(e)}';
+      }
     } finally {
+      diagnostics.event('startup.total', milliseconds: startupWatch.elapsedMilliseconds);
       starting = false;
       if (!connectionOffline) startupVisible = false;
       if (mounted) connectionChanged.value++;
-      db.execute(
-          'PRAGMA query_only=${(membership.canWrite && !blocked && !authRequired) ? 0 : 1}');
-      WorkspaceChanges.forDatabase(db)
-          .accessChanged(membership.canWrite && !blocked && !authRequired);
+      final replaceAccepted = LocalSnapshotReplace.accepted(
+          Directory(widget.bootstrap.dataDir));
+      final writable = replaceAccepted &&
+          membership.canWrite &&
+          !blocked &&
+          !authRequired;
+      db.execute('PRAGMA query_only=${writable ? 0 : 1}');
+      WorkspaceChanges.forDatabase(db).accessChanged(writable);
       if (mounted) {
         setState(() {});
         timer = Timer.periodic(const Duration(seconds: 3), (_) => upload());
-        if (recordSync?.generation != null && !blocked && !authRequired) {
+        if (replaceAccepted &&
+            recordSync?.generation != null &&
+            !blocked &&
+            !authRequired &&
+            !snapshotReplacePending) {
           unawaited(upload());
+        }
+        if (!replaceAccepted && !authRequired && !connectionOffline) {
+          unawaited(_offerSnapshotReplace());
         }
       }
     }
@@ -982,11 +984,40 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                         onRetry: () {
                           if (!starting && !busy) start();
                         }))))));
-    if (!starting && !busy) {
+    if (starting || busy) return;
+    final db = widget.bootstrap.database;
+    membership.syncReadOnly = true;
+    db.execute('PRAGMA query_only=ON');
+    WorkspaceChanges.forDatabase(db).accessChanged(false);
+    if (mounted) {
+      setState(() {});
+      connectionChanged.value++;
+    }
+    try {
       if (connectionOffline || blocked || authRequired) {
         await start();
-      } else {
-        await upload(force: true);
+        return;
+      }
+      await syncRecords(
+          force: true, ignoreEditors: true, pullFirst: true, holdReadOnly: true);
+      if (!mounted || connectionOffline) return;
+      final writable = LocalSnapshotReplace.accepted(
+              Directory(widget.bootstrap.dataDir)) &&
+          membership.entitled &&
+          !membership.offline &&
+          !membership.updateReadOnly &&
+          !blocked &&
+          !authRequired;
+      membership.syncReadOnly = !writable;
+      db.execute('PRAGMA query_only=${writable ? 0 : 1}');
+      WorkspaceChanges.forDatabase(db).accessChanged(writable);
+      if (writable && status.isEmpty) {
+        status = '资料已同步，可以编辑。';
+      }
+    } finally {
+      if (mounted) {
+        setState(() {});
+        connectionChanged.value++;
       }
     }
   }
@@ -997,6 +1028,292 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     db.execute('DELETE FROM sync_base');
     db.execute('DELETE FROM sync_journal');
     db.execute('DELETE FROM sync_pending');
+    db.execute('DELETE FROM sync_conflicts');
+  }
+
+  /// Generation exists but baseline tables/files are unsafe for pull or reset.
+  bool _syncBaselineDamaged(Database db) {
+    final store = recordSync;
+    if (store?.generation == null) return false;
+    if (!syncKeysFile.existsSync()) return true;
+    if (db
+        .select(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_base'")
+        .isEmpty) {
+      return true;
+    }
+    final bases =
+        db.select('SELECT count(*) n FROM sync_base').first['n'] as int;
+    return bases == 0 && store!.cursor != 0;
+  }
+
+  /// Local generation/cursor and baseline rows are present and usable for pull.
+  bool _canIncrementalStartup(Database db) {
+    final store = recordSync;
+    if (store == null || store.generation == null || !syncKeysFile.existsSync()) {
+      return false;
+    }
+    if (db
+        .select(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_base'")
+        .isEmpty) {
+      return false;
+    }
+    final bases =
+        db.select('SELECT count(*) n FROM sync_base').first['n'] as int;
+    if (bases == 0 && store.cursor != 0) return false;
+    return true;
+  }
+
+  void _applySyncDeclaration(Map<String, dynamic> response) {
+    final keys = response['keys'];
+    if (keys is! Map) return;
+    final declared = response['columns'];
+    final db = widget.bootstrap.database;
+    recordSync = RecordSyncStore(db)
+      ..install(Map<String, dynamic>.from(keys),
+          serverColumns:
+              declared is Map ? Map<String, dynamic>.from(declared) : null);
+    syncKeysFile.writeAsStringSync(jsonEncode(keys), flush: true);
+    if (declared is Map) {
+      syncColumnsFile.writeAsStringSync(
+          jsonEncode({'schema': response['schema'], 'columns': declared}),
+          flush: true);
+    } else if (syncColumnsFile.existsSync()) {
+      syncColumnsFile.deleteSync();
+    }
+  }
+
+  Future<void> _startupIncremental(
+      Database db, void Function(String stage) markStartup) async {
+    var store = recordSync!;
+    markStartup('local_prepare_done');
+    var pages = 0;
+    var changeCount = 0;
+    var pullBytes = 0;
+    var more = true;
+    try {
+      while (more && mounted) {
+        final response = await widget.client.request('POST', '/v2/sync/pull',
+            {'generation': store.generation, 'cursor': store.cursor});
+        pullBytes += widget.client.lastResponseBytes ?? 0;
+        pages++;
+        if (!mounted) return;
+        if (pages == 1) {
+          db.execute('PRAGMA query_only=OFF');
+          try {
+            _applySyncDeclaration(response);
+            store = recordSync!;
+          } finally {
+            db.execute('PRAGMA query_only=ON');
+          }
+        }
+        final changed = <String>{};
+        db.execute('PRAGMA query_only=OFF');
+        try {
+          store.atomic(() {
+            for (final raw in response['changes'] as List) {
+              final change = Map<String, dynamic>.from(raw as Map);
+              store.accept({...change, 'generation': response['generation']},
+                  pull: true);
+              changeCount++;
+              for (final row in change['records'] as List) {
+                changed.add(row['table'] as String);
+              }
+            }
+          });
+        } finally {
+          db.execute('PRAGMA query_only=ON');
+        }
+        if (changed.isNotEmpty) {
+          WorkspaceChanges.forDatabase(db).applied(changed);
+          store.materializeResource(widget.bootstrap.dataDir);
+        }
+        if (response['revision'] is int) revision = response['revision'] as int;
+        more = response['hasMore'] == true;
+      }
+    } on CloudFailure catch (e) {
+      if (e.status == 409) {
+        throw _SyncBaselineRecovery(
+            _baselineRecoveryReason(e.message),
+            '云端同步基准已变化或游标无效，本机资料已保留。请先备份，再选择恢复方式。');
+      }
+      rethrow;
+    }
+    markStartup('incremental_pull');
+    diagnostics.event('startup.incremental_pull',
+        count: changeCount, pages: pages, bytes: pullBytes);
+
+    // 本次不兼容升级在用户确认并用服务器资料替换本机之前，不上传旧队列。
+    final replaceAccepted = LocalSnapshotReplace.accepted(
+        Directory(widget.bootstrap.dataDir));
+    final mayPush = replaceAccepted &&
+        membership.entitled &&
+        !membership.offline &&
+        !membership.updateReadOnly;
+    if (mayPush && store.conflicts.isEmpty) {
+      var pushBytes = 0;
+      var pushCount = 0;
+      var relationRetries = 0;
+      try {
+        while (mounted && store.conflicts.isEmpty) {
+          late final Map<String, dynamic>? operation;
+          db.execute('PRAGMA query_only=OFF');
+          try {
+            operation = store.prepare();
+            if (operation != null &&
+                DataIntegrityCleaner.changed(pendingCleanup)) {
+              operation['cleanup'] =
+                  Map<String, dynamic>.from(pendingCleanup);
+            }
+          } finally {
+            db.execute('PRAGMA query_only=ON');
+          }
+          if (operation == null) break;
+          final Map<String, dynamic> receipt;
+          try {
+            receipt = await widget.client
+                .request('POST', '/v2/sync/push', operation);
+          } on CloudFailure catch (e) {
+            if (e.status == 409 && _isLessonReject(e)) {
+              status = e.message;
+              break;
+            }
+            if (e.status == 409) {
+              throw _SyncBaselineRecovery(
+                  _baselineRecoveryReason(e.message),
+                  '云端同步基准已变化或游标无效，本机资料已保留。请先备份，再选择恢复方式。');
+            }
+            if (e.status == 426) {
+              snapshotReplacePending = true;
+              LocalSnapshotReplace.forgetDeclined(
+                  Directory(widget.bootstrap.dataDir));
+              status = '尚未保存到云端：${userErrorMessage(e)}';
+              break;
+            }
+            if (e.status == 422 &&
+                relationRetries < 3 &&
+                _recoverRejectedPush(
+                    store, operation['operationId'] as String)) {
+              relationRetries++;
+              continue;
+            }
+            rethrow;
+          }
+          pushBytes += widget.client.lastResponseBytes ?? 0;
+          pushCount++;
+          if (!mounted) return;
+          db.execute('PRAGMA query_only=OFF');
+          try {
+            store.accept({...receipt, 'operationId': operation['operationId']});
+          } finally {
+            db.execute('PRAGMA query_only=ON');
+          }
+          if (receipt['conflicts'] == null) {
+            if (receipt['revision'] is int) {
+              revision = receipt['revision'] as int;
+            }
+            pendingCleanup = <String, dynamic>{};
+          } else {
+            break;
+          }
+        }
+      } on _SyncBaselineRecovery {
+        rethrow;
+      }
+      markStartup('incremental_push');
+      diagnostics.event('startup.incremental_push',
+          count: pushCount, bytes: pushBytes);
+    } else {
+      markStartup('incremental_push_skipped');
+    }
+
+    db.execute('PRAGMA query_only=OFF');
+    try {
+      final cleanup = DataIntegrityCleaner.clean(db);
+      if (DataIntegrityCleaner.changed(cleanup)) {
+        pendingCleanup = DataIntegrityCleaner.combine(pendingCleanup, cleanup);
+      }
+      savedDigest = digest(export());
+      saveState();
+    } finally {
+      db.execute('PRAGMA query_only=ON');
+    }
+    markStartup('cleanup_digest');
+  }
+
+  String _baselineRecoveryReason(String message) {
+    if (message.contains('游标')) return 'invalid_cursor';
+    if (message.contains('基准')) return 'generation_mismatch';
+    return 'baseline_recovery';
+  }
+
+  Future<void> _startupBootstrap(Database db, Map<String, dynamic> local,
+      void Function(String stage) markStartup) async {
+    final hadConflicts = recordSync?.conflicts.length ?? 0;
+    // A reconnect records the digest before its queue is uploaded, so a
+    // matching digest alone does not prove the queue reached the cloud.
+    final hadPending = recordSync?.pendingCount ?? 0;
+    final currentPack = export();
+    final digestMatches = savedDigest != null &&
+        ((local['digestFormat'] == 2)
+                ? digest(currentPack)
+                : legacyDigest(currentPack)) ==
+            savedDigest;
+    final clean = adoptRemote ||
+        (digestMatches && hadConflicts == 0 && hadPending == 0);
+    markStartup('local_digest');
+
+    final remote = await widget.client.request('GET', '/v1/snapshot');
+    diagnostics.event('startup.snapshot',
+        bytes: widget.client.lastResponseBytes);
+    markStartup('snapshot');
+    final cloudRevision = remote['revision'] as int;
+    final boot = await widget.client.request('POST', '/v2/sync/bootstrap',
+        {'revision': cloudRevision, 'baseRevision': revision});
+    diagnostics.event('startup.bootstrap_download',
+        bytes: widget.client.lastResponseBytes,
+        count: (boot['records'] as List?)?.length);
+    markStartup('bootstrap_download');
+    if (!mounted) return;
+
+    db.execute('PRAGMA query_only=OFF');
+    final declared = boot['columns'];
+    recordSync = RecordSyncStore(db)
+      ..install(Map<String, dynamic>.from(boot['keys'] as Map),
+          serverColumns:
+              declared is Map ? Map<String, dynamic>.from(declared) : null);
+    _resetSyncState();
+    recordSync!.seedResource(widget.bootstrap.dataDir);
+    syncKeysFile.writeAsStringSync(jsonEncode(boot['keys']), flush: true);
+    if (declared is Map) {
+      syncColumnsFile.writeAsStringSync(
+          jsonEncode({'schema': boot['schema'], 'columns': declared}),
+          flush: true);
+    } else if (syncColumnsFile.existsSync()) {
+      syncColumnsFile.deleteSync();
+    }
+    final empty = !stateFile.existsSync() &&
+        db
+                .select(
+                    'SELECT (SELECT count(*) FROM tutoring_classes)+(SELECT count(*) FROM semesters)+(SELECT count(*) FROM custom_tasks) n')
+                .first['n'] ==
+            0;
+    markStartup('sync_install');
+    recordSync!.reconcileBootstrap(boot,
+        localClean: clean || (empty && boot['pack'] != null));
+    markStartup('reconcile');
+    recordSync!.materializeResource(widget.bootstrap.dataDir);
+    final cleanup = DataIntegrityCleaner.clean(db);
+    if (DataIntegrityCleaner.changed(cleanup)) {
+      pendingCleanup = DataIntegrityCleaner.combine(pendingCleanup, cleanup);
+    }
+    adoptRemote = false;
+    revision = boot['revision'] as int;
+    savedDigest = digest(export());
+    saveState();
+    WorkspaceChanges.forDatabase(db).applied(recordSync!.keys.keys);
+    markStartup('cleanup_digest');
   }
 
   bool sameData(Map<String, dynamic> a, Map<String, dynamic> b) =>
@@ -1084,6 +1401,57 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     }
   }
 
+  void _setSyncCapture(Database db, bool enabled) {
+    if (db
+        .select(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_meta'")
+        .isEmpty) {
+      return;
+    }
+    db.execute('UPDATE sync_meta SET capture=? WHERE id=1', [enabled ? 1 : 0]);
+  }
+
+  bool _recoverRejectedPush(RecordSyncStore store, String operationId) {
+    final db = widget.bootstrap.database;
+    final queryOnly = db.select('PRAGMA query_only').first.values.first;
+    db.execute('PRAGMA query_only=OFF');
+    try {
+      return store.recoverRejectedOperation(operationId);
+    } finally {
+      db.execute('PRAGMA query_only=$queryOnly');
+    }
+  }
+
+  String? _institutionReadOnlyExplanation() {
+    final db = widget.bootstrap.database;
+    if (db.select('PRAGMA query_only').first.values.first != 1) return null;
+    final now = membership.serverTime + membership.elapsed.elapsedMilliseconds;
+    final expired = membership.known &&
+        membership.expiresAt != null &&
+        now >= membership.expiresAt!;
+    final missing = membership.known && membership.expiresAt == null;
+    return institutionRulesReadOnlyMessage(
+      updateDownload: membership.updateReadOnly,
+      authRequired: authRequired,
+      syncBlocked: blocked ||
+          membership.syncReadOnly ||
+          connectionOffline ||
+          starting,
+      syncDetail: status,
+      suspended: membership.suspended,
+      membershipKnown: membership.known,
+      membershipDenied: membership.denied,
+      membershipExpired: expired,
+      membershipMissing: missing,
+      offlineGraceExpired: membership.known &&
+          !membership.suspended &&
+          !membership.denied &&
+          !expired &&
+          !missing &&
+          membership.elapsed.elapsed >= membership.grace,
+    );
+  }
+
   Future<void> useCloudCopy() async {
     if (recovering || starting || busy || authRequired) return;
     final confirmed = await showDialog<bool>(
@@ -1102,24 +1470,87 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                 ]));
     if (confirmed != true || !mounted) return;
     setState(() => recovering = true);
+    final db = widget.bootstrap.database;
+    String? backupPath;
+    var imported = false;
     try {
+      final before = await widget.client.request('GET', '/v1/snapshot');
+      if (before['pack'] == null) throw CloudFailure('云端没有资料，已保留本机资料');
+      final revisionBefore = before['revision'];
+      backupPath = await backupCache();
       final remote = await widget.client.request('GET', '/v1/snapshot');
       if (remote['pack'] == null) throw CloudFailure('云端没有资料，已保留本机资料');
-      final path = await backupCache();
-      widget.bootstrap.database.execute('PRAGMA query_only=OFF');
+      if (remote['revision'] != revisionBefore) {
+        throw CloudFailure('备份期间云端资料已变化，已保留本机资料。请重新选择恢复。');
+      }
+      db.execute('PRAGMA query_only=OFF');
+      _setSyncCapture(db, false);
       restore(remote);
-      migrationMessage = '恢复前的本机资料已备份：$path';
+      imported = true;
+      adoptRemote = true;
+      saveState();
+      (recordSync ?? RecordSyncStore(db)).discardUnsyncedLocalChanges();
+      final boot = await widget.client.request('POST', '/v2/sync/bootstrap', {
+        'revision': remote['revision'],
+        'baseRevision': remote['revision'],
+      });
+      if (!mounted) return;
+      db.execute('PRAGMA query_only=OFF');
+      final declared = boot['columns'];
+      recordSync = RecordSyncStore(db)
+        ..install(Map<String, dynamic>.from(boot['keys'] as Map),
+            serverColumns:
+                declared is Map ? Map<String, dynamic>.from(declared) : null);
+      recordSync!.seedResource(widget.bootstrap.dataDir);
+      syncKeysFile.writeAsStringSync(jsonEncode(boot['keys']), flush: true);
+      if (declared is Map) {
+        syncColumnsFile.writeAsStringSync(
+            jsonEncode({'schema': boot['schema'], 'columns': declared}),
+            flush: true);
+      } else if (syncColumnsFile.existsSync()) {
+        syncColumnsFile.deleteSync();
+      }
+      recordSync!.reconcileBootstrap(boot, localClean: true);
+      recordSync!.materializeResource(widget.bootstrap.dataDir);
+      adoptRemote = false;
+      revision = boot['revision'] as int;
+      pendingCleanup = <String, dynamic>{};
+      savedDigest = digest(export());
+      saveState();
+      migrationMessage = '恢复前的本机资料已备份：$backupPath';
       workspaceEpoch++;
       blocked = false;
+      connectionOffline = false;
+      authRequired = false;
+      status = '';
     } catch (e) {
+      final queryOnly = db.select('PRAGMA query_only').first.values.first;
+      db.execute('PRAGMA query_only=OFF');
+      try {
+        _setSyncCapture(db, true);
+        if (imported) {
+          adoptRemote = true;
+          try {
+            saveState();
+          } catch (_) {}
+        }
+      } finally {
+        db.execute('PRAGMA query_only=$queryOnly');
+      }
       if (mounted) {
+        final backupNote = backupPath == null ? '' : '备份保留在 $backupPath。';
+        final detail = userErrorMessage(e);
         setState(() {
-          status = '恢复未完成，本机备份保留：${userErrorMessage(e)}';
+          status = !imported
+              ? (backupPath == null
+                  ? '备份失败，原资料保留：$detail'
+                  : '恢复未完成，本机资料未改动。$backupNote$detail')
+              : '云端资料已写入本机，但同步基准尚未建立。$backupNote请重新连接。恢复前未上传的修改不会再提交。$detail';
           blocked = true;
         });
       }
     } finally {
-      widget.bootstrap.database.execute('PRAGMA query_only=ON');
+      db.execute('PRAGMA query_only=ON');
       if (mounted) setState(() => recovering = false);
     }
     if (!blocked && mounted) await start();
@@ -1275,20 +1706,65 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     saveState();
   }
 
+  Future<void> _offerSnapshotReplace() async {
+    if (!mounted || widget.client.token == null || widget.client.userId == null) {
+      return;
+    }
+    final dir = Directory(widget.bootstrap.dataDir);
+    if (LocalSnapshotReplace.accepted(dir)) return;
+    if (_replaceDialogOpen) return;
+    _replaceDialogOpen = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('改用云端资料'),
+          content: const Text(
+              '这次更新会用服务器上的资料替换本机。尚未上传的修改不会上传，也不会另存备份。请完全退出并重新打开后才会替换；下载或核对失败时，当前本机库保持原样。关闭此提示后仍只能查看，不能写入或上传。'),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('改用云端资料'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      final response = await widget.client.request('GET', '/v1/snapshot');
+      await LocalSnapshotReplace.stageFromSnapshot(
+        dataDir: dir,
+        accountId: widget.client.userId!,
+        response: response,
+        scripts: await createDefaultMigrationSource().loadAll(),
+      );
+      snapshotReplacePending = true;
+      if (!mounted) return;
+      setState(() {
+        blocked = true;
+        status =
+            '云端资料已核对。请完全退出并重新打开软件。重新打开后本机会改成服务器上的资料，尚未上传的修改不会保留。';
+      });
+    } catch (error) {
+      snapshotReplacePending = false;
+      if (mounted) {
+        setState(() {
+          status = '本机资料没有被替换：${userErrorMessage(error)}';
+        });
+      }
+    } finally {
+      _replaceDialogOpen = false;
+    }
+  }
+
   Future<void> upload({bool force = false, bool duringStartup = false}) async {
     if (connectionOffline) {
       if (force) await start();
       return;
     }
     if (recordSync?.generation != null) {
-      if (force &&
-          !starting &&
-          !busy &&
-          !recovering &&
-          recordSync!.pendingCount > 0) {
-        await start();
-        if (!mounted) return;
-      }
+      // Force-save uses record sync directly. Re-entering start() here would
+      // treat push gates (e.g. 426) as a full startup failure and block edits.
       await syncRecords(force: force);
     } else if (!starting && !busy) {
       await start();
@@ -1305,11 +1781,16 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   }
 
   Future<void> syncRecords(
-      {bool force = false, bool ignoreEditors = false}) async {
+      {bool force = false,
+      bool ignoreEditors = false,
+      bool pullFirst = false,
+      bool holdReadOnly = false}) async {
     final store = recordSync;
     if (store == null ||
         busy ||
         starting ||
+        snapshotReplacePending ||
+        !LocalSnapshotReplace.accepted(Directory(widget.bootstrap.dataDir)) ||
         importing ||
         resolvingConflicts ||
         !mounted ||
@@ -1319,28 +1800,92 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     busy = true;
     final db = widget.bootstrap.database;
     final beforeConflicts = store.conflicts.length;
+    final restoreQueryOnly = holdReadOnly || !membership.canWrite ? 1 : 0;
+    final mayPush = holdReadOnly
+        ? (membership.entitled &&
+            !membership.offline &&
+            !membership.updateReadOnly)
+        : membership.canWrite;
+    Future<void> pullChanges() async {
+      if (!(ignoreEditors || !editorActive)) return;
+      if (!(force || DateTime.now().difference(lastPull).inSeconds >= 30)) {
+        return;
+      }
+      var more = true;
+      while (more && mounted && (ignoreEditors || !editorActive)) {
+        final response = await widget.client.request('POST', '/v2/sync/pull',
+            {'generation': store.generation, 'cursor': store.cursor});
+        if (!mounted || (!ignoreEditors && editorActive)) break;
+        final changed = <String>{};
+        db.execute('PRAGMA query_only=OFF');
+        try {
+          store.atomic(() {
+            for (final raw in response['changes'] as List) {
+              final change = Map<String, dynamic>.from(raw as Map);
+              store.accept({...change, 'generation': response['generation']},
+                  pull: true);
+              for (final row in change['records'] as List) {
+                changed.add(row['table'] as String);
+              }
+            }
+          });
+        } finally {
+          db.execute('PRAGMA query_only=$restoreQueryOnly');
+        }
+        WorkspaceChanges.forDatabase(db).applied(changed);
+        store.materializeResource(widget.bootstrap.dataDir);
+        diagnostics.event('sync.applied', count: changed.length);
+        more = response['hasMore'] == true;
+      }
+      lastPull = DateTime.now();
+    }
+
     try {
-      if (membership.canWrite) {
-        final operation = store.prepare();
-        if (operation != null) {
+      if (pullFirst) await pullChanges();
+      if (mayPush) {
+        for (var attempt = 0; attempt < 3; attempt++) {
+          final operation = store.prepare();
+          if (operation == null) break;
           if (DataIntegrityCleaner.changed(pendingCleanup)) {
             operation['cleanup'] = Map<String, dynamic>.from(pendingCleanup);
           }
           diagnostics.event('sync.dispatch',
               operation: operation['operationId'] as String,
               count: (operation['records'] as List).length);
-          final receipt =
-              await widget.client.request('POST', '/v2/sync/push', operation);
+          final Map<String, dynamic> receipt;
+          try {
+            receipt = await widget.client
+                .request('POST', '/v2/sync/push', operation);
+          } on CloudFailure catch (e) {
+            if (e.status == 409 && _isLessonReject(e)) {
+              _recoverRejectedPush(
+                  store, operation['operationId'] as String);
+              if (mounted) {
+                setState(() => status = e.message);
+              } else {
+                status = e.message;
+              }
+              break;
+            }
+            if (e.status == 422 &&
+                attempt < 2 &&
+                _recoverRejectedPush(
+                    store, operation['operationId'] as String)) {
+              continue;
+            }
+            rethrow;
+          }
           if (!mounted) return;
           db.execute('PRAGMA query_only=OFF');
           try {
             store.accept({...receipt, 'operationId': operation['operationId']});
           } finally {
-            db.execute('PRAGMA query_only=${membership.canWrite ? 0 : 1}');
+            db.execute('PRAGMA query_only=$restoreQueryOnly');
           }
           if (receipt['conflicts'] == null) {
-            if (receipt['revision'] is int)
+            if (receipt['revision'] is int) {
               revision = receipt['revision'] as int;
+            }
             pendingCleanup = <String, dynamic>{};
             if (store.pendingCount == 0) savedDigest = digest(export());
             saveState();
@@ -1348,37 +1893,10 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           diagnostics.event(
               receipt['conflicts'] == null ? 'sync.ack' : 'sync.conflict',
               operation: operation['operationId'] as String);
+          break;
         }
       }
-      if ((ignoreEditors || !editorActive) &&
-          (force || DateTime.now().difference(lastPull).inSeconds >= 30)) {
-        var more = true;
-        while (more && mounted && (ignoreEditors || !editorActive)) {
-          final response = await widget.client.request('POST', '/v2/sync/pull',
-              {'generation': store.generation, 'cursor': store.cursor});
-          if (!mounted || (!ignoreEditors && editorActive)) break;
-          final changed = <String>{};
-          db.execute('PRAGMA query_only=OFF');
-          try {
-            store.atomic(() {
-              for (final raw in response['changes'] as List) {
-                final change = Map<String, dynamic>.from(raw as Map);
-                store.accept({...change, 'generation': response['generation']},
-                    pull: true);
-                for (final row in change['records'] as List)
-                  changed.add(row['table'] as String);
-              }
-            });
-          } finally {
-            db.execute('PRAGMA query_only=${membership.canWrite ? 0 : 1}');
-          }
-          WorkspaceChanges.forDatabase(db).applied(changed);
-          store.materializeResource(widget.bootstrap.dataDir);
-          diagnostics.event('sync.applied', count: changed.length);
-          more = response['hasMore'] == true;
-        }
-        lastPull = DateTime.now();
-      }
+      if (!pullFirst) await pullChanges();
       failures = 0;
       retryAt = DateTime.fromMillisecondsSinceEpoch(0);
       if (status.isNotEmpty && mounted) setState(() => status = '');
@@ -1770,6 +2288,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     membership.removeListener(memberChanged);
     diagnostics.event('workspace.close');
     diagnostics.close();
+    RulesInstitutionService.readOnlyExplanation = null;
     membership.dispose();
     updates.dispose();
     super.dispose();
@@ -1777,6 +2296,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
 
   @override
   Widget build(BuildContext context) {
+    RulesInstitutionService.readOnlyExplanation = _institutionReadOnlyExplanation;
     final copy = diagnosticCopy;
     if (copy != null)
       return SupportDiagnosticWorkspace(
@@ -1875,6 +2395,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                     updatePanel: AppUpdatePanel(controller: updates),
                     migrationPanel: migrationPanel,
                     client: widget.client,
+                    sync: recordSync,
                     profilePanel: CloudProfilePanel(client: widget.client),
                     requestExport: exportDataPack,
                     transfers: DataPackPanel(
@@ -2009,6 +2530,19 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   }
 }
 
+/// Incremental startup cannot safely continue; local business data is kept.
+bool _isLessonReject(CloudFailure error) =>
+    error.message.contains('本次记课没有保存') ||
+    error.message.contains('记课金额暂时无法确认');
+
+class _SyncBaselineRecovery implements Exception {
+  _SyncBaselineRecovery(this.reason, this.message);
+  final String reason;
+  final String message;
+  @override
+  String toString() => message;
+}
+
 class CloudAccountScope extends InheritedWidget {
   const CloudAccountScope(
       {super.key,
@@ -2021,6 +2555,7 @@ class CloudAccountScope extends InheritedWidget {
       this.requestExport,
       this.profilePanel,
       this.client,
+      this.sync,
       this.updatePanel,
       this.migrationPanel,
       required super.child});
@@ -2032,6 +2567,9 @@ class CloudAccountScope extends InheritedWidget {
   final Widget? transfers;
   final Widget? profilePanel;
   final CloudClient? client;
+  final RecordSyncStore? sync;
+  static RecordSyncStore? syncOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<CloudAccountScope>()?.sync;
   final Widget? updatePanel;
   final Widget? migrationPanel;
   static Widget migrationOf(BuildContext context) =>

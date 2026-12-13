@@ -754,7 +754,7 @@ class _VocabEditorDialogState extends State<_VocabEditorDialog> {
               constraints: const BoxConstraints(maxHeight: 280),
               child: _items.isEmpty
                   ? const Text(
-                      '还没有词条，可在下方添加。',
+                      '还没有词条',
                       style: TextStyle(color: Color(0xFF64748B)),
                     )
                   : ListView.builder(

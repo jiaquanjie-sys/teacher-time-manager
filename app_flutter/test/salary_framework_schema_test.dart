@@ -94,9 +94,9 @@ INSERT INTO t(v) VALUES ('keep');
     expect(db.select('SELECT version FROM schema_version').single['version'], 1);
   });
 
-  test('a fresh database reaches schema 54 and hides unreferenced seed institutions', () {
+  test('a fresh database reaches schema 58 and hides unreferenced seed institutions', () {
     final db = open();
-    expect(db.select('SELECT MAX(version) v FROM schema_version').single['v'], 54);
+    expect(db.select('SELECT MAX(version) v FROM schema_version').single['v'], 58);
     expect(columns(db, 'tutoring_sessions'), contains('occurrence_local_time'));
     for (final table in DataPackService.salaryFrameworkTables) {
       expect(columns(db, table), isNotEmpty, reason: table);
@@ -109,15 +109,16 @@ INSERT INTO t(v) VALUES ('keep');
         db.select('SELECT id,calc_mode,user_visible FROM salary_institutions ORDER BY id')
             .map((r) => [r['id'], r['calc_mode'], r['user_visible']]),
         [['inst-default', 'legacy', 0], ['inst-ruixue', 'legacy', 0]]);
-    // A reference always makes an institution visible again, whatever writes it.
+    // Historical references must not bring a hidden legacy institution back.
     db.execute(
         "INSERT INTO tutoring_classes(id,name,created_at,updated_at,institution_id) VALUES('c1','学生','t','t','inst-ruixue')");
-    expect([visible(db, 'inst-ruixue'), visible(db, 'inst-default')], [1, 0]);
+    expect([visible(db, 'inst-ruixue'), visible(db, 'inst-default')], [0, 0]);
     db.execute("UPDATE salary_institutions SET user_visible=0 WHERE id='inst-ruixue'");
-    expect(visible(db, 'inst-ruixue'), 1);
+    expect(visible(db, 'inst-ruixue'), 0);
     db.execute(
         "INSERT INTO institution_staff_reviews VALUES('rv','inst-default','张老师','consultant',5,'好','t','t')");
-    expect(visible(db, 'inst-default'), 1);
+    expect(visible(db, 'inst-default'), 0);
+    expect(columns(db, 'custom_tasks'), contains('salary_amount'));
   });
 
   test('upgrading from schema 49 keeps referenced seeds visible and existing rows legacy', () {
@@ -129,7 +130,7 @@ INSERT INTO tutoring_sessions(id,class_id,scheduled_at,status,created_at,updated
 INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('sr1','s1',180,'t');
 ''');
     final report = const MigrationRunner().run(db, scripts);
-    expect(report.appliedVersions, [50, 51, 52, 53, 54]);
+    expect(report.appliedVersions, [50, 51, 52, 53, 54, 55, 56, 57, 58]);
     expect(
         db.select('SELECT id,calc_mode,user_visible FROM salary_institutions ORDER BY id')
             .map((r) => [r['id'], r['calc_mode'], r['user_visible']]),
@@ -284,8 +285,8 @@ INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('s
     final path = p.join(temp.path, 'full.ttmpack');
     final exported = DataPackService(source, clockIso: () => 't0')
         .exportToPath(path, const DataPackExportOptions(includeSkinFiles: false));
-    expect((jsonDecode(File(path).readAsStringSync()) as Map)['schemaVersion'],52,
-        reason:'本机053只调整触发器，数据包保持与正式服务器的结构52兼容');
+    expect((jsonDecode(File(path).readAsStringSync()) as Map)['schemaVersion'],58,
+        reason:'数据包带上本机结构版本；旧包没有 salary_amount 时导入仍可写入，该列保持为空');
     for (final table in DataPackService.salaryFrameworkTables) {
       expect(exported.tableCounts[table], greaterThan(0), reason: table);
     }
@@ -349,6 +350,29 @@ INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('s
     expect(target.select('SELECT id FROM salary_ledger_entries'), hasLength(1));
     expect(target.select("SELECT calc_mode FROM salary_institutions WHERE id='inst-x'").single['calc_mode'], 'rules');
     expect(target.select("SELECT details FROM rule_migration_state WHERE scope_type='account'"), isEmpty);
+  });
+
+  test('a custom task pack without salary_amount imports as no salary', () {
+    final source = open();
+    source.execute(
+      "INSERT INTO custom_tasks(id,type_label,title,color,scheduled_at,duration_minutes,status,notes,created_at,updated_at) "
+      "VALUES('t1','事务','旧任务','#22c55e','2026-03-10T01:00:00.000Z',30,'planned','','t','t')",
+    );
+    final path = p.join(temp.path, 'tasks.ttmpack');
+    DataPackService(source, clockIso: () => 't0').exportToPath(
+      path,
+      const DataPackExportOptions(includeSkinFiles: false),
+    );
+    final pack = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+    final rows = (pack['tables'] as Map)['custom_tasks'] as List;
+    expect(rows, isNotEmpty);
+    for (final row in rows) {
+      (row as Map).remove('salary_amount');
+    }
+    File(path).writeAsStringSync(jsonEncode(pack));
+    final target = open();
+    DataPackService(target).importFromPath(path);
+    expect(target.select("SELECT salary_amount FROM custom_tasks WHERE id='t1'").single['salary_amount'], isNull);
   });
 }
 

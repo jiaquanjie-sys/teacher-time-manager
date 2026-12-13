@@ -34,27 +34,7 @@ class SalaryGroupsDialog extends StatefulWidget {
 }
 
 class _SalaryGroupsState extends State<SalaryGroupsDialog> {
-  final _name = TextEditingController();
-  String? _error;
-
   SalaryGroupService get _service => SalaryGroupService(widget.db);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _create() {
-    try {
-      final id = _service.create(_name.text);
-      _name.clear();
-      setState(() => _error = null);
-      _open(id);
-    } catch (e) {
-      setState(() => _error = _message(e));
-    }
-  }
 
   Future<void> _open(String groupId) async {
     await showDialog<void>(
@@ -91,19 +71,7 @@ class _SalaryGroupsState extends State<SalaryGroupsDialog> {
                         ),
                       ),
                     const SizedBox(height: 8),
-                    Row(children: [
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('new-group-name'),
-                          controller: _name,
-                          decoration: const InputDecoration(
-                              labelText: '新计薪组名称（例如 文小星主合同）', border: OutlineInputBorder(), isDense: true),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(onPressed: _create, child: const Text('新建计薪组')),
-                    ]),
-                    if (_error != null) _note(context, _error!, error: true),
+                    _note(context, '不能再新建计薪组。已经存在的组仍按当前周期计算，之后的周期按机构分别计算。'),
                   ],
                 ),
               ),
@@ -123,7 +91,6 @@ class SalaryGroupDetailDialog extends StatefulWidget {
 
 class _GroupDetailState extends State<SalaryGroupDetailDialog> {
   late final _name = TextEditingController(text: _service.group(widget.groupId)?.name ?? '');
-  String? _joinId;
   var _choice = RuleEffectiveChoice.monthStart;
   String? _error;
   String? _info;
@@ -158,7 +125,6 @@ class _GroupDetailState extends State<SalaryGroupDetailDialog> {
       if (!ok) return;
       _service.changeMembership(groupId: widget.groupId, institutionId: institutionId, join: join, choice: _choice);
       setState(() {
-        _joinId = null;
         _error = null;
         _info = '已记录：$name ${preview.effectiveFrom} 起${join ? '加入' : '移出'}';
       });
@@ -192,7 +158,6 @@ class _GroupDetailState extends State<SalaryGroupDetailDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
       ]);
     }
-    final candidates = [for (final c in _service.candidates()) if (c.groupId == null && !group.members.containsKey(c.id)) c];
     final scope = CustomFieldService(widget.db).groupScope(widget.groupId);
     final pending = scope == null ? 0 : CustomFieldService(widget.db).pendingMigrations(scope).length;
     final periodKeys = group.text != null && customFieldDecls(group.text!).any((d) => d.owner == 'period')
@@ -268,22 +233,7 @@ class _GroupDetailState extends State<SalaryGroupDetailDialog> {
                   trailing: TextButton(
                       onPressed: readOnly ? null : () => _changeMembership(m.key, false), child: const Text('移出')),
                 ),
-              Row(children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey('group-join-${candidates.length}'),
-                    initialValue: _joinId,
-                    decoration: const InputDecoration(labelText: '加入机构条目', border: OutlineInputBorder(), isDense: true),
-                    items: [for (final c in candidates) DropdownMenuItem(value: c.id, child: Text(c.name))],
-                    onChanged: (v) => setState(() => _joinId = v),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                    onPressed: _joinId == null || readOnly ? null : () => _changeMembership(_joinId!, true),
-                    child: const Text('预览并加入')),
-              ]),
-              _note(context, '只有按规则计薪的机构可以加入；旧算法机构的课不由规则计价。'),
+              _note(context, '不能再把机构加入计薪组。已经在组里的机构可以移出；当前周期仍按原归属计算。'),
               RadioGroup<RuleEffectiveChoice>(
                 groupValue: _choice,
                 onChanged: (v) => setState(() => _choice = v ?? _choice),

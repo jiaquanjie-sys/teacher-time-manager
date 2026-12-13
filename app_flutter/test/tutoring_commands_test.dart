@@ -191,6 +191,7 @@ void main() {
         subject: '数学',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
+        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,
@@ -232,6 +233,7 @@ void main() {
         subject: '数学',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
+        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,
@@ -275,6 +277,7 @@ void main() {
         subject: '数学',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
+        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,
@@ -320,6 +323,7 @@ void main() {
         subject: '英语',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
+        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,

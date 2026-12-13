@@ -39,29 +39,16 @@ bool grantOnePendingConversionReward({
     final tutoringClass = repo.classById(classId);
     if (tutoringClass == null) return false;
 
-    final nowIso = clock.now().toUtc().toIso8601String();
+    final nowIso = DateTime.tryParse(anchorAt)?.toUtc().toIso8601String() ??
+        clock.now().toUtc().toIso8601String();
     final durationMinutes = (hours * 60).round();
-    final start = DateTime.tryParse(anchorAt) ?? clock.now();
-    final end = start.add(Duration(minutes: durationMinutes));
-    final reward = repo.upsertSession(
-      classId: classId,
-      scheduledAt: start.toUtc().toIso8601String(),
-      actualStart: start.toUtc().toIso8601String(),
-      actualEnd: end.toUtc().toIso8601String(),
-      status: TutoringSessionStatus.completed,
-      durationMinutes: durationMinutes,
-      lessonType: LessonType.regular,
-      notes: formatConversionRewardNote(hours),
-      nowIso: nowIso,
-    );
-
     final institutions = repo.listSalaryInstitutions();
     final lookup = buildInstitutionRateLookup(institutions);
     final trialLookup = buildInstitutionTrialRateLookup(institutions);
     final amount = calculateSessionSalary(
       gradeLevel: tutoringClass.gradeLevel,
-      lessonType: lessonTypeToSql(reward.lessonType),
-      durationMinutes: reward.durationMinutes ?? 0,
+      lessonType: 'regular',
+      durationMinutes: durationMinutes,
       customHourlyRate: tutoringClass.customHourlyRate,
       institutionHourlyRate: hasCustomHourlyRate(tutoringClass.customHourlyRate)
           ? null
@@ -78,11 +65,32 @@ bool grantOnePendingConversionReward({
               trialLookup,
             ),
     );
-    repo.upsertUnsettledSalaryRecord(
-      sessionId: reward.id,
-      calculatedAmount: amount,
-      nowIso: nowIso,
-    );
+    final rewardTable = repo.db.select(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'salary_rewards'");
+    if (rewardTable.isEmpty) return false;
+    final already = repo.db.select(
+        'SELECT 1 FROM salary_rewards WHERE source_session_id = ?', [trial.id]);
+    if (already.isNotEmpty) {
+      repo.updateSessionNotes(
+        id: trial.id,
+        notes: markTrialConversionRewardGranted(trial.notes),
+        nowIso: nowIso,
+      );
+      return true;
+    }
+    repo.db.execute(
+        'INSERT INTO salary_rewards(id, institution_id, student_name, amount, hours, source_session_id, created_at, updated_at) '
+        'VALUES (?,?,?,?,?,?,?,?)',
+        [
+          'reward-$classId-${trial.id}',
+          tutoringClass.institutionId,
+          tutoringClass.name,
+          amount,
+          hours,
+          trial.id,
+          nowIso,
+          nowIso,
+        ]);
     repo.updateSessionNotes(
       id: trial.id,
       notes: markTrialConversionRewardGranted(trial.notes),
@@ -92,11 +100,52 @@ bool grantOnePendingConversionReward({
   });
 }
 
+/// 学生已删除，且除转化奖励外没有未取消的课程：未结算奖励失去依据，从课表和薪资中去掉。
+/// 已结算的不动。打开课表时也会跑一遍，清掉以前删课留下的奖励。
+void dropUnsettledConversionRewardsWithoutCourses(AgendaRepository repo) {
+  if (repo.db.select('PRAGMA query_only').first.values.first == 1) return;
+  final classes = {for (final item in repo.listClasses()) item.id: item};
+  final byClass = <String, List<TutoringSession>>{};
+  for (final session in repo.listSessions()) {
+    byClass.putIfAbsent(session.classId, () => []).add(session);
+  }
+  final settled = {
+    for (final record in repo.listSalaryRecords())
+      if (record.isSettled) record.sessionId,
+  };
+  for (final entry in byClass.entries) {
+    final tutoringClass = classes[entry.key];
+    if (tutoringClass != null && tutoringClass.isActive) continue;
+    final hasCourse = entry.value.any((session) =>
+        session.status != TutoringSessionStatus.cancelled &&
+        !isConversionRewardSession(
+          lessonType: lessonTypeToSql(session.lessonType),
+          notes: session.notes,
+        ));
+    if (hasCourse) continue;
+    for (final session in entry.value) {
+      if (session.status == TutoringSessionStatus.cancelled) continue;
+      if (!isConversionRewardSession(
+        lessonType: lessonTypeToSql(session.lessonType),
+        notes: session.notes,
+      )) {
+        continue;
+      }
+      if (settled.contains(session.id)) continue;
+      repo.deleteSessionPermanently(session.id);
+    }
+    if (tutoringClass == null) continue;
+    if (repo.listSessions(classId: entry.key).isNotEmpty) continue;
+    repo.db.execute('DELETE FROM tutoring_classes WHERE id = ?', [entry.key]);
+  }
+}
+
 /// Recover missing eligibility metadata, without reissuing an existing reward.
 /// Normal pending rewards retain the one-per-completion behavior.
 void repairMissingConversionRewards(AgendaRepository repo, String nowIso) {
   if (repo.db.select('PRAGMA query_only').first.values.first == 1) return;
   inTransaction(repo.db, () {
+    dropUnsettledConversionRewardsWithoutCourses(repo);
     reconcileExpandConversionRewards(repo, nowIso);
     final institutions = repo.listSalaryInstitutions();
     final rules = RulesScope.of(repo.db);
@@ -137,23 +186,6 @@ void repairMissingConversionRewards(AgendaRepository repo, String nowIso) {
           id: trial.id,
           notes: '${trial.notes}｜${trialRewardPendingPrefix}$hours',
           nowIso: nowIso);
-      final completed = sessions
-          .where((s) =>
-              s.lessonType == LessonType.regular &&
-              s.status == TutoringSessionStatus.completed &&
-              !s.isNoShow &&
-              (s.durationMinutes ?? 0) > 0 &&
-              !isConversionRewardSession(lessonType: 'regular', notes: s.notes))
-          .toList()
-        ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-      if (completed.isNotEmpty) {
-        grantOnePendingConversionReward(
-            repo: repo,
-            clock: FixedAppClock(DateTime.parse(nowIso)),
-            classId: classId,
-            anchorAt: completed.first.scheduledAt,
-            trialSessionId: trial.id);
-      }
     }
   });
 }

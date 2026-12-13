@@ -292,7 +292,8 @@ class AgendaEditService {
                   scheduledAt: startIso,
                   durationMinutes: duration,
                   notes: task.notes,
-                  status: CustomTaskStatus.planned)
+                  status: CustomTaskStatus.planned,
+                  salaryAmount: task.salaryAmount)
               .id;
         } else {
           final classId = block.meta?.classId ?? '';

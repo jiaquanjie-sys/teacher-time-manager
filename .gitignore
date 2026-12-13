@@ -88,6 +88,16 @@ server/deploy/_keytest/
 
 # Design handoff, screenshots and verification outputs
 outputs/
+designs/
+tmp/
+output/
+exam-plugin/
+app_flutter/screenshots/
+app_flutter/installer/output/
+app_flutter/tool/_*.png
+app_flutter/tool/_probe*
+server/deploy/*.tar
+server/deploy/*.tar.files.json
 
 # Package build output and packaged binaries
 packages/*/build/
@@ -95,3 +105,5 @@ packages/*/.dart_tool/
 *.exe
 *.msi
 *.zip
+
+tmp_oct_rates.py

@@ -29,7 +29,7 @@ test('staff registration precedes reviews, approved cards exist without ratings,
  const service=createService({directory});
  await new Promise(r=>service.server.listen(0,'127.0.0.1',r));
  const base=`http://127.0.0.1:${service.server.address().port}`;
- async function call(path,method='GET',body,token){const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};}
+ async function call(path,method='GET',body,token){const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};}
  try{
   const a=(await call('/v1/register','POST',{phone:'13881001175',realName:'测试用户',email:'review-a@example.com',password:'password-for-review'})).data;
   const b=(await call('/v1/register','POST',{phone:'13822732739',realName:'测试用户',email:'review-b@example.com',password:'password-for-review'})).data;

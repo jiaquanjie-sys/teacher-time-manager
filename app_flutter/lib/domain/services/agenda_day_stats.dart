@@ -64,6 +64,15 @@ AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
   var projectedSalary = 0.0;
 
   for (final block in blocks) {
+    if (block.category == AgendaCategory.custom) {
+      final salary = block.meta?.salaryAmount ?? 0;
+      if (salary <= 0) continue;
+      projectedSalary += salary;
+      if (block.meta?.completionStatus == 'completed') {
+        earnedSalary += salary;
+      }
+      continue;
+    }
     if (block.category != AgendaCategory.tutoring) continue;
     final hours = blockHours(block);
     final salary = block.meta?.salaryAmount ?? 0;
@@ -84,10 +93,12 @@ AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
 }
 
 AgendaDayStatsLines? formatTutoringDayStatsLines(List<AgendaBlock> blocks) {
-  final tutoring =
-      blocks.where((item) => item.category == AgendaCategory.tutoring);
-  if (tutoring.isEmpty) return null;
-  final summary = summarizeTutoringDayBlocks(tutoring.toList());
+  final relevant = blocks.where((item) =>
+      item.category == AgendaCategory.tutoring ||
+      (item.category == AgendaCategory.custom &&
+          (item.meta?.salaryAmount ?? 0) > 0));
+  if (relevant.isEmpty) return null;
+  final summary = summarizeTutoringDayBlocks(relevant.toList());
   final hours =
       '${formatHours(summary.earnedHours)}h/${formatHours(summary.projectedHours)}h';
   final money =

@@ -3,7 +3,7 @@
 ; 不下载、不安装 WebView2。不删除用户数据目录。
 
 #define MyAppName "时间工作台"
-#define MyAppVersion "0.2.42"
+#define MyAppVersion "0.2.47"
 #define MyAppPublisher "TeacherTimeManager"
 #define MyAppExeName "teacher_time_manager.exe"
 ; 花括号需成对写出，Inno 将 {{ 解析为 {

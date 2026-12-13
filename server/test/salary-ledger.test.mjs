@@ -4,9 +4,9 @@ import {mkdtempSync, rmSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createService} from '../src/server.mjs';
-import {bootstrapSync, pushSync, pullSync, configureSalaryLedger, settleSalaryRecord, confirmSalaryAdjustment, salaryLedgerStatus, runDueSalaryWork} from '../src/record-sync.mjs';
+import {bootstrapSync, pushSync, pullSync, completeLesson, configureSalaryLedger, settleSalaryRecord, confirmSalaryAdjustment, salaryLedgerStatus, runDueSalaryWork} from '../src/record-sync.mjs';
 import {requestEngine, createCalculationLimiter} from '../src/salary-engine.mjs';
-import {computeSalaryState} from '../src/salary-ledger-core.mjs';
+import {computeSalaryState, createMembershipIndex} from '../src/salary-ledger-core.mjs';
 import {loadSalaryAccount, packageResolver, activeEntries, assertSingleOwner} from '../src/salary-ledger.mjs';
 import {materialize, packageText, summarize, packageFile, contentHash} from '../tool/salary-ledger-fixtures.mjs';
 import {syncSchema} from '../src/sync-schema.mjs';
@@ -308,14 +308,15 @@ test('rate limiting defers recomputation without rejecting source data; unavaila
     let t = 0;
     configureSalaryLedger(a.s.db, {limiter: createCalculationLimiter({max: 1, windowMs: 1000, clock: () => t})});
     a.push([...setup(), ['tutoring_classes', rows.student('stu', 'inst-r')], ['tutoring_sessions', rows.session('s1', 'stu', '2026-11-02T02:00:00.000Z', 60)]]);
-    const second = a.push([['tutoring_sessions', rows.session('s2', 'stu', '2026-11-03T02:00:00.000Z', 60)]]);
-    assert.equal(second.salary.status, 'deferred');
-    assert.equal(a.entries('s2').length, 0);
-    assert.equal(salaryLedgerStatus(a.s.db, 'u').state.pending, 1);
+    assert.throws(
+      () => a.push([['tutoring_sessions', rows.session('s2', 'stu', '2026-11-03T02:00:00.000Z', 60)]]),
+      (error) => error.status === 409 && error.message === '记课金额暂时无法确认，本次记课没有保存',
+    );
+    assert.equal(a.stored('tutoring_sessions').some(row => row.id === 's2'), false);
     t = 2000;
-    pullSync(a.s.db, 'u', {generation: a.boot.generation, cursor: 0});
+    configureSalaryLedger(a.s.db, {limiter: createCalculationLimiter({max: 1000, clock: () => t})});
+    a.push([['tutoring_sessions', rows.session('s2', 'stu', '2026-11-03T02:00:00.000Z', 60)]]);
     assert.equal(a.entries('s2')[0].amount_fen, 9000);
-    assert.equal(salaryLedgerStatus(a.s.db, 'u').state.pending, 0);
 
     // 规则内容在服务器上不可用：课次阻止计算，已确认的记录不被冲销。
     configureSalaryLedger(a.s.db, {limiter: createCalculationLimiter({max: 1000})});
@@ -324,6 +325,40 @@ test('rate limiting defers recomputation without rejecting source data; unavaila
     assert.deepEqual(a.entries('s2').map(e => e.amount_fen), [9000]);
     assert.deepEqual(a.entries('s1').map(e => e.amount_fen), [9000]);
     assert.ok(a.stored('salary_period_records').every(r => r.status === 'preview'));
+  } finally { await a.close(); }
+});
+
+test('completing a lesson confirms the amount in the same operation and keeps nothing when it cannot be priced', async () => {
+  const a = account();
+  try {
+    a.push([...setup(), ['tutoring_classes', rows.student('stu', 'inst-r')]]);
+    const session = rows.session('s9', 'stu', '2026-11-04T02:00:00.000Z', 60);
+    const body = (row, operationId) => ({
+      generation: a.boot.generation,
+      operationId,
+      record: {table: 'tutoring_sessions', key: JSON.stringify([row.id]), baseVersion: 0, row},
+    });
+    const done = completeLesson(a.s.db, 'u', body(session, 'lesson-complete-01'), a.now);
+    assert.equal(done.salary.status, 'confirmed');
+    assert.equal(a.entries('s9')[0].amount_fen, 9000);
+    const again = completeLesson(a.s.db, 'u', body(session, 'lesson-complete-01'), a.now);
+    assert.equal(again.operationId, 'lesson-complete-01');
+    assert.equal(a.entries('s9').length, 1);
+    configureSalaryLedger(a.s.db, {limiter: createCalculationLimiter({max: 1, windowMs: 60_000, clock: () => 0})});
+    const priced = completeLesson(a.s.db, 'u', body(rows.session('s10', 'stu', '2026-11-05T02:00:00.000Z', 60), 'lesson-complete-02'), a.now);
+    assert.equal(priced.salary.status, 'confirmed');
+    assert.throws(
+      () => completeLesson(a.s.db, 'u', body(rows.session('s11', 'stu', '2026-11-06T02:00:00.000Z', 60), 'lesson-complete-03'), a.now),
+      (error) => error.code === 'E_LESSON_UNPRICED',
+    );
+    assert.equal(a.stored('tutoring_sessions').some(row => row.id === 's11'), false);
+    configureSalaryLedger(a.s.db, {limiter: createCalculationLimiter({max: 1000})});
+    a.push([['user_rule_packages', {...rows.pkg(), content: packageFile('fixture.ledger.current-pricing')}]]);
+    assert.throws(
+      () => completeLesson(a.s.db, 'u', body(rows.session('s12', 'stu', '2026-11-07T02:00:00.000Z', 60), 'lesson-complete-04'), a.now),
+      (error) => error.status === 409 && error.message === '记课金额暂时无法确认，本次记课没有保存',
+    );
+    assert.equal(a.stored('tutoring_sessions').some(row => row.id === 's12'), false);
   } finally { await a.close(); }
 });
 
@@ -341,6 +376,26 @@ test('a time edit from an old client without the new columns derives a fresh pri
     assert.deepEqual(activeEntries(a.ledger()).active.get('session\u0000s2\u0000regular').amount_fen, 9000);
     // s1 之前多了 1 小时：累计 1 → 20.5，跨过 20 小时门槛 = 19 × 90 + 0.5 × 105。
     assert.deepEqual(activeEntries(a.ledger()).active.get('session\u0000s1\u0000regular').amount_fen, 176250);
+  } finally { await a.close(); }
+});
+
+test('a join after the decision date is not stored and January no longer uses the group', async () => {
+  const index = createMembershipIndex([
+    {id: 'm', institution_id: 'inst', group_id: 'g', action: 'join', effective_from: '2026-11-01'},
+    {id: 'late', institution_id: 'inst', group_id: 'g', action: 'join', effective_from: '2026-12-07'},
+  ], new Map([['inst', {calculation_group_id: 'g'}]]));
+  assert.equal(index.resolve('inst', '2026-12-31').groupId, 'g');
+  assert.equal(index.resolve('inst', '2026-12-20').groupId, 'g');
+  assert.equal(index.resolve('inst', '2027-01-01').groupId, null);
+  const a = account();
+  try {
+    const joined = a.push([['salary_group_membership_events', {id: 'm-late', group_id: 'grp-1', institution_id: 'inst-r', action: 'join',
+      effective_from: '2026-12-07', effective_timezone: 'Asia/Shanghai', supersedes_event_id: null, reason: '', created_at: stamp}]]);
+    assert.equal(joined.conflicts[0].code, 'E_GROUP_CLOSED');
+    assert.equal(a.stored('salary_group_membership_events').some(row => row.id === 'm-late'), false);
+    const created = a.push([['salary_calculation_groups', {id: 'grp-new', name: '新组', official_institution_id: null, archived: 0,
+      created_at: '2026-12-07T00:00:00.000Z', updated_at: stamp}]]);
+    assert.equal(created.conflicts[0].code, 'E_GROUP_CLOSED');
   } finally { await a.close(); }
 });
 

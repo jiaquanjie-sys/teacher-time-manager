@@ -14,6 +14,7 @@ import 'package:teacher_time_manager/app/appearance_scope.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/domain/models/appearance.dart';
 import 'package:teacher_time_manager/domain/models/agenda.dart';
+import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/services/agenda_day_stats.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
@@ -24,6 +25,7 @@ import 'package:teacher_time_manager/domain/services/tutoring_commands.dart';
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_layout.dart';
 import 'package:teacher_time_manager/domain/services/holiday_display.dart';
+import 'package:teacher_time_manager/modules/home/ui/quick_card_style.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/student_profile_access.dart';
@@ -61,6 +63,7 @@ class WeekAgendaPanel extends StatelessWidget {
     this.clock = const SystemAppClock(),
     this.holidays = const {},
     this.onUpdateTrialKind,
+    this.onDropCommonTemplate,
   });
 
   final WeekAgenda agenda;
@@ -96,6 +99,8 @@ class WeekAgendaPanel extends StatelessWidget {
   final Map<String, HolidayInfo> holidays;
   final Future<void> Function(AgendaBlock block, String trialKind)?
       onUpdateTrialKind;
+  final Future<void> Function(CommonTaskTemplate template, DateTime at)?
+      onDropCommonTemplate;
 
   @override
   Widget build(BuildContext context) {
@@ -140,6 +145,7 @@ class WeekAgendaPanel extends StatelessWidget {
               onDayPicked: onDayPicked,
               clock: clock,
               holidays: holidays,
+              onDropCommonTemplate: onDropCommonTemplate,
             ),
           ),
       ],
@@ -223,7 +229,7 @@ Future<void> showAgendaBlockSheet({
 }) {
   return showDialog<void>(
     context: context,
-    barrierColor: const Color(0x26000000),
+    barrierColor: Colors.transparent,
     useSafeArea: false,
     builder: (context) => _AgendaBlockPopover(
       block: block,
@@ -397,163 +403,218 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
     }
   }
 
-  ({Color background, Color border, Color borderLeft}) _popoverColors() {
-    final completed = block.meta?.completionStatus == 'completed';
-    if (block.meta?.lessonType == 'trial') {
-      return (
-        background: const Color(0xFFFFF7ED),
-        border: const Color(0xFFEA580C),
-        borderLeft: const Color(0xFFEA580C),
-      );
-    }
-    if (block.category == AgendaCategory.tutoring) {
-      return (
-        background:
-            completed ? const Color(0xFFDDD6FE) : const Color(0xFFF5F3FF),
-        border: const Color(0xFF7C3AED),
-        borderLeft: const Color(0xFF7C3AED),
-      );
-    }
-    return (
-      background: Colors.white,
-      border: const Color(0xFFCBD5E1),
-      borderLeft: const Color(0xFF64748B),
-    );
-  }
+  Color get _cardBg => const Color(0xFFFFFFFF);
 
-  List<Widget> _actionButtons() {
+  Color _chipBg(QuickPalette palette) =>
+      Color.lerp(const Color(0xFFFFFFFF), palette.accent, 0.14)!;
+
+  List<_AgendaActionSpec> _actionSpecs() {
     return [
       if (canMarkComplete(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '记课完成',
+          icon: Icons.check_circle_outline,
           primary: true,
           onPressed: () => _runAction(BlockAction.complete),
         ),
       if (canMarkComplete(block) &&
           (block.meta?.lessonType == 'regular' ||
               block.meta?.noShowAnyType == true))
-        _AgendaMiniButton(
-            label: '鸽子课', onPressed: () => _runAction(BlockAction.noShow)),
+        _AgendaActionSpec(
+          label: '鸽子课',
+          icon: Icons.person_off_outlined,
+          onPressed: () => _runAction(BlockAction.noShow),
+        ),
       if (canCancelComplete(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '取消记课',
+          icon: Icons.undo,
           onPressed: () => _runAction(BlockAction.cancelComplete),
         ),
       if (canConvertTrial(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '转化为学生',
+          icon: Icons.person_add_alt_1_outlined,
           primary: true,
           onPressed: () => _runAction(BlockAction.convertTrial),
         ),
       if (canCancelTrialConversion(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '取消转化',
+          icon: Icons.undo,
           onPressed: () => _runAction(BlockAction.cancelTrialConversion),
         ),
       if (canWriteFeedback(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '撰写反馈',
+          icon: Icons.rate_review_outlined,
           onPressed: () => _runAction(BlockAction.feedback),
         ),
       if (canMarkCustomComplete(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '完成任务',
+          icon: Icons.check_circle_outline,
           primary: true,
           onPressed: () => _runAction(BlockAction.complete),
         ),
       if (canCancelCustomComplete(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '取消完成',
+          icon: Icons.undo,
           onPressed: () => _runAction(BlockAction.cancelComplete),
         ),
       if (canDeleteCustomTask(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '删除任务',
+          icon: Icons.delete_outline,
+          danger: true,
           onPressed: () => _runAction(BlockAction.deleteCustom),
         ),
       if (canDeleteLesson(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '删除本节课',
+          icon: Icons.delete_outline,
           danger: true,
           onPressed: () => _runAction(BlockAction.deleteLesson),
         ),
       if (canEditBlockColor(block))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '编辑颜色',
+          icon: Icons.palette_outlined,
           onPressed: () => _runAction(BlockAction.editColor),
         ),
       if (widget.onFilterStudent != null &&
           (block.meta?.classId?.trim().isNotEmpty ?? false))
-        _AgendaMiniButton(
+        _AgendaActionSpec(
           label: '只看该学生',
+          icon: Icons.filter_alt_outlined,
           onPressed: () {
             _close();
             widget.onFilterStudent!();
           },
         ),
-      _AgendaMiniButton(label: '关闭', onPressed: _close),
+      _AgendaActionSpec(
+        label: '关闭',
+        icon: Icons.close,
+        onPressed: _close,
+      ),
     ];
   }
 
+  List<Widget> _actionButtons() => [
+        for (final item in _actionSpecs())
+          _AgendaMiniButton(
+            label: item.label,
+            icon: item.icon,
+            primary: item.primary,
+            danger: item.danger,
+            onPressed: item.onPressed,
+          ),
+      ];
+
   @override
   Widget build(BuildContext context) {
-    final colors = _popoverColors();
-    final metaStyle = TextStyle(
-      fontSize: 11,
-      height: 1.3,
-      color: Colors.black.withValues(alpha: 0.85),
-    );
+    final palette = QuickPalette(Theme.of(context));
     final hasProfileEditor =
         _profileClassId != null && widget.onSaveStudentProfile != null;
     final isUnconvertedTrial =
         block.meta?.lessonType == 'trial' && block.meta?.trialConverted != true;
-    final maxWidth = hasProfileEditor || isUnconvertedTrial ? 280.0 : 200.0;
+    // 比原先 280 略紧，避免放大。
+    final maxWidth = hasProfileEditor || isUnconvertedTrial || _canEditTime
+        ? 268.0
+        : 200.0;
     final screen = MediaQuery.sizeOf(context);
+    final badge = blockBadge(block);
+    final border = block.meta?.lessonType == 'trial'
+        ? const Color(0xFFEA580C)
+        : const Color(0xFFD1D5DB);
     final content = Material(
       key: const ValueKey('agenda-block-popover'),
-      color: colors.background,
-      elevation: 8,
-      shadowColor: const Color(0x470F172A),
+      color: _cardBg,
+      elevation: 3,
+      shadowColor: const Color(0x220F172A),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(6),
-        side: BorderSide(color: colors.border, width: 2),
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: maxWidth,
-          maxHeight: screen.height * 0.78,
+          maxHeight: screen.height * 0.72,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border:
-                Border(left: BorderSide(color: colors.borderLeft, width: 3)),
-            borderRadius: BorderRadius.circular(4),
-          ),
+        child: ColoredBox(
+          color: _cardBg,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
+            padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (blockBadge(block) != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      blockBadge(block)!,
-                      style: const TextStyle(fontSize: 10, height: 1.2),
+                if (badge != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: _chipBg(palette),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.schedule, size: 11, color: palette.accent),
+                        const SizedBox(width: 3),
+                        Text(
+                          badge,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: palette.accent,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                Text(
-                  block.title,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                    color: Color(0xFF0F172A),
-                  ),
+                // 效果图：姓名与年级/时段同一行。
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(Icons.person_outline, size: 14, color: palette.accent),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      flex: 5,
+                      child: Text(
+                        block.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(Icons.school_outlined, size: 13, color: palette.accent),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      flex: 4,
+                      child: Text(
+                        blockDetailLine(block),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.2,
+                          color: palette.muted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(blockDetailLine(block), style: metaStyle),
                 if (_canEditTrialKind) ...[
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
@@ -563,7 +624,7 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       textStyle: WidgetStateProperty.all(
                         const TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w600),
+                            fontSize: 10, fontWeight: FontWeight.w600),
                       ),
                     ),
                     segments: const [
@@ -575,29 +636,41 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
                         ? null
                         : (value) => _changeTrialKind(value.first),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '转化奖励：新签发 · 扩科不发',
-                    style: metaStyle.copyWith(fontSize: 10),
-                  ),
                 ],
                 if (schoolPlaceLine(block) != null) ...[
-                  const SizedBox(height: 2),
-                  Text(schoolPlaceLine(block)!, style: metaStyle),
+                  const SizedBox(height: 3),
+                  Text(
+                    schoolPlaceLine(block)!,
+                    style: TextStyle(fontSize: 10, color: palette.muted),
+                  ),
                 ],
                 if (hasProfileEditor) ...[
+                  const SizedBox(height: 7),
+                  const Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
                   const SizedBox(height: 6),
-                  const Divider(height: 1, color: Color(0x337C3AED)),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '学生资料',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
-                    ),
+                  Row(
+                    children: [
+                      Icon(Icons.menu_book_outlined,
+                          size: 13, color: palette.accent),
+                      const SizedBox(width: 3),
+                      const Text(
+                        '学生资料',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const Spacer(),
+                      _ProfileSaveChip(
+                        dirty: _profileDirty,
+                        saving: _profileSaving,
+                        chipBg: _chipBg(palette),
+                        onSave: _saveProfile,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   StudentProfileFields(
                     value: _profile,
                     compact: true,
@@ -606,27 +679,11 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
                       _profileDirty = true;
                     }),
                   ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _AgendaMiniButton(
-                      label: _profileSaving
-                          ? '保存中…'
-                          : (_profileDirty ? '保存资料' : '资料已保存'),
-                      primary: _profileDirty,
-                      onPressed: (!_profileDirty || _profileSaving)
-                          ? null
-                          : _saveProfile,
-                    ),
-                  ),
                 ] else if (isUnconvertedTrial) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     '教材/学生情况/进度请在「转化为学生」时填写',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.black.withValues(alpha: 0.55),
-                    ),
+                    style: TextStyle(fontSize: 10, color: palette.muted),
                   ),
                 ],
                 if (_canEditTime)
@@ -642,14 +699,10 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
                     extraButtons: _actionButtons(),
                   )
                 else ...[
+                  const SizedBox(height: 7),
+                  const Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
                   const SizedBox(height: 6),
-                  const Divider(height: 1, color: Color(0x337C3AED)),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: _actionButtons(),
-                  ),
+                  _AgendaActionGrid(children: _actionButtons()),
                 ],
               ],
             ),
@@ -662,9 +715,8 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
       children: [
         Positioned.fill(
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: HitTestBehavior.translucent,
             onTap: _close,
-            child: const ColoredBox(color: Colors.transparent),
           ),
         ),
         Positioned.fill(
@@ -683,42 +735,157 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
   }
 }
 
-class _AgendaMiniButton extends StatelessWidget {
-  const _AgendaMiniButton({
+class _AgendaActionSpec {
+  const _AgendaActionSpec({
     required this.label,
+    required this.icon,
     required this.onPressed,
     this.primary = false,
     this.danger = false,
   });
 
   final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool primary;
+  final bool danger;
+}
+
+class _ProfileSaveChip extends StatelessWidget {
+  const _ProfileSaveChip({
+    required this.dirty,
+    required this.saving,
+    required this.chipBg,
+    required this.onSave,
+  });
+
+  final bool dirty;
+  final bool saving;
+  final Color chipBg;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QuickPalette(Theme.of(context));
+    if (!dirty && !saving) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: chipBg,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check, size: 11, color: palette.accent),
+            const SizedBox(width: 2),
+            Text(
+              '资料已保存',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: palette.accent,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return _AgendaMiniButton(
+      label: saving ? '保存中…' : '保存资料',
+      icon: Icons.save_outlined,
+      primary: true,
+      onPressed: saving ? null : onSave,
+    );
+  }
+}
+
+class _AgendaActionGrid extends StatelessWidget {
+  const _AgendaActionGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const columns = 3;
+        const gap = 4.0;
+        final itemWidth = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final child in children)
+              SizedBox(width: itemWidth, child: child),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _AgendaMiniButton extends StatelessWidget {
+  const _AgendaMiniButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.primary = false,
+    this.danger = false,
+  });
+
+  final String label;
+  final IconData? icon;
   final VoidCallback? onPressed;
   final bool primary;
   final bool danger;
 
   @override
   Widget build(BuildContext context) {
+    final palette = QuickPalette(Theme.of(context));
     final fg = primary
-        ? Colors.white
+        ? palette.onAccent
         : danger
             ? const Color(0xFFB91C1C)
             : const Color(0xFF0F172A);
-    final bg = primary ? const Color(0xFF7C3AED) : Colors.white;
-    final border = danger ? const Color(0xFFFCA5A5) : const Color(0xFFCBD5E1);
+    final bg = primary ? palette.accent : const Color(0xFFFFFFFF);
+    final border = danger
+        ? const Color(0xFFFCA5A5)
+        : primary
+            ? palette.accent
+            : const Color(0xFFD1D5DB);
     return TextButton(
       style: TextButton.styleFrom(
-        minimumSize: Size.zero,
+        minimumSize: const Size(0, 28),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         visualDensity: VisualDensity.compact,
         backgroundColor: bg,
         foregroundColor: fg,
+        disabledForegroundColor: const Color(0xFF94A3B8),
         side: BorderSide(color: border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-        textStyle: const TextStyle(fontSize: 11, height: 1.3),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
       ),
       onPressed: onPressed,
-      child: Text(label),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.max,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12),
+            const SizedBox(width: 2),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -802,63 +969,103 @@ class _InlineTimeEditFormState extends State<_InlineTimeEditForm> {
     );
   }
 
+  Widget _inlineRow({
+    required IconData icon,
+    required String label,
+    required Widget child,
+    required Color accent,
+  }) {
+    // 与 compact 输入框字号一致；固定宽按「开始日期」四字对齐。
+    const labelStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      color: Color(0xFF0F172A),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(icon, size: 14, color: accent),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 56,
+          child: Text(label, style: labelStyle),
+        ),
+        const SizedBox(width: 4),
+        Expanded(child: child),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final palette = QuickPalette(Theme.of(context));
     final end = _endDateTime();
     final endLabel =
         end == null ? '—' : '${toLocalDateString(end)} ${formatHm(end)}';
-    const fieldLabel = TextStyle(fontSize: 10, color: Color(0xFF64748B));
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter): _submitIfIdle,
         const SingleActivator(LogicalKeyboardKey.numpadEnter): _submitIfIdle,
       },
       child: Padding(
-        padding: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.only(top: 7),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Divider(height: 1, color: Color(0x337C3AED)),
-            const SizedBox(height: 3),
-            Text('开始日期', style: fieldLabel),
-            AppDateField(
-              label: '',
-              value: _startDate,
-              compact: true,
-              onChanged: (value) => setState(() => _startDate = value),
-              onSubmitted: _submitIfIdle,
+            const Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
+            const SizedBox(height: 6),
+            _inlineRow(
+              icon: Icons.event_outlined,
+              label: '开始日期',
+              accent: palette.accent,
+              child: AppDateField(
+                label: '',
+                value: _startDate,
+                compact: true,
+                onChanged: (value) => setState(() => _startDate = value),
+                onSubmitted: _submitIfIdle,
+              ),
             ),
-            const SizedBox(height: 3),
-            Text('开始时间', style: fieldLabel),
-            AppTimeField(
-              label: '',
-              value: _startTime,
-              compact: true,
-              onChanged: (value) => setState(() => _startTime = value),
-              onSubmitted: _submitIfIdle,
+            const SizedBox(height: 5),
+            _inlineRow(
+              icon: Icons.schedule,
+              label: '开始时间',
+              accent: palette.accent,
+              child: AppTimeField(
+                label: '',
+                value: _startTime,
+                compact: true,
+                onChanged: (value) => setState(() => _startTime = value),
+                onSubmitted: _submitIfIdle,
+              ),
             ),
-            const SizedBox(height: 3),
-            LessonDurationField(
-              presets: widget.durationPresets,
-              valueMinutes: _durationMinutes,
-              compact: true,
-              onChanged: widget.saving
-                  ? (_) {}
-                  : (value) => setState(() => _durationMinutes = value),
+            const SizedBox(height: 5),
+            _inlineRow(
+              icon: Icons.hourglass_bottom_outlined,
               label: '课长',
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '结束 $endLabel',
-              style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+              accent: palette.accent,
+              child: LessonDurationField(
+                presets: widget.durationPresets,
+                valueMinutes: _durationMinutes,
+                compact: true,
+                showLabel: false,
+                onChanged: widget.saving
+                    ? (_) {}
+                    : (value) => setState(() => _durationMinutes = value),
+              ),
             ),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
+            Text(
+              '结束 $endLabel',
+              style: TextStyle(fontSize: 10, color: palette.muted),
+            ),
+            const SizedBox(height: 6),
+            _AgendaActionGrid(
               children: [
                 _AgendaMiniButton(
                   label: widget.saving ? '保存中…' : '保存时间',
+                  icon: Icons.event_available_outlined,
                   primary: true,
                   onPressed: widget.saving ? null : _submit,
                 ),
@@ -919,6 +1126,7 @@ class _WeekGrid extends StatefulWidget {
     this.prepDoneByKey = const {},
     this.onTogglePrep,
     this.holidays = const {},
+    this.onDropCommonTemplate,
   });
 
   final WeekAgenda agenda;
@@ -942,6 +1150,8 @@ class _WeekGrid extends StatefulWidget {
   final Future<void> Function(AgendaBlock block)? onTogglePrep;
   final AppClock clock;
   final Map<String, HolidayInfo> holidays;
+  final Future<void> Function(CommonTaskTemplate template, DateTime at)?
+      onDropCommonTemplate;
 
   @override
   State<_WeekGrid> createState() => _WeekGridState();
@@ -965,6 +1175,8 @@ class _WeekGridState extends State<_WeekGrid> {
   AgendaBlock? _pointerBlock;
   AgendaBlock? _movingBlock;
   DateTime? _moveTarget;
+  CommonTaskTemplate? _commonDropTemplate;
+  DateTime? _commonDropAt;
   DateTime? _pasteTarget;
   Offset? _lastGlobal;
   double _grabMinutes = 0;
@@ -1096,6 +1308,104 @@ class _WeekGridState extends State<_WeekGrid> {
 
   void _notice(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  void _setCommonDropPreview(CommonTaskTemplate? template, DateTime? at) {
+    if (!mounted) return;
+    if (_commonDropTemplate?.id == template?.id && _commonDropAt == at) return;
+    setState(() {
+      _commonDropTemplate = template;
+      _commonDropAt = at;
+    });
+  }
+
+  Color _templateColor(String raw) {
+    final hex = raw.replaceFirst('#', '');
+    final value = int.tryParse(hex.length == 6 ? 'FF$hex' : hex, radix: 16);
+    return Color(value ?? 0xFF22C55E);
+  }
+
+  Widget _commonDropGhost(double width, double height) {
+    final template = _commonDropTemplate;
+    final target = _commonDropAt;
+    if (template == null || target == null || widget.agenda.days.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final index = widget.agenda.days
+        .indexWhere((day) => day.date == toLocalDateString(target));
+    if (index < 0) return const SizedBox.shrink();
+    final dayWidth = (width - 52) / widget.agenda.days.length;
+    if (dayWidth <= 0) return const SizedBox.shrink();
+    final gridMinutes =
+        (widget.agenda.gridEndHour - widget.agenda.gridStartHour) * 60;
+    if (gridMinutes <= 0) return const SizedBox.shrink();
+    final minutes =
+        target.hour * 60 + target.minute - widget.agenda.gridStartHour * 60;
+    final duration = template.durationMinutes;
+    final end = target.add(Duration(minutes: duration));
+    final endLabel = end.day != target.day && end.hour == 0 && end.minute == 0
+        ? '24:00'
+        : formatHm(end);
+    final color = _templateColor(template.color);
+    return Positioned(
+      left: 54 + dayWidth * index,
+      top: height * minutes / gridMinutes,
+      width: math.max(1, dayWidth - 4),
+      height: math.max(28, height * duration / gridMinutes),
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.22),
+            border: Border.all(color: color, width: 2),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(2),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    '${formatHm(target)}–$endLabel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.15,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+                child: Text(
+                  template.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _moveGhost(double width, double height) {
     final block = _movingBlock!;
@@ -1418,7 +1728,39 @@ class _WeekGridState extends State<_WeekGrid> {
     final titleSize = 12 * headerScale;
     final detailSize = 11 * headerScale;
     const muted = Color(0xFF64748B);
-    return Focus(
+    return DragTarget<CommonTaskTemplate>(
+      onWillAcceptWithDetails: (_) => widget.onDropCommonTemplate != null,
+      onMove: (details) {
+        final at = _timeAt(
+          details.offset,
+          duration: details.data.durationMinutes,
+        );
+        _setCommonDropPreview(at == null ? null : details.data, at);
+      },
+      onLeave: (_) => _setCommonDropPreview(null, null),
+      onAcceptWithDetails: (details) {
+        final at = _timeAt(
+          details.offset,
+          duration: details.data.durationMinutes,
+        );
+        _setCommonDropPreview(null, null);
+        if (at == null || widget.onDropCommonTemplate == null) return;
+        unawaited(widget.onDropCommonTemplate!(details.data, at));
+      },
+      builder: (context, candidate, rejected) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: candidate.isNotEmpty
+                ? Border.all(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.55),
+                    width: 2,
+                  )
+                : null,
+          ),
+          child: Focus(
         autofocus: true,
         focusNode: _keyboardFocus,
         child: MouseRegion(
@@ -1462,15 +1804,17 @@ class _WeekGridState extends State<_WeekGrid> {
                                       ? null
                                       : const Color(0xFF134E4A)),
                             );
-                            return Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: 6 * headerScale,
-                                horizontal: 2,
-                              ),
-                              child: InkWell(
-                                onTap: () => _pickPasteDate(day.date),
-                                borderRadius: BorderRadius.circular(6),
-                                child: Stack(
+                            return InkWell(
+                              onTap: () => _pickPasteDate(day.date),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: 10 * headerScale,
+                                  horizontal: 2,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: Stack(
                                   alignment: Alignment.center,
                                   clipBehavior: Clip.none,
                                   children: [
@@ -1583,6 +1927,7 @@ class _WeekGridState extends State<_WeekGrid> {
                                       ],
                                     ),
                                   ],
+                                ),
                                 ),
                               ),
                             );
@@ -1855,6 +2200,14 @@ class _WeekGridState extends State<_WeekGrid> {
                                                       gridConstraints.maxWidth -
                                                           14,
                                                       gridHeight),
+                                                if (_commonDropTemplate !=
+                                                        null &&
+                                                    _commonDropAt != null)
+                                                  _commonDropGhost(
+                                                    gridConstraints.maxWidth -
+                                                        14,
+                                                    gridHeight,
+                                                  ),
                                                 _NowLineOverlay(
                                                   agenda: widget.agenda,
                                                   gridHeight: gridHeight,
@@ -2014,7 +2367,10 @@ class _WeekGridState extends State<_WeekGrid> {
                   ),
                 ),
               ],
-            )));
+            ))),
+        );
+      },
+    );
   }
 }
 

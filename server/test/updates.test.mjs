@@ -17,7 +17,7 @@ test('signed release drafts, authenticated upload, publish, ranges and withdrawa
   const base=`http://127.0.0.1:${service.server.address().port}`;
   let cookie='',csrf='';
   async function call(path,body,auth=true) {
-    return fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(auth?{'Cookie':cookie,'X-CSRF-Token':csrf}:{})},body:body?JSON.stringify(body):undefined});
+    return fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(auth?{'Cookie':cookie,'X-CSRF-Token':csrf}:{})},body:body?JSON.stringify(body):undefined});
   }
   const bytes=Buffer.from('test executable bytes');
   const sha=createHash('sha256').update(bytes).digest('hex');

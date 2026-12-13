@@ -79,7 +79,7 @@ async function main() {
   const user = (await call('/v1/register', {phone: '13912345678', realName: '端到端', email: 'e2e@example.com', password: 'long-user-password'})).data;
   const revision = {id: 'rev-e2e', institution_id: 'inst-default', package_id: 'official.wenxiaoxing-parttime', version: '1.0.0',
     package_source: 'official', content_hash: 'a'.repeat(64), params_snapshot: '{}', reason: '', created_at: '2026-11-01'};
-  service.db.prepare('INSERT INTO sync_records VALUES(?,?,?,?,?)')
+  service.db.prepare('INSERT INTO sync_records(user_id,table_name,record_key,version,payload) VALUES(?,?,?,?,?)')
     .run(user.userId, 'institution_rule_revisions', JSON.stringify([revision.id]), 1, JSON.stringify(revision));
 
   const config = join(directory, 'e2e.json');

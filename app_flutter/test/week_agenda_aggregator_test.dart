@@ -156,4 +156,68 @@ void main() {
     expect(prev.days.last.date, '2026-08-16');
     expect(prev.teachingWeek, isNull);
   });
+
+  test('reloading from UTC weekStart stays on the same week', () {
+    const fall = Semester(
+      id: 'sem-fall',
+      name: '2026第二学期',
+      startDate: '2026-08-30',
+      endDate: '2027-01-16',
+      totalTeachingWeeks: 20,
+      week1StartDate: '2026-08-31',
+      isActive: true,
+    );
+    const snapshot = WeekAgendaSnapshot(
+      semester: fall,
+      schoolEntries: [],
+      tutoringBlocks: [],
+      classes: [],
+      schedules: [],
+      weekSessions: [],
+      allSessions: [],
+      salaryRecords: [],
+      institutions: [],
+      customTasks: [],
+    );
+    final first = buildWeekAgenda(
+      snapshot: snapshot,
+      anchor: DateTime(2026, 11, 19, 21),
+    );
+    final storedUtc = DateTime.parse(first.weekStart);
+    final replay = buildWeekAgenda(snapshot: snapshot, anchor: storedUtc);
+    expect(replay.days.first.date, first.days.first.date);
+    expect(replay.weekIndex, first.weekIndex);
+
+    final noSemester = buildWeekAgenda(
+      snapshot: const WeekAgendaSnapshot(
+        semester: null,
+        schoolEntries: [],
+        tutoringBlocks: [],
+        classes: [],
+        schedules: [],
+        weekSessions: [],
+        allSessions: [],
+        salaryRecords: [],
+        institutions: [],
+        customTasks: [],
+      ),
+      anchor: DateTime(2026, 11, 19, 21),
+    );
+    final replayNatural = buildWeekAgenda(
+      snapshot: const WeekAgendaSnapshot(
+        semester: null,
+        schoolEntries: [],
+        tutoringBlocks: [],
+        classes: [],
+        schedules: [],
+        weekSessions: [],
+        allSessions: [],
+        salaryRecords: [],
+        institutions: [],
+        customTasks: [],
+      ),
+      anchor: DateTime.parse(noSemester.weekStart),
+    );
+    expect(replayNatural.days.first.date, noSemester.days.first.date);
+  });
 }

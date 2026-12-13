@@ -546,9 +546,14 @@ class RuleSharingService {
 
   /// 用分享来的规则包新建规则模式机构，从本月 1 日起计薪。
   String createInstitution(
-      {required String name, required RuleTarget target, required List<({String key, String label})> grades}) {
+      {String? id,
+      String? publicCode,
+      required String name,
+      required RuleTarget target,
+      required List<({String key, String label})> grades}) {
     requireRecording();
-    return institutions.createInstitution(name: name, target: target, grades: grades);
+    return institutions.createInstitution(
+        id: id, publicCode: publicCode, name: name, target: target, grades: grades);
   }
 
   /// 通过分享码导入的规则包：每个分享码取本机最高版本。

@@ -160,6 +160,8 @@ class SalaryInstitution {
     this.studentHourBonusRule,
     this.lessonDurationPresets = const [40, 45, 60, 80, 90, 120],
     this.calcMode = 'legacy',
+    this.publicCode = '',
+    this.deletionState = '',
   });
 
   final String id;
@@ -184,6 +186,12 @@ class SalaryInstitution {
 
   /// 该机构常用课时长度（分钟），排课表单点选预设。
   final List<int> lessonDurationPresets;
+
+  /// 服务器分配的机构编号。空字符串表示还没有编号。
+  final String publicCode;
+
+  /// 删除完成后为 `completed`。空字符串表示机构仍在使用。
+  final String deletionState;
 
   /// `legacy`（旧算法）或 `rules`（规则包计薪）。
   final String calcMode;

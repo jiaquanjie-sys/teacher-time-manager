@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/app/appearance_scope.dart';
 import 'package:teacher_time_manager/domain/models/appearance.dart';
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
+import 'package:teacher_time_manager/modules/home/ui/app_color_picker_dialog.dart';
 
 class AppearancePanel extends StatefulWidget {
   const AppearancePanel({super.key});
@@ -24,11 +25,6 @@ class _AppearancePanelState extends State<AppearancePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text('背景风格', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
-        const Text(
-          '一键更换整页配色。壁纸铺在所有内容最下面；勾选的区域会改成半透明罩，露出这张图。',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -55,11 +51,6 @@ class _AppearancePanelState extends State<AppearancePanel> {
         ),
         const SizedBox(height: 16),
         const Text('整页壁纸', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
-        const Text(
-          '仅可使用管理员提供的背景图片，暂不开放个人上传。',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -110,11 +101,6 @@ class _AppearancePanelState extends State<AppearancePanel> {
             )),
           ]),
         const Text('区域透明', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
-        const Text(
-          '勾选后该区域底色变半透明，露出底层壁纸。不透明度可单独调节；也可另选一层罩色。课块上的学生色 / 完成色仍保留。',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        ),
         const SizedBox(height: 8),
         LayoutBuilder(builder: (context, constraints) {
           final controls = Column(children: [
@@ -334,91 +320,15 @@ Future<void> _pickColor(
   required String? current,
   required ValueChanged<String?> onPicked,
 }) async {
-  final controller = TextEditingController(text: current ?? '');
-  Color? preview = parseHexColor(current);
-  await showDialog<void>(
+  final picked = await showAppColorPicker(
     context: context,
-    builder: (context) {
-      return StatefulBuilder(
-        builder: (context, setState) {
-          return AlertDialog(
-            title: Text(title),
-            content: SizedBox(
-              width: 320,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final color in _swatches)
-                        InkWell(
-                          onTap: () {
-                            setState(() {
-                              preview = color;
-                              controller.text = colorToHex(color);
-                            });
-                          },
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: color,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: preview == color
-                                    ? const Color(0xFF1F6B5A)
-                                    : const Color(0xFFCBD5E1),
-                                width: preview == color ? 2 : 1,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: controller,
-                    decoration: const InputDecoration(
-                      labelText: '十六进制颜色',
-                      hintText: '#F4F7F6',
-                    ),
-                    onChanged: (value) {
-                      setState(() => preview = parseHexColor(value));
-                    },
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  onPicked(null);
-                  Navigator.pop(context);
-                },
-                child: const Text('清除颜色'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final hex = parseHexColor(controller.text) == null
-                      ? null
-                      : colorToHex(parseHexColor(controller.text)!);
-                  onPicked(hex);
-                  Navigator.pop(context);
-                },
-                child: const Text('确定'),
-              ),
-            ],
-          );
-        },
-      );
-    },
+    title: title,
+    initialHex: current,
+    swatches: _swatches,
+    allowClear: true,
+    clearLabel: '清除颜色',
+    fallback: const Color(0xFFF4F7F6),
   );
-  controller.dispose();
+  if (picked == null) return;
+  onPicked(picked.hex);
 }

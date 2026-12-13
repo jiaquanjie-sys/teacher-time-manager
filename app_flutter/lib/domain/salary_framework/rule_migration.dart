@@ -186,6 +186,33 @@ class LegacyConversionMarker {
               : 'none';
 }
 
+/// 认不出的试听备注或快照不能猜。迁移在改写任何转化记录前停下。
+void assertLegacyTrialNotesReadable(Database db) {
+  final rows = db.select(
+      "SELECT id, notes, completion_snapshot FROM tutoring_sessions WHERE lesson_type = 'trial'");
+  for (final row in rows) {
+    final id = row['id'] as String;
+    final notes = row['notes'] as String? ?? '';
+    if (notes.contains(trialConversionPrefix) && extractConvertedClassId(notes) == null) {
+      throw AppException('试听备注无法识别，已停止迁移：$id');
+    }
+    if (notes.contains(trialRewardPendingPrefix) &&
+        extractTrialConversionRewardPendingHours(notes) == null) {
+      throw AppException('试听奖励备注无法识别，已停止迁移：$id');
+    }
+    final snapshot = row['completion_snapshot'] as String?;
+    if (snapshot != null && snapshot.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(snapshot);
+        if (decoded is! Map) throw const FormatException();
+      } catch (error) {
+        if (error is AppException) rethrow;
+        throw AppException('试听快照无法识别，已停止迁移：$id');
+      }
+    }
+  }
+}
+
 List<LegacyConversionMarker> legacyConversionMarkers(Database db) => [
       for (final r in db.select(
           "SELECT id, notes, status, trial_kind, actual_start, scheduled_at FROM tutoring_sessions "
@@ -840,6 +867,7 @@ class RuleMigrationService {
 
   void _convertMarkers(
       Map<String, MigrationInstitutionPlan> switching, MigrationApplyResult result, Map<String, String> texts) {
+    assertLegacyTrialNotesReadable(copy);
     final labels = <String, Map<String, String>>{};
     for (final g in copy.select('SELECT institution_id, grade_level, grade_label FROM salary_institution_grade_rates')) {
       labels.putIfAbsent(g['institution_id'] as String, () => {})[g['grade_level'] as String] =

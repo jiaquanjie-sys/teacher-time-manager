@@ -13,11 +13,12 @@ class WorkspaceDiagnostics {
   static final _instances=Expando<WorkspaceDiagnostics>();
   static WorkspaceDiagnostics attach(Database db,String directory)=>_instances[db]??=WorkspaceDiagnostics(directory);
   static WorkspaceDiagnostics? of(Database db)=>_instances[db];
-  void event(String name,{String? page,String? operation,int? count,int? status,int? milliseconds}) {
+  void event(String name,{String? page,String? operation,int? count,int? status,int? milliseconds,int? bytes,int? pages,String? reason}) {
     if(_queue.length>=200) return;
     _queue.add({'time':DateTime.now().toUtc().toIso8601String(),'build':updateBuild,'event':name,
       if(page!=null)'page':page,if(operation!=null)'operation':operation,
-      if(count!=null)'count':count,if(status!=null)'status':status,if(milliseconds!=null)'durationMs':milliseconds});
+      if(count!=null)'count':count,if(status!=null)'status':status,if(milliseconds!=null)'durationMs':milliseconds,
+      if(bytes!=null)'bytes':bytes,if(pages!=null)'pages':pages,if(reason!=null)'reason':reason});
     _timer??=Timer(const Duration(seconds:1),(){_timer=null;unawaited(flush());});
   }
   Future<void> flush() async {

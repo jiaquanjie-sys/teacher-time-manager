@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
+import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/models/tutoring_dashboard_metrics.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
@@ -499,6 +500,62 @@ void _addClassMetrics({
       rewardDetail: rewardDetail,
     );
   }
+}
+
+/// 新规则的转化奖励兑现按旧算法同一行展示：年级 · 转化奖励，点开是学生、入账日和金额。
+bool _addRulesConversionReward({
+  required Map<String, Object?> line,
+  required Map<String, TutoringSession> sessionById,
+  required List<TutoringSession> allSessions,
+  required TutoringClass? Function(TutoringSession) classForSession,
+  required List<SalaryInstitution> institutions,
+  required _InstitutionMap earnedSalary,
+  required _InstitutionMap projectedSalary,
+}) {
+  final sessionId = line['sessionId'] as String?;
+  if (sessionId == null) return false;
+  final session = sessionById[sessionId] ??
+      allSessions.where((item) => item.id == sessionId).firstOrNull;
+  if (session == null) return false;
+  final tutoringClass = classForSession(session);
+  if (tutoringClass == null) return false;
+  final amount = ((line['amountFen'] as int?) ?? 0) / 100;
+  final rewardHours = (line['rewardHours'] as num?)?.toDouble() ??
+      _resolveRewardHours(session, tutoringClass, institutions);
+  final rewardAt =
+      DateTime.tryParse(session.actualStart ?? session.scheduledAt)?.toLocal();
+  final date = rewardAt == null
+      ? '日期未知'
+      : '${rewardAt.year}-${rewardAt.month.toString().padLeft(2, '0')}-${rewardAt.day.toString().padLeft(2, '0')}';
+  final detail = '${tutoringClass.name} · ${tutoringClass.subject}\n'
+      '奖励入账：$date\n'
+      '奖励课时：${rewardHours.toStringAsFixed(2)} 小时\n'
+      '奖励金额：¥${amount.toStringAsFixed(2)}';
+  final institution = institutions
+      .where((item) =>
+          item.id == (tutoringClass.institutionId ?? defaultInstitutionId))
+      .firstOrNull;
+  final institutionId = line['institutionId'] as String? ??
+      institution?.id ??
+      _institutionKeyForClass(tutoringClass);
+  final gradeLabel =
+      institutionGradeLabel(tutoringClass.gradeLevel, institution);
+  final rateKind = hourlyRateKindForClass(tutoringClass.customHourlyRate);
+  for (final map in [earnedSalary, projectedSalary]) {
+    _addToBucket(
+      map,
+      institutionId: institutionId,
+      gradeLevel: tutoringClass.gradeLevel,
+      gradeLabel: gradeLabel,
+      rateKind: rateKind,
+      bucket: _bucketReward,
+      sessionCount: 1,
+      hours: 0,
+      salary: amount,
+      rewardDetail: detail,
+    );
+  }
+  return true;
 }
 
 /// 对照 Vue `buildTutoringDashboardMetrics`：按自然月/年汇总总量与已上，并给出机构年级明细。
@@ -1075,6 +1132,18 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     }
   }
   for (final line in ruleExtras) {
+    if (line['conversionReward'] == true &&
+        _addRulesConversionReward(
+          line: line,
+          sessionById: sessionById,
+          allSessions: allSessions,
+          classForSession: classForSession,
+          institutions: institutions,
+          earnedSalary: earnedSalaryMap,
+          projectedSalary: projectedSalaryMap,
+        )) {
+      continue;
+    }
     for (final map in [earnedSalaryMap, projectedSalaryMap]) {
       _addToBucket(map, institutionId: line['institutionId'] as String? ?? '规则奖励',
           gradeLevel: '__rules__:${line['lineId']}', gradeLabel: '${line['label']}',
@@ -1092,6 +1161,46 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
         rateKind:hourlyRateKindStandard,bucket:_bucketFormal,sessionCount:1,
         hours:0,salary:entry.value/100);
   }
+  const taskSalaryKey = 'task-salary';
+  extraNames[taskSalaryKey] = '任务薪资';
+  var earnedTaskSalary = 0.0;
+  for (final task in repo.listCustomTasks()) {
+    final amount = task.payableSalary;
+    if (amount <= 0 || task.status == CustomTaskStatus.skipped) continue;
+    final at = DateTime.tryParse(task.scheduledAt)?.toLocal();
+    if (at == null) continue;
+    final planned = DateTime(at.year, at.month, at.day);
+    if (planned.isBefore(start) || !planned.isBefore(end)) continue;
+    final detail =
+        '${task.title}\n计划日期：${toLocalDateString(at)}\n任务薪资：¥${amount.toStringAsFixed(2)}';
+    _addToBucket(
+      projectedSalaryMap,
+      institutionId: taskSalaryKey,
+      gradeLevel: '__task_salary__',
+      gradeLabel: '任务薪资',
+      rateKind: hourlyRateKindStandard,
+      bucket: _bucketFormal,
+      sessionCount: 0,
+      hours: 0,
+      salary: amount,
+      rewardDetail: detail,
+    );
+    if (task.status != CustomTaskStatus.done) continue;
+    earnedTaskSalary += amount;
+    _addToBucket(
+      earnedSalaryMap,
+      institutionId: taskSalaryKey,
+      gradeLevel: '__task_salary__',
+      gradeLabel: '任务薪资',
+      rateKind: hourlyRateKindStandard,
+      bucket: _bucketFormal,
+      sessionCount: 0,
+      hours: 0,
+      salary: amount,
+      rewardDetail: detail,
+    );
+  }
+
   final earnedSalaryTotal = _calculatePeriodSalary(
         sessions: sessions,
         records: records,
@@ -1108,7 +1217,8 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
       RulesFramework.keptRedemptionTotal(repo.db, {
         for (final s in sessions)
           if (sessionBelongsToTutoringPeriod(s, start, end)) s.id
-      });
+      }) +
+      earnedTaskSalary;
   final projectedHoursTotal = _sumBreakdown(projectedHoursMap, 'hours');
   final projectedSalaryTotal = _sumBreakdown(projectedSalaryMap, 'salary');
 

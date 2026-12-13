@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'package:teacher_time_manager/core/result/app_exception.dart';
+import 'package:teacher_time_manager/data/db/write_access.dart';
 import 'package:teacher_time_manager/domain/models/data_pack.dart';
 import 'package:teacher_time_manager/domain/models/llm_settings.dart';
 import 'package:teacher_time_manager/domain/services/data_integrity_cleaner.dart';
@@ -138,6 +139,7 @@ class DataPackService {
     if (trimmed.isEmpty) {
       throw const AppException('导入路径不能为空', code: 'DP-001');
     }
+    assertDatabaseWritable(db);
     final raw = File(trimmed).readAsStringSync();
     late final Map<String, Object?> pack;
     try {
@@ -259,10 +261,15 @@ class DataPackService {
           _markLegacyImport(schema, resolvedMode);
         }
       });
+      final keepDeletedName = db
+          .select('PRAGMA table_info(salary_institutions)')
+          .any((column) => column['name'] == 'deletion_state');
+      final deletedGuard =
+          keepDeletedName ? " AND COALESCE(deletion_state, '') != 'completed'" : '';
       db.execute(
-          "UPDATE salary_institutions SET name='文小星' WHERE id='inst-default'");
+          "UPDATE salary_institutions SET name='文小星' WHERE id='inst-default'$deletedGuard");
       db.execute(
-          "UPDATE salary_institutions SET name='睿学' WHERE id='inst-ruixue'");
+          "UPDATE salary_institutions SET name='睿学' WHERE id='inst-ruixue'$deletedGuard");
       final cleanup = cleanOrphans
           ? DataIntegrityCleaner.clean(db, withinTransaction: true)
           : <String, dynamic>{};
@@ -497,8 +504,13 @@ ON CONFLICT(scope_type,scope_id) DO UPDATE SET
   }) {
     if (table == 'salary_institutions') {
       if (!preserveCompletedTutoring) {
-        db.execute(
-            "DELETE FROM salary_institutions WHERE id NOT IN ('inst-default','inst-ruixue')");
+        final hasDeletion = db
+            .select('PRAGMA table_info(salary_institutions)')
+            .any((column) => column['name'] == 'deletion_state');
+        db.execute(hasDeletion
+            ? "DELETE FROM salary_institutions WHERE id NOT IN ('inst-default','inst-ruixue') "
+                "AND COALESCE(deletion_state, '') != 'completed'"
+            : "DELETE FROM salary_institutions WHERE id NOT IN ('inst-default','inst-ruixue')");
       }
       return;
     }
@@ -574,6 +586,16 @@ ON CONFLICT(scope_type,scope_id) DO UPDATE SET
           columns.contains('calc_mode') &&
           (legacyFramework || !row.containsKey('calc_mode'))) {
         row['calc_mode'] = 'legacy';
+      }
+      if (table == 'salary_institutions' &&
+          columns.contains('deletion_state') &&
+          row['id'] is String) {
+        final current = db.select(
+            'SELECT deletion_state FROM salary_institutions WHERE id = ?',
+            [row['id']]);
+        if (current.isNotEmpty && current.first['deletion_state'] == 'completed') {
+          continue;
+        }
       }
       if (table == 'salary_records' || table == 'lesson_feedback_records') {
         final mapped = sessionAliases?[row['session_id']];

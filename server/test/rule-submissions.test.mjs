@@ -65,7 +65,7 @@ async function start({key = generateKeyPairSync('ed25519').privateKey.export({ty
   await new Promise(resolve => wrapper.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${wrapper.address().port}`;
   async function call(path, body, token) {
-    const res = await fetch(base + path, {method: body ? 'POST' : 'GET', headers: {...(body ? {'Content-Type': 'application/json'} : {}), ...(token ? {Authorization: `Bearer ${token}`} : {})}, body: body ? JSON.stringify(body) : undefined});
+    const res = await fetch(base + path, {method: body ? 'POST' : 'GET', headers: {'X-TTM-Protocol': '2026-12-06', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now':String(clock.now),'X-TTM-Server-Seen':String(clock.now),...(body ? {'Content-Type': 'application/json'} : {}), ...(token ? {Authorization: `Bearer ${token}`} : {})}, body: body ? JSON.stringify(body) : undefined});
     const text = await res.text();
     return {status: res.status, data: JSON.parse(text), text};
   }

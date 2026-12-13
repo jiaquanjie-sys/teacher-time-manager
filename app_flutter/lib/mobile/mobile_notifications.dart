@@ -104,15 +104,8 @@ class MobileNotifications {
       title: '提醒测试',
       body: '任务通知已可以显示。请再测试锁屏后的定时提醒。',
       notificationDetails: details);
-  Future<void> widget(List<MobileEvent> events, String synced,
-      {bool signedIn = true}) async {
-    await HomeWidget.saveWidgetData<String>(
-        'agenda',
-        jsonEncode({
-          'signedIn': signedIn,
-          'synced': synced,
-          'events': events.map((e) => e.toJson()).toList()
-        }));
+  Future<void> publish(Map<String, dynamic> document) async {
+    await HomeWidget.saveWidgetData<String>('agenda', jsonEncode(document));
     await HomeWidget.updateWidget(androidName: 'AgendaWidgetProvider');
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:teacher_time_manager/app/connection_startup.dart';
 import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
@@ -35,6 +37,7 @@ import 'package:teacher_time_manager/domain/services/occurrence_helpers.dart';
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/lesson_block_markers.dart';
+import 'package:teacher_time_manager/domain/services/lesson_server_commit.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_commands.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_aggregator.dart';
@@ -45,7 +48,6 @@ import 'package:teacher_time_manager/modules/home/ui/home_agenda_controls.dart';
 import 'package:teacher_time_manager/modules/home/ui/student_color_dialog.dart';
 import 'package:teacher_time_manager/modules/home/ui/home_sidebar.dart';
 import 'package:teacher_time_manager/modules/home/ui/month_agenda_panel.dart';
-import 'package:teacher_time_manager/modules/home/ui/next_task_bar.dart';
 import 'package:teacher_time_manager/modules/home/ui/week_agenda_panel.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/lesson_feedback_dialog.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/student_profile_fields.dart';
@@ -57,14 +59,12 @@ class HomePage extends StatefulWidget {
     required this.database,
     this.clock = const SystemAppClock(),
     this.onOpenStats,
-    this.onOpenTutoring,
     this.reloadToken = 0,
   });
 
   final Database database;
   final AppClock clock;
   final VoidCallback? onOpenStats;
-  final VoidCallback? onOpenTutoring;
   final int reloadToken;
 
   @override
@@ -93,7 +93,7 @@ class _HomePageState extends State<HomePage> {
   WeekAgenda? _week;
   MonthAgenda? _month;
   AgendaTaskFocus _focus = const AgendaTaskFocus();
-  CustomTasksWeekSummary _customTasks = CustomTasksWeekSummary.empty;
+  List<CustomTask> _todayTasks = const [];
   String _studentFilter = '';
   int? _teachingWeek;
   DateTime? _weekAnchor;
@@ -103,6 +103,8 @@ class _HomePageState extends State<HomePage> {
   var _agendaPickToken = 0;
   var _sidebarReloadToken = 0;
   var _sidebarCollapsed = false;
+  Timer? _focusAlignTimer;
+  Timer? _focusTickTimer;
 
   @override
   void initState() {
@@ -123,17 +125,46 @@ class _HomePageState extends State<HomePage> {
     _showHolidaySticker = prefs.showHolidaySticker;
     _prepDoneByKey = _repo.listLessonPrepDone();
     _undoStack.addListener(_onUndoStackChanged);
+    _scheduleFocusTick();
     _reload();
   }
 
   @override
   void dispose() {
+    _focusAlignTimer?.cancel();
+    _focusTickTimer?.cancel();
     WorkspaceChanges.forDatabase(widget.database)
         .removeListener(_remoteChanged);
     WorkspaceDiagnostics.of(widget.database)
         ?.event('page.dispose', page: 'home');
     _undoStack.removeListener(_onUndoStackChanged);
     super.dispose();
+  }
+
+  /// 与周视图时刻线同节奏：对齐到下一整分后，每分钟只重读当前/下一任务。
+  void _scheduleFocusTick() {
+    _focusAlignTimer?.cancel();
+    _focusTickTimer?.cancel();
+    final now = widget.clock.now();
+    final nextMinute =
+        DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
+    var delay = nextMinute.difference(now);
+    if (delay <= Duration.zero) {
+      delay = const Duration(minutes: 1);
+    }
+    _focusAlignTimer = Timer(delay, () {
+      _refreshFocusOnly();
+      _focusTickTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        _refreshFocusOnly();
+      });
+    });
+  }
+
+  void _refreshFocusOnly() {
+    if (!mounted) return;
+    setState(() {
+      _focus = _dashboard.loadFocus();
+    });
   }
 
   void _remoteChanged() {
@@ -143,6 +174,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void didUpdateWidget(covariant HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.clock != widget.clock) {
+      _scheduleFocusTick();
+    }
     if (oldWidget.reloadToken != widget.reloadToken) {
       // Refresh data without replacing the page or its open editor subtree.
       _reload();
@@ -151,6 +185,14 @@ class _HomePageState extends State<HomePage> {
 
   void _onUndoStackChanged() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _confirmCompletedLesson(String sessionId) async {
+    final client = CloudAccountScope.clientOf(context);
+    final store = CloudAccountScope.syncOf(context);
+    if (client == null || store == null) return;
+    await LessonServerCommit.confirm(
+        client: client, store: store, sessionId: sessionId);
   }
 
   bool _allowWrite() {
@@ -245,7 +287,7 @@ class _HomePageState extends State<HomePage> {
       );
       final month = _dashboard.loadMonth(yearMonth: yearMonth ?? _yearMonth);
       final focus = _dashboard.loadFocus();
-      final custom = _dashboard.summarizeCustomTasks(week);
+      final todayTasks = _dashboard.listTodayCustomTasks();
       final prep = _repo.listLessonPrepDone();
       final holidays = mergeHolidayYears(
         yearsFromDateKeys([
@@ -262,9 +304,12 @@ class _HomePageState extends State<HomePage> {
         _week = week;
         _month = month;
         _focus = focus;
-        _customTasks = custom;
+        _todayTasks = todayTasks;
         _teachingWeek = week.weekIndex;
-        _weekAnchor = DateTime.tryParse(week.weekStart);
+        // 存本地周一，不用 weekStart 的 UTC 时刻（东八区会落在周日，重载后跳到上一周）。
+        _weekAnchor = week.days.isNotEmpty
+            ? parseDateOnly(week.days.first.date)
+            : null;
         _yearMonth = month.yearMonth;
         _showTrialStar = prefs.showTrialStar;
         _showLessonPrep = prefs.showLessonPrep;
@@ -367,27 +412,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _offerFeedback(TutoringSession session) async {
-    // 试听记课后只问转化，反馈改由弹层「撰写反馈」手动进入。
-    if (session.lessonType == LessonType.trial) return;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('写课后反馈？'),
-        content: const Text('已记课完成。是否现在填写发给家长的课后反馈？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('稍后再说'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('去填写'),
-          ),
-        ],
-      ),
-    );
-    if (go != true || !mounted) return;
-    await _openFeedback(session);
+    // 记课后暂不弹出课后反馈。课块菜单「撰写反馈」仍可手动进入。
   }
 
   Future<void> _offerTrialConversion(TutoringSession session) async {
@@ -813,6 +838,7 @@ class _HomePageState extends State<HomePage> {
                     durationMinutes: task.durationMinutes,
                     notes: task.notes,
                     status: task.status,
+                    salaryAmount: task.salaryAmount,
                   );
                 },
                 redo: () => _customTasksService.delete(task.id),
@@ -888,6 +914,14 @@ class _HomePageState extends State<HomePage> {
         case BlockAction.complete:
         case BlockAction.noShow:
           final noShow = action == BlockAction.noShow;
+          if (block.category != AgendaCategory.custom) {
+            final store = CloudAccountScope.syncOf(context);
+            if (store != null &&
+                store.generation != null &&
+                store.hasOpenBatch) {
+              throw const AppException('已有同步正在提交，请稍后再记课');
+            }
+          }
           TutoringSession? completed;
           var acted = false;
           if (block.category == AgendaCategory.custom) {
@@ -944,7 +978,27 @@ class _HomePageState extends State<HomePage> {
           if (!acted) {
             throw const AppException('无法记课：缺少有效的排课或课次信息');
           }
-          _toast = noShow ? '已记录鸽子课（学生未出勤）' : '已记课完成';
+          if (completed != null) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('提交中…')),
+              );
+            }
+            try {
+              await _confirmCompletedLesson(completed.id);
+            } on LessonAmountPending catch (error) {
+              _toast = error.message;
+            } catch (error) {
+              final message = userErrorMessage(error);
+              if (message.contains('没有保存') || message.contains('无法连接')) {
+                _cancelBlockCompleted(block);
+              }
+              rethrow;
+            }
+          }
+          if (_toast.isEmpty) {
+            _toast = noShow ? '已记录鸽子课（学生未出勤）' : '已记课完成';
+          }
           if (completed != null && !noShow) {
             if (completed.lessonType == LessonType.trial) {
               await _offerTrialConversion(completed);
@@ -987,6 +1041,7 @@ class _HomePageState extends State<HomePage> {
                 durationMinutes: existing.durationMinutes,
                 notes: existing.notes,
                 status: existing.status,
+                salaryAmount: existing.salaryAmount,
               );
             },
             redo: () => _customTasksService.delete(existing.id),
@@ -1229,6 +1284,58 @@ class _HomePageState extends State<HomePage> {
     throw const AppException('该任务不能改颜色');
   }
 
+  Future<void> _dropCommonTemplate(
+    CommonTaskTemplate template,
+    DateTime at,
+  ) async {
+    if (!_allowWrite()) return;
+    try {
+      final created = _customTasksService.createFromTemplate(
+        template: template,
+        scheduledAt: at,
+      );
+      _recordUndo(
+        label: '添加常用任务',
+        undo: () => _customTasksService.delete(created.id),
+        redo: () {
+          _customTasksService.upsert(
+            id: created.id,
+            typeLabel: created.typeLabel,
+            title: created.title,
+            color: created.color,
+            scheduledAt: created.scheduledAt,
+            durationMinutes: created.durationMinutes,
+            notes: created.notes,
+            status: created.status,
+          );
+        },
+      );
+      setState(() => _toast = '已添加「${created.title}」');
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _toast = userErrorMessage(error));
+    }
+  }
+
+  void _toggleTodayTask(CustomTask task) {
+    if (!_allowWrite()) return;
+    final nextStatus = task.status == CustomTaskStatus.done
+        ? CustomTaskStatus.planned
+        : CustomTaskStatus.done;
+    _customTasksService.upsert(
+      id: task.id,
+      typeLabel: task.typeLabel,
+      title: task.title,
+      color: task.color,
+      scheduledAt: task.scheduledAt,
+      durationMinutes: task.durationMinutes,
+      status: nextStatus,
+      notes: task.notes,
+    );
+    _reload();
+  }
+
   void _goToWeekFromMonth(String weekStartDate) {
     final semester = _dashboard.activeSemester;
     if (semester == null) {
@@ -1343,6 +1450,7 @@ class _HomePageState extends State<HomePage> {
     final students = _weekStudents();
     final filterValue =
         students.any((item) => item.id == _studentFilter) ? _studentFilter : '';
+    final connection = CloudAccountScope.connectionOf(context);
     final byId = <String, HomeToolbarSlot>{
       'controls': HomeToolbarSlot(
         id: 'controls',
@@ -1366,6 +1474,22 @@ class _HomePageState extends State<HomePage> {
             WeekMonthSwitch(
               mode: _mode,
               onChanged: (value) => setState(() => _mode = value),
+            ),
+            IconButton(
+              tooltip: connection?.connectionOffline == true
+                  ? '离线只读，点击重新连接'
+                  : '刷新与同步',
+              visualDensity: VisualDensity.compact,
+              onPressed: () async {
+                if (connection?.reconnect != null) {
+                  await connection!.reconnect!();
+                }
+                if (mounted && !_loading) await _reload();
+              },
+              icon: ConnectionRefreshIcon(
+                offline: connection?.connectionOffline ?? false,
+                busy: connection?.connectionBusy ?? false,
+              ),
             ),
           ],
         ),
@@ -1447,34 +1571,10 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final week = _week;
     final month = _month;
-    final connection = CloudAccountScope.connectionOf(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: NextTaskBar(focus: _focus, now: widget.clock.now()),
-              ),
-              IconButton(
-                tooltip: connection?.connectionOffline == true
-                    ? '离线只读，点击重新连接'
-                    : '刷新与同步',
-                onPressed: () async {
-                  if (connection?.reconnect != null)
-                    await connection!.reconnect!();
-                  if (mounted && !_loading) await _reload();
-                },
-                icon: ConnectionRefreshIcon(
-                    offline: connection?.connectionOffline ?? false,
-                    busy: connection?.connectionBusy ?? false),
-              ),
-            ],
-          ),
-        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1553,6 +1653,8 @@ class _HomePageState extends State<HomePage> {
                                               .completedBlockColors()
                                               .accent,
                                           holidays: _holidays,
+                                          onDropCommonTemplate:
+                                              _dropCommonTemplate,
                                         )
                                       : month == null
                                           ? const Center(child: Text('月视图加载中…'))
@@ -1612,7 +1714,9 @@ class _HomePageState extends State<HomePage> {
                               repo: _repo,
                               clock: widget.clock,
                               reloadToken: _sidebarReloadToken,
-                              customTasks: _customTasks,
+                              focus: _focus,
+                              todayTasks: _todayTasks,
+                              onToggleTodayTask: _toggleTodayTask,
                               tutoring: TutoringService(
                                 _repo,
                                 clock: widget.clock,
@@ -1620,7 +1724,6 @@ class _HomePageState extends State<HomePage> {
                               settings: UserSettingsRepository(widget.database),
                               onScheduleSaved: _reload,
                               onOpenStats: widget.onOpenStats,
-                              onOpenTutoring: widget.onOpenTutoring,
                               onAddSchedule: () {
                                 HomeQuickAddDialog.lastTab = 0;
                                 final wasCollapsed = _sidebarCollapsed;

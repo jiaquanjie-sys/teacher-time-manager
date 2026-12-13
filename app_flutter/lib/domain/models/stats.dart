@@ -1,4 +1,4 @@
-enum StatsPeriodKind { day, week, month, semester }
+enum StatsPeriodKind { day, week, month, semester, year, all }
 
 class StatsPeriod {
   const StatsPeriod({

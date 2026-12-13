@@ -36,7 +36,7 @@ extension AppSectionLabel on AppSection {
 
   String get placeholderHint => switch (this) {
         AppSection.home => '周/月安排',
-        AppSection.stats => '统计详情',
+        AppSection.stats => '统计中心',
         AppSection.settings => '学期与偏好',
         AppSection.schedule => '学校课表',
         AppSection.tutoring => '辅导班与机构薪资',

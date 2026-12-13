@@ -68,6 +68,12 @@ class RecordSyncStore {
       CREATE TABLE IF NOT EXISTS editing_drafts(editor_key TEXT PRIMARY KEY,payload TEXT NOT NULL,updated INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sync_resources(name TEXT PRIMARY KEY,content TEXT NOT NULL);
     ''');
+    if (!db.select('PRAGMA table_info(sync_meta)').any((row) => row['name'] == 'writer_id')) {
+      db.execute('ALTER TABLE sync_meta ADD COLUMN writer_id TEXT');
+    }
+    if (!db.select('PRAGMA table_info(sync_journal)').any((row) => row['name'] == 'edited_at')) {
+      db.execute('ALTER TABLE sync_journal ADD COLUMN edited_at INTEGER');
+    }
     // The row JSON is frozen into each trigger, so a trigger built before a
     // column was added would never capture it. SQLite stores trigger text
     // without IF NOT EXISTS, so identical text means the column set is current.
@@ -94,7 +100,7 @@ class RecordSyncStore {
           BEGIN
             SELECT CASE WHEN EXISTS(SELECT 1 FROM sync_conflicts WHERE table_name='$table' AND record_key=${key(ref)})
               THEN RAISE(ABORT,'此记录存在同步冲突，请先选择保留版本') END;
-            INSERT INTO sync_journal(table_name,record_key,payload) VALUES('$table',${key(ref)},${event=='DELETE'?'NULL':row(ref)});
+            INSERT INTO sync_journal(table_name,record_key,payload,edited_at) VALUES('$table',${key(ref)},${event=='DELETE'?'NULL':row(ref)},CAST(strftime('%s','now') AS INTEGER)*1000);
           END''';
           final existing=db.select("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",[name]);
           if (existing.isNotEmpty && existing.first['sql']==sql) continue;
@@ -235,6 +241,40 @@ class RecordSyncStore {
   });
   bool _accepted(String table,Map? row)=>keys.containsKey(table) && (row==null || row.keys.every(columns[table]!.contains));
   Map<String,dynamic> _captured(String table,Map row)=>{for(final c in columns[table]!) if(row.containsKey(c)) c:row[c]};
+  bool get hasOpenBatch =>
+      db.select('SELECT 1 FROM sync_pending WHERE blocked=0 LIMIT 1').isNotEmpty;
+
+  /// Seals one unsent record into its own operation so a lesson can be confirmed
+  /// without uploading every other pending edit.
+  Map<String,dynamic>? sealRecord(String table, String recordKey) => atomic(() {
+    if (!keys.containsKey(table)) return null;
+    final rows = db.select(
+        'SELECT * FROM sync_journal WHERE table_name=? AND record_key=? AND batch_id IS NULL ORDER BY seq',
+        [table, recordKey]);
+    if (rows.isEmpty) return null;
+    final latest = rows.last;
+    if (_matchesBase(table, recordKey, latest['payload'] as String?)) {
+      db.execute(
+          'DELETE FROM sync_journal WHERE batch_id IS NULL AND table_name=? AND record_key=?',
+          [table, recordKey]);
+      return null;
+    }
+    final random = Random.secure();
+    final id = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    final body = <String, dynamic>{
+      'generation': generation,
+      'operationId': id,
+      'records': [_pushRecord(latest)],
+    };
+    final maxSeq = latest['seq'] as int;
+    db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',
+        [id, jsonEncode(body), maxSeq]);
+    db.execute(
+        'UPDATE sync_journal SET batch_id=? WHERE batch_id IS NULL AND table_name=? AND record_key=? AND seq<=?',
+        [id, table, recordKey, maxSeq]);
+    return body;
+  });
+
   Map<String,dynamic>? prepare() => atomic(() {
     Map<String,dynamic>? ready;
     for(final pending in db.select('SELECT id,body FROM sync_pending WHERE blocked=0 ORDER BY max_seq')) {
@@ -251,20 +291,27 @@ class RecordSyncStore {
     if(ready!=null) return ready;
     // One immutable group includes all committed changes visible at this point.
     // Never cut a salary/course transaction at an arbitrary row limit.
-    final rows=[for(final row in db.select('''SELECT j.* FROM sync_journal j JOIN
+    final rows=<dynamic>[];
+    for(final row in db.select('''SELECT j.* FROM sync_journal j JOIN
       (SELECT table_name,record_key,max(seq) last_seq FROM sync_journal WHERE batch_id IS NULL GROUP BY table_name,record_key) x ON j.seq=x.last_seq
       WHERE NOT EXISTS(SELECT 1 FROM sync_journal older WHERE older.table_name=j.table_name AND older.record_key=j.record_key AND older.batch_id IS NOT NULL)
-      AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.table_name=j.table_name AND c.record_key=j.record_key) ORDER BY j.seq''')) if(keys.containsKey(row['table_name'])) row];
+      AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.table_name=j.table_name AND c.record_key=j.record_key) ORDER BY j.seq''')) {
+      if(!keys.containsKey(row['table_name'])) continue;
+      // A replace import journals every row even when the value matches the
+      // cloud baseline. Those entries must not be uploaded again.
+      if(_matchesBase(row['table_name'] as String,row['record_key'] as String,row['payload'] as String?)) {
+        db.execute('DELETE FROM sync_journal WHERE batch_id IS NULL AND table_name=? AND record_key=?',
+          [row['table_name'],row['record_key']]);
+        continue;
+      }
+      rows.add(row);
+    }
     if(rows.isEmpty) return null;
     final maxSeq=rows.last['seq'] as int;
     final random=Random.secure();
     final id=List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
     final body=<String,dynamic>{'generation':generation,'operationId':id,'records':[
-      for(final row in rows) {
-        'table':row['table_name'],'key':row['record_key'],
-        'baseVersion':_version(row['table_name'] as String,row['record_key'] as String),
-        'row':row['payload']==null?null:_captured(row['table_name'] as String,jsonDecode(row['payload'] as String) as Map),
-      }
+      for(final row in rows) _pushRecord(row),
     ]};
     db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',[body['operationId'],jsonEncode(body),maxSeq]);
     for(final row in rows) {
@@ -272,6 +319,120 @@ class RecordSyncStore {
         [id,maxSeq,row['table_name'],row['record_key']]);
     }
     return body;
+  });
+  Map<String,dynamic> _pushRecord(Map row) {
+    final captured=row['payload']==null?null:_captured(row['table_name'] as String,jsonDecode(row['payload'] as String) as Map);
+    final record=<String,dynamic>{
+      'table':row['table_name'],'key':row['record_key'],
+      'baseVersion':_version(row['table_name'] as String,row['record_key'] as String),
+      'row':captured,
+    };
+    if(captured is Map) {
+      final stamps=_fieldStamps(row['table_name'] as String,row['record_key'] as String,Map<String,dynamic>.from(captured as Map));
+      if(stamps.isNotEmpty) record['stamps']=stamps;
+    }
+    return record;
+  }
+  Map<String,dynamic> _fieldStamps(String table,String key,Map<String,dynamic> row) {
+    final writer=_writerId();
+    Map base={};
+    final stored=db.select('SELECT payload FROM sync_base WHERE table_name=? AND record_key=?',[table,key]);
+    if(stored.isNotEmpty && stored.first['payload']!=null) {
+      final decoded=jsonDecode(stored.first['payload'] as String);
+      if(decoded is Map) base=decoded;
+    }
+    final times=<String,int>{};
+    var current=Map<String,dynamic>.from(base);
+    for(final item in db.select('SELECT payload, edited_at FROM sync_journal WHERE table_name=? AND record_key=? AND batch_id IS NULL ORDER BY seq',[table,key])) {
+      if(item['payload']==null) continue;
+      final decoded=jsonDecode(item['payload'] as String);
+      if(decoded is! Map) continue;
+      final next=Map<String,dynamic>.from(decoded);
+      final at=item['edited_at'] is int?item['edited_at'] as int:DateTime.now().millisecondsSinceEpoch;
+      for(final field in {...current.keys,...next.keys}) {
+        if(!_same(current[field],next[field])) times['$field']=at;
+      }
+      current=next;
+    }
+    final stamps=<String,dynamic>{};
+    for(final entry in row.entries) {
+      if(!_same(base[entry.key],entry.value)) {
+        stamps[entry.key]={'updatedAt':times[entry.key]??DateTime.now().millisecondsSinceEpoch,'writerId':writer};
+      }
+    }
+    return stamps;
+  }
+  String _writerId() {
+    final rows=db.select('SELECT writer_id FROM sync_meta WHERE id=1');
+    final existing=rows.isEmpty?null:rows.first['writer_id'] as String?;
+    if(existing!=null && existing.isNotEmpty) return existing;
+    final random=Random.secure();
+    final id=List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
+    db.execute('UPDATE sync_meta SET writer_id=? WHERE id=1',[id]);
+    return id;
+  }
+  bool _matchesBase(String table,String key,String? payload) {
+    final rows=db.select('SELECT payload FROM sync_base WHERE table_name=? AND record_key=?',[table,key]);
+    if(rows.isEmpty) return payload==null;
+    final base=rows.first['payload'] as String?;
+    if(payload==null||base==null) return payload==null&&base==null;
+    try {return _same(jsonDecode(payload),jsonDecode(base));}
+    catch (_) {return false;}
+  }
+  /// Drops the unsent queue and baseline after the user chooses the cloud copy.
+  /// Business tables are left untouched. Capture is not changed.
+  void discardUnsyncedLocalChanges() => atomic(() {
+    if(db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_meta'").isEmpty) return;
+    db.execute('UPDATE sync_meta SET generation=NULL,cursor=0 WHERE id=1');
+    for(final table in ['sync_base','sync_journal','sync_pending','sync_conflicts']) {
+      if(db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",[table]).isNotEmpty) {
+        db.execute('DELETE FROM "$table"');
+      }
+    }
+  });
+  /// The server rejected this operation without writing it. A later local commit
+  /// replaces the sealed body. A schedule deletion that is still the latest
+  /// local commit is reopened together with the lesson-link updates it omitted.
+  bool recoverRejectedOperation(String operationId) => atomic(() {
+    final pending=db.select('SELECT body FROM sync_pending WHERE id=?',[operationId]);
+    if(pending.isEmpty) return false;
+    final body=Map<String,dynamic>.from(jsonDecode(pending.first['body'] as String) as Map);
+    db.execute('UPDATE sync_journal SET batch_id=NULL WHERE batch_id=?',[operationId]);
+    db.execute('DELETE FROM sync_pending WHERE id=?',[operationId]);
+    final deleted=<String>[];
+    for(final raw in body['records'] as List) {
+      final record=Map<String,dynamic>.from(raw as Map);
+      if(record['table']!='tutoring_schedules'||record['row']!=null) continue;
+      final latest=db.select('SELECT payload FROM sync_journal WHERE table_name=? AND record_key=? ORDER BY seq DESC LIMIT 1',
+        ['tutoring_schedules',record['key']]);
+      if(latest.isEmpty||latest.first['payload']!=null) continue;
+      final key=jsonDecode(record['key'] as String);
+      if(key is List&&key.isNotEmpty&&key.first is String) deleted.add(key.first as String);
+    }
+    if(deleted.isEmpty) return true;
+    if(db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tutoring_sessions'").isEmpty) return true;
+    for(final id in deleted) {
+      db.execute('UPDATE tutoring_sessions SET linked_schedule_id=NULL WHERE linked_schedule_id=?',[id]);
+    }
+    if(db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_base'").isEmpty) return true;
+    for(final row in db.select("SELECT record_key,payload FROM sync_base WHERE table_name='tutoring_sessions' AND payload IS NOT NULL")) {
+      final payload=jsonDecode(row['payload'] as String);
+      if(payload is! Map||!deleted.contains(payload['linked_schedule_id'])) continue;
+      final key=row['record_key'] as String;
+      final latest=db.select('SELECT payload FROM sync_journal WHERE table_name=? AND record_key=? ORDER BY seq DESC LIMIT 1',
+        ['tutoring_sessions',key]);
+      if(latest.isNotEmpty&&latest.first['payload']!=null) {
+        final current=jsonDecode(latest.first['payload'] as String);
+        if(current is Map&&current['linked_schedule_id']==null) continue;
+      } else if(latest.isNotEmpty&&latest.first['payload']==null) {
+        continue;
+      }
+      final cleared=Map<String,dynamic>.from(payload);
+      cleared['linked_schedule_id']=null;
+      db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',
+        ['tutoring_sessions',key,jsonEncode(cleared)]);
+    }
+    return true;
   });
   int _version(String table,String key) {
     final rows=db.select('SELECT version FROM sync_base WHERE table_name=? AND record_key=?',[table,key]);
@@ -370,7 +531,7 @@ class RecordSyncStore {
     }
     db.execute('DELETE FROM sync_conflicts WHERE table_name=? AND record_key=?',[table,key]);
     db.execute('DELETE FROM sync_journal WHERE table_name=? AND record_key=?',[table,key]);
-    if(keepLocal) {
+    if(keepLocal && remote != null) {
       db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,local==null?null:jsonEncode(local)]);
     } else {
       _write({'table':table,'key':key,'row':remote});

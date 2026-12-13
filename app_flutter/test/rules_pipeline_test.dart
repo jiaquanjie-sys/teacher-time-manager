@@ -17,6 +17,7 @@ import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dar
 import 'package:teacher_time_manager/domain/salary_framework/rules_settlement.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_ledger_core.dart';
 import 'package:teacher_time_manager/domain/services/session_salary_sync.dart';
+import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_commands.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
 
@@ -257,7 +258,10 @@ void main() {
 
   test('any lesson type may be a no-show under rules; legacy institutions keep the regular-only restriction', () {
     final legacyTrial = service.recordTrialSession(
-        studentName: '旧试听', gradeLevel: 'senior_1', scheduledAt: '2026-11-04T02:00:00.000Z');
+        studentName: '旧试听',
+        gradeLevel: 'senior_1',
+        scheduledAt: '2026-11-04T02:00:00.000Z',
+        institutionId: 'inst-default');
     expect(() => commands.markTrialCompleted(legacyTrial.id, noShow: true),
         throwsA(isA<AppException>().having((e) => e.message, 'message', '只有正式课可以记为鸽子课')));
     rulesInstitution();
@@ -309,6 +313,30 @@ void main() {
     lesson(noReward.id, '2026-11-26T02:00:00.000Z', 60);
     expect(rules.preview().obligations, isEmpty);
     expect(rules.preview().redemptions, isEmpty);
+  });
+
+  test('reward follows the first formal lesson after the trial, not the conversion click', () {
+    rulesInstitution();
+    final trial = service.recordTrialSession(
+        studentName: '新签', gradeLevel: 'senior_1', scheduledAt: '2026-11-03T02:00:00.000Z', institutionId: 'inst-r');
+    commands.markTrialCompleted(trial.id);
+    final converted = service.convertTrialToStudent(
+        trialSessionId: trial.id, studentName: '新签', gradeLevel: 'senior_1', institutionId: 'inst-r');
+    // 试听是 11-03，转化按钮在 11-20。11-01 在试听之前不算；11-10 已经上完，就是第一节正式课。
+    lesson(converted.id, '2026-11-01T02:00:00.000Z', 60);
+    final first = lesson(converted.id, '2026-11-10T02:00:00.000Z', 60);
+    lesson(converted.id, '2026-11-25T02:00:00.000Z', 60);
+    final redemption = rules.preview().redemptions.single;
+    expect(redemption['sessionId'], first.id);
+
+    final expand = service.recordTrialSession(
+        studentName: '扩科', gradeLevel: 'senior_1', scheduledAt: '2026-11-04T02:00:00.000Z',
+        institutionId: 'inst-r', trialKind: trialKindExpand);
+    commands.markTrialCompleted(expand.id);
+    final expanded = service.convertTrialToStudent(
+        trialSessionId: expand.id, studentName: '扩科', gradeLevel: 'senior_1', institutionId: 'inst-r');
+    lesson(expanded.id, '2026-11-12T02:00:00.000Z', 60);
+    expect(rules.preview().redemptions.where((r) => r['sessionId'] != first.id), isEmpty);
   });
 
   test('a “today” parameter change switches lessons today and the fixed period at the next boundary', () {

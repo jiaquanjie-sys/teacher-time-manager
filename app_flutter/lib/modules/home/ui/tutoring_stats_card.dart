@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
 
 import 'package:flutter/material.dart';
-import 'package:teacher_time_manager/app/appearance_scope.dart';
-import 'package:teacher_time_manager/domain/models/appearance.dart';
 
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
@@ -20,19 +17,37 @@ enum _MetricCellId {
   earnedHours,
 }
 
+String _formatTutoringMoney(double value) {
+  final sign = value < 0 ? '-' : '';
+  final parts = value.abs().toStringAsFixed(2).split('.');
+  final digits = parts[0];
+  final grouped = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(',');
+    grouped.write(digits[i]);
+  }
+  return '$sign¥ $grouped.${parts[1]}';
+}
+
+String _formatHourNumber(double value) {
+  return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+}
+
+String _formatTutoringHours(double value) => '${_formatHourNumber(value)} 小时';
+
 class TutoringStatsCard extends StatefulWidget {
   const TutoringStatsCard({
     super.key,
     required this.repo,
     required this.clock,
     this.reloadToken = 0,
-    this.onOpenTutoring,
+    this.onOpenStats,
   });
 
   final AgendaRepository repo;
   final AppClock clock;
   final int reloadToken;
-  final VoidCallback? onOpenTutoring;
+  final VoidCallback? onOpenStats;
 
   @override
   State<TutoringStatsCard> createState() => _TutoringStatsCardState();
@@ -43,7 +58,8 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
   late List<int> _yearOptions;
   TutoringDashboardMetrics _metrics = TutoringDashboardMetrics.empty;
   var _loading = true;
-  var _exporting = false;
+  var _rollGeneration = 0;
+  var _reloadSerial = 0;
 
   Timer? _hoverCloseTimer;
   Offset? _safeTriangleOrigin;
@@ -64,8 +80,7 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
     final a = Offset(edgeX, target.top - 8);
     final b = Offset(edgeX, target.bottom + 8);
     double cross(Offset x, Offset y, Offset z) =>
-        (y.dx - x.dx) * (z.dy - x.dy) -
-        (y.dy - x.dy) * (z.dx - x.dx);
+        (y.dx - x.dx) * (z.dy - x.dy) - (y.dy - x.dy) * (z.dx - x.dx);
     final area = cross(origin, a, b);
     if (area.abs() < 0.01) return false;
     final u = cross(origin, a, point) / area;
@@ -134,7 +149,10 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.reloadToken != widget.reloadToken ||
         !identical(oldWidget.repo.db, widget.repo.db)) {
-      _reload();
+      _reload(
+        rollOnIncrease: oldWidget.reloadToken != widget.reloadToken &&
+            identical(oldWidget.repo.db, widget.repo.db),
+      );
     }
   }
 
@@ -146,18 +164,25 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
     super.dispose();
   }
 
-  void _reload() {
-    setState(() => _loading = true);
-    final metrics = buildTutoringDashboardMetrics(
-      repo: widget.repo,
-      period: _period,
-    );
-    if (!mounted) return;
-    setState(() {
-      _metrics = metrics;
-      _loading = false;
+  void _reload({bool rollOnIncrease = false}) {
+    final serial = ++_reloadSerial;
+    final previousSalary = _metrics.earnedSalary;
+    final previousHours = _metrics.earnedHours;
+    final repo = widget.repo;
+    final period = _period;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || serial != _reloadSerial) return;
+      final metrics = buildTutoringDashboardMetrics(repo: repo, period: period);
+      if (!mounted || serial != _reloadSerial) return;
+      final grew = metrics.earnedSalary > previousSalary + 0.001 ||
+          metrics.earnedHours > previousHours + 0.001;
+      setState(() {
+        _metrics = metrics;
+        _loading = false;
+        if (rollOnIncrease && grew) _rollGeneration++;
+      });
+      _syncOverlay();
     });
-    _syncOverlay();
   }
 
   void _setScope(TutoringStatsScope scope) {
@@ -241,17 +266,6 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
     overlay.insert(_periodOverlay!);
   }
 
-  Future<void> _export() async {
-    if (_exporting) return;
-    setState(() => _exporting = true);
-    try {
-      await CloudAccountScope.requestDataExport(
-          context, '导出${tutoringStatsPeriodLabel(_period)}辅导薪资与账号资料');
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
   void _onCellEnter(_MetricCellId id) {
     final point = _pointerPosition;
     if (_hovered != id && point != null && _inSafeTriangle(point)) return;
@@ -300,9 +314,10 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
     return switch (id) {
       _MetricCellId.projectedSalary => _MetricSpec(
           id: id,
-          label: '$prefix总量薪资',
+          label: '总额预估',
           value: _metrics.projectionWarnings.isEmpty
-              ? '¥${_metrics.projectedSalary.toStringAsFixed(2)}' : '预估不完整',
+              ? _formatTutoringMoney(_metrics.projectedSalary)
+              : '预估不完整',
           mode: TutoringBreakdownMode.salary,
           rows: _metrics.projectedSalaryBreakdown,
           groups: _metrics.projectedSalaryBreakdownByInstitution,
@@ -317,8 +332,8 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
         ),
       _MetricCellId.earnedSalary => _MetricSpec(
           id: id,
-          label: '已上薪资',
-          value: '¥${_metrics.earnedSalary.toStringAsFixed(2)}',
+          label: '已上总额',
+          value: _formatTutoringMoney(_metrics.earnedSalary),
           mode: TutoringBreakdownMode.salary,
           rows: _metrics.earnedSalaryBreakdown,
           groups: _metrics.earnedSalaryBreakdownByInstitution,
@@ -326,7 +341,7 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
       _MetricCellId.earnedHours => _MetricSpec(
           id: id,
           label: '已上课时',
-          value: '${_metrics.earnedHours.toStringAsFixed(2)} 时',
+          value: _formatTutoringHours(_metrics.earnedHours),
           mode: TutoringBreakdownMode.hours,
           rows: _metrics.earnedHoursBreakdown,
           groups: _metrics.earnedHoursBreakdownByInstitution,
@@ -343,6 +358,9 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
     );
     final fallback =
         buildBreakdownLines(spec.rows, spec.mode, _metrics.currency);
+    final hoursSpec = id == _MetricCellId.earnedSalary
+        ? _spec(_MetricCellId.projectedHours)
+        : null;
     final box = _cellKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
     final origin = box?.localToGlobal(Offset.zero) ?? Offset.zero;
     final size = box?.size ?? Size.zero;
@@ -401,6 +419,35 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
                   _syncOverlay();
                 },
                 expandKey: (institutionId) => '${id.name}:$institutionId',
+                hoursFooter: hoursSpec == null
+                    ? null
+                    : _ProjectedHoursDetail(
+                        spec: hoursSpec,
+                        currency: _metrics.currency,
+                        sectionOpen: _expanded.contains('projected-hours'),
+                        onToggleSection: () {
+                          setState(() {
+                            if (_expanded.contains('projected-hours')) {
+                              _expanded.remove('projected-hours');
+                            } else {
+                              _expanded.add('projected-hours');
+                            }
+                          });
+                          _syncOverlay();
+                        },
+                        expanded: _expanded,
+                        onToggleGroup: (institutionId) {
+                          setState(() {
+                            final key = 'projected-hours:$institutionId';
+                            if (_expanded.contains(key)) {
+                              _expanded.remove(key);
+                            } else {
+                              _expanded.add(key);
+                            }
+                          });
+                          _syncOverlay();
+                        },
+                      ),
               ),
             ),
           ),
@@ -425,51 +472,102 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
           _Header(
             period: _period,
             periodAnchorKey: _periodAnchor,
-            exporting: _exporting,
             loading: _loading,
             onScope: _setScope,
             onPickPeriod: _showPeriodPicker,
-            onExport: _export,
             onRefresh: _reload,
-            onOpenTutoring: widget.onOpenTutoring,
           ),
           const SizedBox(height: 8),
           if (_metrics.projectionWarnings.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: InkWell(
-                onTap: () => showDialog<void>(context: context, builder: (context) => AlertDialog(
-                  title: const Text('部分待上课程无法估算'),
-                  content: SingleChildScrollView(child: Text(
-                    '已上薪资保留，月总预估暂不完整。请在机构规则中检查年级价格及生效日期。\n\n${_metrics.projectionWarnings.join('\n\n')}')),
-                  actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭'))],
-                )),
+                onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                          title: const Text('部分待上课程无法估算'),
+                          content: SingleChildScrollView(
+                              child: Text(
+                                  '已上薪资保留，月总预估暂不完整。请在机构规则中检查年级价格及生效日期。\n\n${_metrics.projectionWarnings.join('\n\n')}')),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(context),
+                                child: const Text('关闭'))
+                          ],
+                        )),
                 child: Text('部分待上课程无法估算，点击查看原因',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
             ),
           Opacity(
             opacity: _loading ? 0.55 : 1,
             child: IgnorePointer(
               ignoring: _loading,
-              child: GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                childAspectRatio: 1.55,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final id in _MetricCellId.values)
-                    _MetricCell(
-                      key: _cellKeys[id],
-                      spec: _spec(id),
-                      active: _active == id,
-                      pinned: _pinned == id,
-                      onEnter: () => _onCellEnter(id),
-                      onExit: _onCellExit,
-                      onTap: () => _onCellTap(id),
+                  _SalaryFigure(
+                    key: _cellKeys[_MetricCellId.earnedSalary],
+                    spec: _spec(_MetricCellId.earnedSalary),
+                    hero: true,
+                    rollValue: _metrics.earnedSalary,
+                    rollGeneration: _rollGeneration,
+                    rollFormat: _formatTutoringMoney,
+                    onEnter: () => _onCellEnter(_MetricCellId.earnedSalary),
+                    onExit: _onCellExit,
+                    onTap: () => _onCellTap(_MetricCellId.earnedSalary),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _SalaryFigure(
+                          key: _cellKeys[_MetricCellId.earnedHours],
+                          spec: _spec(_MetricCellId.earnedHours),
+                          rollValue: _metrics.earnedHours,
+                          rollGeneration: _rollGeneration,
+                          rollFormat: _formatHourNumber,
+                          rollSuffix: '小时',
+                          onEnter: () =>
+                              _onCellEnter(_MetricCellId.earnedHours),
+                          onExit: _onCellExit,
+                          onTap: () => _onCellTap(_MetricCellId.earnedHours),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _SalaryFigure(
+                          key: _cellKeys[_MetricCellId.projectedSalary],
+                          spec: _spec(_MetricCellId.projectedSalary),
+                          onEnter: () =>
+                              _onCellEnter(_MetricCellId.projectedSalary),
+                          onExit: _onCellExit,
+                          onTap: () =>
+                              _onCellTap(_MetricCellId.projectedSalary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: widget.onOpenStats,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                        child: Text(
+                          '查看课酬明细  ›',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -502,43 +600,26 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.period,
     required this.periodAnchorKey,
-    required this.exporting,
     required this.loading,
     required this.onScope,
     required this.onPickPeriod,
-    required this.onExport,
     required this.onRefresh,
-    this.onOpenTutoring,
   });
 
   final TutoringStatsPeriod period;
   final Key periodAnchorKey;
-  final bool exporting;
   final bool loading;
   final ValueChanged<TutoringStatsScope> onScope;
   final VoidCallback onPickPeriod;
-  final VoidCallback onExport;
   final VoidCallback onRefresh;
-  final VoidCallback? onOpenTutoring;
 
   @override
   Widget build(BuildContext context) {
     final periodLabel = period.scope == TutoringStatsScope.year
         ? '${period.value} 年'
         : period.value;
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Row(
       children: [
-        const Text(
-          '辅导统计',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF475569),
-          ),
-        ),
         IconButton(
           tooltip: '刷新薪资统计',
           onPressed: loading ? null : onRefresh,
@@ -567,6 +648,7 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
+        const Spacer(),
         InkWell(
           key: periodAnchorKey,
           onTap: onPickPeriod,
@@ -593,36 +675,6 @@ class _Header extends StatelessWidget {
             ),
           ),
         ),
-        InkWell(
-          onTap: exporting || loading ? null : onExport,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF5F3FF),
-              border: Border.all(color: const Color(0xFFC4B5FD)),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              exporting ? '导出中…' : '导出数据包',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF6D28D9).withValues(
-                  alpha: exporting || loading ? 0.55 : 1,
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (onOpenTutoring != null)
-          InkWell(
-            onTap: onOpenTutoring,
-            child: const Text(
-              '详情 →',
-              style: TextStyle(fontSize: 12, color: Color(0xFF6366F1)),
-            ),
-          ),
       ],
     );
   }
@@ -823,79 +875,311 @@ class _PickerChip extends StatelessWidget {
   }
 }
 
-class _MetricCell extends StatelessWidget {
-  const _MetricCell({
+class _SalaryFigure extends StatelessWidget {
+  const _SalaryFigure({
     super.key,
     required this.spec,
-    required this.active,
-    required this.pinned,
+    this.hero = false,
+    this.rollValue,
+    this.rollGeneration = 0,
+    this.rollFormat,
+    this.rollSuffix,
     required this.onEnter,
     required this.onExit,
     required this.onTap,
   });
 
   final _MetricSpec spec;
-  final bool active;
-  final bool pinned;
+  final bool hero;
+  final double? rollValue;
+  final int rollGeneration;
+  final String Function(double value)? rollFormat;
+  final String? rollSuffix;
   final VoidCallback onEnter;
   final VoidCallback onExit;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final incomplete = spec.value == '预估不完整';
+    final labelStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w400,
+      height: 1.2,
+      color: hero ? const Color(0xFF6B9482) : const Color(0xFF98A2AB),
+    );
+    final valueStyle = hero
+        ? const TextStyle(
+            fontSize: 40,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1A1A1A),
+            height: 1.15,
+          )
+        : TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w500,
+            height: 1.25,
+            color: incomplete
+                ? Theme.of(context).colorScheme.error
+                : const Color(0xFF1A1A1A),
+          );
     return MouseRegion(
       onEnter: (_) => onEnter(),
       onExit: (_) => onExit(),
-      child: Material(
-        color: skinBlockFill(
-            active ? const Color(0xFFF5F3FF) : const Color(0xFFF8FAFC),
-            AppearanceScope.resolvedOf(context)),
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: pinned
-                    ? const Color(0xFF7C3AED)
-                    : active
-                        ? const Color(0xFFA78BFA)
-                        : const Color(0xFFE2E8F0),
-                width: pinned ? 1.6 : 1,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                spec.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
               ),
-            ),
-            alignment: Alignment.centerLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              SizedBox(height: hero ? 4 : 6),
+              hero
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: _figureValue(valueStyle),
+                    )
+                  : _figureValue(valueStyle),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _figureValue(TextStyle valueStyle) {
+    final format = rollFormat;
+    final value = rollValue;
+    if (format == null || value == null) {
+      return _SecondaryValue(value: spec.value, style: valueStyle);
+    }
+    return _RollingValue(
+      value: value,
+      generation: rollGeneration,
+      format: format,
+      style: valueStyle,
+      suffix: rollSuffix,
+      suffixStyle: rollSuffix == null
+          ? null
+          : valueStyle.copyWith(fontSize: 11, fontWeight: FontWeight.w400),
+    );
+  }
+}
+
+class _SecondaryValue extends StatelessWidget {
+  const _SecondaryValue({required this.value, required this.style});
+
+  final String value;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    const unit = '小时';
+    if (!value.endsWith(unit)) {
+      return Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        text: value.substring(0, value.length - unit.length),
+        style: style,
+        children: [
+          TextSpan(
+            text: unit,
+            style: style.copyWith(fontSize: 11, fontWeight: FontWeight.w400),
+          ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+class _RollingValue extends StatefulWidget {
+  const _RollingValue({
+    required this.value,
+    required this.generation,
+    required this.format,
+    required this.style,
+    this.suffix,
+    this.suffixStyle,
+  });
+
+  final double value;
+  final int generation;
+  final String Function(double value) format;
+  final TextStyle style;
+  final String? suffix;
+  final TextStyle? suffixStyle;
+
+  @override
+  State<_RollingValue> createState() => _RollingValueState();
+}
+
+class _RollingValueState extends State<_RollingValue>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late double _settled;
+  late double _fromValue;
+
+  @override
+  void initState() {
+    super.initState();
+    _settled = widget.value;
+    _fromValue = widget.value;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _RollingValue oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final increased = widget.value > _settled + 0.001;
+    if (widget.generation != oldWidget.generation && increased) {
+      _fromValue = _settled;
+      _settled = widget.value;
+      _controller.forward(from: 0);
+      return;
+    }
+    if ((widget.value - _settled).abs() > 0.001) {
+      _controller.stop();
+      setState(() {
+        _fromValue = widget.value;
+        _settled = widget.value;
+      });
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final rolling = _controller.isAnimating;
+        final t =
+            rolling ? Curves.easeOutCubic.transform(_controller.value) : 1.0;
+        final shown =
+            rolling ? _fromValue + (_settled - _fromValue) * t : _settled;
+        final text = widget.format(shown);
+        final suffix = widget.suffix;
+        if (suffix == null) {
+          return Text(text, maxLines: 1, style: widget.style);
+        }
+        return Text.rich(
+          TextSpan(
+            text: '$text ',
+            style: widget.style,
+            children: [
+              TextSpan(text: suffix, style: widget.suffixStyle ?? widget.style),
+            ],
+          ),
+          maxLines: 1,
+        );
+      },
+    );
+  }
+}
+
+class _ProjectedHoursDetail extends StatelessWidget {
+  const _ProjectedHoursDetail({
+    required this.spec,
+    required this.currency,
+    required this.sectionOpen,
+    required this.onToggleSection,
+    required this.expanded,
+    required this.onToggleGroup,
+  });
+
+  final _MetricSpec spec;
+  final String currency;
+  final bool sectionOpen;
+  final VoidCallback onToggleSection;
+  final Set<String> expanded;
+  final ValueChanged<String> onToggleGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    final institutions =
+        buildInstitutionBreakdownViews(spec.groups, spec.mode, currency);
+    final fallback = buildBreakdownLines(spec.rows, spec.mode, currency);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 16),
+        InkWell(
+          onTap: onToggleSection,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
               children: [
-                Text(
-                  spec.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style:
-                      const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                Expanded(
+                  child: Text(
+                    spec.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 2),
                 Text(
                   spec.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF0F172A),
-                    height: 1.15,
                   ),
+                ),
+                Icon(
+                  sectionOpen ? Icons.expand_less : Icons.expand_more,
+                  size: 16,
+                  color: const Color(0xFF64748B),
                 ),
               ],
             ),
           ),
         ),
-      ),
+        if (sectionOpen) ...[
+          const SizedBox(height: 4),
+          if (institutions.isNotEmpty)
+            for (final group in institutions)
+              _InstitutionGroup(
+                group: group,
+                expanded:
+                    expanded.contains('projected-hours:${group.institutionId}'),
+                onToggle: () => onToggleGroup(group.institutionId),
+              )
+          else if (fallback.isNotEmpty)
+            for (final line in fallback) _LineRow(line: line)
+          else
+            const Text(
+              '暂无明细',
+              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+            ),
+        ],
+      ],
     );
   }
 }
@@ -909,6 +1193,7 @@ class _MetricPopover extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     required this.expandKey,
+    this.hoursFooter,
   });
 
   final String title;
@@ -918,11 +1203,12 @@ class _MetricPopover extends StatelessWidget {
   final Set<String> expanded;
   final ValueChanged<String> onToggle;
   final String Function(String institutionId) expandKey;
+  final Widget? hoursFooter;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(maxHeight: 320),
+      constraints: BoxConstraints(maxHeight: hoursFooter == null ? 320 : 420),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
@@ -1005,6 +1291,7 @@ class _MetricPopover extends StatelessWidget {
                             TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                       ),
           ),
+          if (hoursFooter != null) hoursFooter!,
         ],
       ),
     );
@@ -1102,7 +1389,7 @@ class _LineRow extends StatelessWidget {
       return ExpansionTile(
         tilePadding: EdgeInsets.zero,
         dense: true,
-        title: Text('查看学生 · ${line.label} · ${line.rewardDetails.length}笔',
+        title: Text('${line.label == '任务薪资' ? '查看明细' : '查看学生'} · ${line.label} · ${line.rewardDetails.length}笔',
             style: const TextStyle(fontSize: 11, color: Color(0xFF6D28D9))),
         trailing: Text(line.value,
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),

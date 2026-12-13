@@ -10,7 +10,7 @@ test('support requires explicit role and fresh password; copies sanitize credent
  const directory=mkdtempSync(join(tmpdir(),'ttm-support-'));let now=100000;
  const service=createService({directory,clock:()=>now});await new Promise(r=>service.server.listen(0,'127.0.0.1',r));
  const base=`http://127.0.0.1:${service.server.address().port}`;
- async function call(path,body,token,grant){const response=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(grant?{'X-TTM-Support-Token':grant}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};}
+ async function call(path,body,token,grant){const response=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(now),'X-TTM-Server-Seen':String(now),...(token?{Authorization:'Bearer '+token}:{}),...(grant?{'X-TTM-Support-Token':grant}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};}
  try{
   const admin=(await call('/v1/register',{phone:'13700000000',realName:'管理员',password:'long-support-password'})).data;
   const target=(await call('/v1/register',{phone:'13800000000',realName:'测试用户',password:'long-target-password'})).data;

@@ -108,13 +108,11 @@ class MonthAgendaPanel extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                         child: Column(
                           children: [
-                            for (var row = 0; row < rowCount; row++) ...[
-                              if (row > 0) const SizedBox(height: 4),
+                            for (var row = 0; row < rowCount; row++)
                               Expanded(
                                 child: Row(
                                   children: [
-                                    for (var col = 0; col < 7; col++) ...[
-                                      if (col > 0) const SizedBox(width: 4),
+                                    for (var col = 0; col < 7; col++)
                                       Expanded(
                                         child: _monthDayAt(
                                           visibleDays: visibleDays,
@@ -124,11 +122,9 @@ class MonthAgendaPanel extends StatelessWidget {
                                           toneMap: toneMap,
                                         ),
                                       ),
-                                    ],
                                   ],
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       );
@@ -238,9 +234,7 @@ class _MonthDayCell extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Column(
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               InkWell(
@@ -258,7 +252,11 @@ class _MonthDayCell extends StatelessWidget {
                         }
                       },
                 borderRadius: BorderRadius.circular(4),
-                child: Row(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+                    child: Row(
                   children: [
                     Text(
                       '${day.day}',
@@ -298,7 +296,7 @@ class _MonthDayCell extends StatelessWidget {
                       InkWell(
                         onTap: () => onOpenWeek(weekStart),
                         child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 2),
+                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                           child: Text(
                             '周',
                             style: TextStyle(
@@ -309,6 +307,8 @@ class _MonthDayCell extends StatelessWidget {
                         ),
                       ),
                   ],
+                    ),
+                  ),
                 ),
               ),
               Expanded(
@@ -330,7 +330,6 @@ class _MonthDayCell extends StatelessWidget {
             ],
           ),
         ),
-      ),
     );
   }
 }

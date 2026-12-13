@@ -26,7 +26,7 @@ async function start({limits} = {}) {
   const base = `http://127.0.0.1:${service.server.address().port}`;
   let cookie = '', csrf = '';
   async function call(path, body, extra = {}, method) {
-    const res = await fetch(base + path, {method: method ?? (body ? 'POST' : 'GET'), headers: {...(body ? {'Content-Type': 'application/json', 'X-CSRF-Token': csrf} : {}), Cookie: cookie, ...extra}, body: body ? JSON.stringify(body) : undefined});
+    const res = await fetch(base + path, {method: method ?? (body ? 'POST' : 'GET'), headers: {'X-TTM-Protocol': '2026-12-06', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now':String(clock.now),'X-TTM-Server-Seen':String(clock.now),...(body ? {'Content-Type': 'application/json', 'X-CSRF-Token': csrf} : {}), Cookie: cookie, ...extra}, body: body ? JSON.stringify(body) : undefined});
     const text = await res.text();
     return {status: res.status, data: JSON.parse(text), text};
   }

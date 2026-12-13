@@ -74,6 +74,23 @@ void main() {
     }
   }
 
+  String seedGroup(String name) {
+    final id = 'grp-$name';
+    db.execute(
+        'INSERT INTO salary_calculation_groups (id, name, official_institution_id, archived, created_at, updated_at) '
+        'VALUES (?, ?, NULL, 0, ?, ?)',
+        [id, name, t, t]);
+    return id;
+  }
+
+  void seedJoin(String groupId, String institutionId) {
+    db.execute(
+        'INSERT INTO salary_group_membership_events (id, group_id, institution_id, action, effective_from, '
+        'effective_timezone, supersedes_event_id, reason, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        ['evt-$groupId-$institutionId', groupId, institutionId, 'join', '2026-11-01', 'Asia/Shanghai', null, '历史加入', t]);
+    db.execute('UPDATE salary_institutions SET calculation_group_id = ? WHERE id = ?', [groupId, institutionId]);
+  }
+
   TutoringClass student(String name, String institutionId, {String grade = 'senior_1'}) =>
       tutoring.upsertStudent(name: name, subject: '数学', gradeLevel: grade, institutionId: institutionId);
 
@@ -182,13 +199,18 @@ void main() {
       lesson(u1.id, '2026-11-03T02:00:00.000Z', 600);
       lesson(u2.id, '2026-11-04T02:00:00.000Z', 180);
       final svc = SalaryGroupService(db, now: () => now);
-      final g = svc.create('文小星主合同');
+      expect(() => svc.create('文小星主合同'),
+          throwsA(isA<AppException>().having((e) => e.message, 'message', '不能再新建计薪组')));
+      final g = seedGroup('文小星主合同');
       expect(svc.candidates().map((c) => c.id), ['inst-1', 'inst-2']);
       final preview = svc.previewMembership(
           groupId: g, institutionId: 'inst-1', join: true, choice: RuleEffectiveChoice.monthStart);
       expect(preview.effectiveFrom, '2026-11-01');
-      svc.changeMembership(groupId: g, institutionId: 'inst-1', join: true, choice: RuleEffectiveChoice.monthStart);
-      svc.changeMembership(groupId: g, institutionId: 'inst-2', join: true, choice: RuleEffectiveChoice.monthStart);
+      expect(
+          () => svc.changeMembership(groupId: g, institutionId: 'inst-1', join: true, choice: RuleEffectiveChoice.monthStart),
+          throwsA(isA<AppException>().having((e) => e.message, 'message', '不能再加入计薪组')));
+      seedJoin(g, 'inst-1');
+      seedJoin(g, 'inst-2');
       expect(svc.group(g)!.members.keys, ['inst-1', 'inst-2']);
 
       expect(() => svc.applyRule(groupId: g, target: target(cum), choice: RuleEffectiveChoice.monthStart),
@@ -244,8 +266,8 @@ void main() {
       final settled = lesson(v1.id, '2026-11-15T02:00:00.000Z', 60, grade: 'senior_2');
       lesson(w1.id, '2026-11-06T02:00:00.000Z', 180);
       final groups = SalaryGroupService(db, now: () => now);
-      final g = groups.create('文小星');
-      groups.changeMembership(groupId: g, institutionId: 'inst-b', join: true, choice: RuleEffectiveChoice.monthStart);
+      final g = seedGroup('文小星');
+      seedJoin(g, 'inst-b');
       groups.applyRule(groupId: g, target: target(groupPkg), choice: RuleEffectiveChoice.monthStart);
       final s = rules().preview().sessions.firstWhere((x) => x['sessionId'] == settled.id);
       db.execute(
@@ -292,7 +314,9 @@ void main() {
       institution('legacy-a', cum, rules: false);
       institution('legacy-b', cum, rules: false);
       institution('inst-r', cum);
+      rulesFrameworkProbe = null;
       final x = student('庚', 'legacy-a');
+      rulesFrameworkProbe = () => true;
       final xLesson = repo.upsertSession(
           classId: x.id,
           scheduledAt: '2026-11-12T02:00:00.000Z',
@@ -311,8 +335,9 @@ void main() {
           isNull);
       expect(() => svc.plan(studentIds: [x.id], targetInstitutionId: 'inst-r', effectiveFrom: '2026-11-01'),
           throwsA(isA<AppException>().having((e) => e.message, 'message', contains(rulesUnsupportedReason))));
-      rulesFrameworkProbe = () => true;
+      rulesFrameworkProbe = null;
       final rate = tutoring.upsertStudent(name: '辛', subject: '数学', gradeLevel: 'senior_1', customHourlyRate: 150);
+      rulesFrameworkProbe = () => true;
       expect(() => svc.plan(studentIds: [rate.id], targetInstitutionId: 'legacy-b', effectiveFrom: '2026-11-01'),
           throwsA(isA<AppException>()));
       expect(svc.plan(studentIds: [rate.id], targetInstitutionId: 'inst-r', effectiveFrom: '2026-11-01').ready, true);

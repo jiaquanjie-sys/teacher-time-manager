@@ -12,6 +12,11 @@ String _friendlyUpdateError(Object error) {
   return userErrorMessage(error);
 }
 
+bool _updateFailure(String result) =>
+    result.startsWith('未执行更新') ||
+    result.startsWith('更新失败') ||
+    result.startsWith('更新未完成');
+
 /// 版本号比较（x.y.z）；格式不对时视为相等。
 int compareAppVersions(String a, String b) {
   final x = a.split('.').map(int.tryParse).toList();
@@ -103,7 +108,10 @@ class AppUpdateController extends ChangeNotifier {
           downloaded = false;
           message = '已是最新版本';
         } else {
-          if (release?.build != next.build) {
+          final buildChanged = release?.build != next.build;
+          final payloadChanged = release != null &&
+              release!.envelope['payload'] != next.envelope['payload'];
+          if (buildChanged || payloadChanged) {
             downloaded = false;
             dismissed = false;
           }
@@ -167,8 +175,11 @@ class AppUpdateController extends ChangeNotifier {
       if (current['release'] == null) throw StateError('此更新已撤下');
       final verified = UpdateManifest.verify(
           Map<String, dynamic>.from(current['release'] as Map));
-      if (verified.envelope['payload'] != release!.envelope['payload'])
-        throw StateError('发布版本已变化，请重新检查更新');
+      if (verified.envelope['payload'] != release!.envelope['payload']) {
+        downloaded = false;
+        release = verified;
+        throw StateError('发布版本已变化，请重新下载后再重启');
+      }
       await backup();
       work.createSync(recursive: true);
       await helper.copy(p.join(work.path, 'updater.exe'));
@@ -183,10 +194,33 @@ class AppUpdateController extends ChangeNotifier {
       // A manual recovery entry remains if Windows shuts down during replacement.
       File(p.join(work.path, '恢复更新.cmd')).writeAsStringSync(
           '@echo off\r\n"%~dp0updater.exe" "%~dp0job.json"\r\n');
+      final ready = File(p.join(work.path, updateReadyFileName));
+      final resultFile = File(p.join(work.path, 'result.txt'));
+      if (ready.existsSync()) ready.deleteSync();
+      if (resultFile.existsSync()) resultFile.deleteSync();
       await Process.start(
           p.join(work.path, 'updater.exe'), [p.join(work.path, 'job.json')],
           mode: ProcessStartMode.detached);
-      exit(0);
+      message = '正在交接更新程序';
+      changed();
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (true) {
+        if (resultFile.existsSync() && resultFile.lengthSync() > 0) {
+          final text = resultFile.readAsStringSync().trim();
+          if (text.isNotEmpty) {
+            lastResult = text;
+            message = text;
+            installing = false;
+            changed();
+            return;
+          }
+        }
+        if (ready.existsSync()) exit(0);
+        if (!DateTime.now().isBefore(deadline)) {
+          throw StateError('更新程序没有响应，软件未关闭。请稍后重试');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
     } catch (e) {
       message = '未执行更新，资料已保留：${_friendlyUpdateError(e)}';
       installing = false;
@@ -232,7 +266,8 @@ class AppUpdatePanel extends StatelessWidget {
                         const Text(
                             '此版本必须安装：下载期间只能查看、不能修改资料；下载完成后请重启安装。安装前会备份完整数据库，本机尚未上传的修改会保留并在更新后提交。',
                             style: TextStyle(fontWeight: FontWeight.w600)),
-                      if (!banner && controller.lastResult.isNotEmpty)
+                      if (controller.lastResult.isNotEmpty &&
+                          (!banner || _updateFailure(controller.lastResult)))
                         Text(controller.lastResult),
                       if (controller.message.isNotEmpty)
                         Text(controller.message),

@@ -56,7 +56,8 @@ async function start() {
   await new Promise(resolve => service.server.listen(0, '127.0.0.1', resolve));
   const call = async (path, method = 'GET', data, token, headers = {}) => {
     const response = await fetch(`http://127.0.0.1:${service.server.address().port}${path}`, {method,
-      headers: {'Content-Type': 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {}), ...headers}, body: data ? JSON.stringify(data) : undefined});
+      headers: {'Content-Type': 'application/json', 'X-TTM-Protocol': '2026-12-06', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now': String(Date.now()), ...(token ? {Authorization: `Bearer ${token}`} : {}),
+    'X-TTM-Server-Seen': String(Date.now()), ...headers}, body: data ? JSON.stringify(data) : undefined});
     return {status: response.status, body: await response.json()};
   };
   const account = await call('/v1/register', 'POST', {phone: '13849549095', realName: '测试用户', password: 'test-password-one'});

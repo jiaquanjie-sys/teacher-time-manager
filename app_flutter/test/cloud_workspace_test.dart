@@ -22,6 +22,8 @@ import 'package:teacher_time_manager/domain/services/agenda_shortcuts.dart';
 import 'package:teacher_time_manager/data/repositories/user_settings_repository.dart';
 import 'package:teacher_time_manager/core/paths/account_paths.dart';
 import 'package:teacher_time_manager/domain/services/update_version.dart';
+import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
+import 'package:teacher_time_manager/modules/tutoring/ui/rules_institution_dialogs.dart';
 
 const syncTables = [
   'semesters',
@@ -87,7 +89,14 @@ class MemoryCloud extends CloudClient {
   int migrationAttempts = 0;
   CloudFailure? snapshotFailure;
   CloudFailure? pushFailure;
+  CloudFailure? pullFailure;
   CloudFailure? bootstrapFailure;
+  Completer<void>? pullGate;
+  int snapshotRequests = 0;
+  int bootstrapRequests = 0;
+  int pullRequests = 0;
+  int pushRequests = 0;
+  void Function()? beforeSnapshot;
   final declared = <String>{};
   // A server that declares capture columns; null emulates the old server.
   Map<String, dynamic>? columns;
@@ -98,6 +107,7 @@ class MemoryCloud extends CloudClient {
   final Map<String, int> _versions = {};
   final Map<String, Map<String, dynamic>?> _rows = {};
   final Map<String, String> _receipts = {};
+  final List<Map<String, dynamic>> _changes = [];
   bool _bootstrapped = false;
   String? _seededPack;
 
@@ -239,6 +249,12 @@ class MemoryCloud extends CloudClient {
     }
     cursor++;
     revision++;
+    pushRequests++;
+    _changes.add({
+      'cursor': cursor,
+      'records': accepted,
+      'operationId': operationId,
+    });
     _rebuildPack(accepted);
     if (payload['cleanup'] is Map && (payload['cleanup'] as Map).isNotEmpty) {
       final snapshot = pack!;
@@ -262,6 +278,20 @@ class MemoryCloud extends CloudClient {
       throw CloudFailure('回执丢失');
     }
     return result;
+  }
+
+  void enqueuePullChange(List<Map<String, dynamic>> records) {
+    cursor++;
+    revision++;
+    for (final item in records) {
+      final identity = '${item['table']}:${item['key']}';
+      _versions[identity] = item['version'] as int;
+      _rows[identity] = item['row'] == null
+          ? null
+          : Map<String, dynamic>.from(item['row'] as Map);
+    }
+    _changes.add({'cursor': cursor, 'records': records});
+    _rebuildPack(records);
   }
 
   void _rebuildPack(List<Map<String, dynamic>> accepted) {
@@ -333,11 +363,23 @@ class MemoryCloud extends CloudClient {
     if (payload['generation'] != generation) {
       throw CloudFailure('同步基准已变化，请重新连接并保留待提交资料', 409);
     }
+    final after = payload['cursor'] as int;
+    if (after < 0 || after > cursor) {
+      throw CloudFailure('同步游标无效，需要恢复基准', 409);
+    }
+    const pageSize = 30;
+    final rows =
+        _changes.where((change) => (change['cursor'] as int) > after).toList();
+    final page = rows.take(pageSize).toList();
+    final last = page.isEmpty ? after : page.last['cursor'] as int;
     return {
       'generation': generation,
-      'cursor': payload['cursor'],
-      'hasMore': false,
-      'changes': <Map<String, dynamic>>[],
+      'cursor': last,
+      'hasMore': page.isNotEmpty && last < cursor,
+      'revision': revision,
+      'keys': _keys,
+      if (columns != null) ...{'columns': columns, 'schema': schema},
+      'changes': page,
     };
   }
 
@@ -346,10 +388,20 @@ class MemoryCloud extends CloudClient {
       [Map<String, dynamic>? payload]) async {
     declared.add('$appVersion/$schemaVersion');
     if (path == '/v2/sync/push' && pushFailure != null) throw pushFailure!;
+    if (path == '/v2/sync/pull' && pullFailure != null) throw pullFailure!;
     if (path == '/v2/sync/bootstrap' && bootstrapFailure != null) {
       throw bootstrapFailure!;
     }
-    if (method == 'GET' && path == '/v1/snapshot') await snapshotGate?.future;
+    if (method == 'GET' && path == '/v1/snapshot') {
+      snapshotRequests++;
+      await snapshotGate?.future;
+      beforeSnapshot?.call();
+    }
+    if (path == '/v2/sync/pull') {
+      pullRequests++;
+      await pullGate?.future;
+    }
+    if (path == '/v2/sync/bootstrap') bootstrapRequests++;
     if (method == 'GET' && path == '/v1/snapshot' && snapshotFailure != null) {
       throw snapshotFailure!;
     }
@@ -653,10 +705,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
-    api.pack = jsonDecode(jsonEncode(api.pack)) as Map<String, dynamic>;
-    ((api.pack!['tables'] as Map)['semesters'] as List).first['name'] = '云端学期';
-    api.revision++;
-    api.snapshotGate = Completer<void>();
+    api.enqueuePullChange([
+      {
+        'table': 'semesters',
+        'key': '["cache"]',
+        'version': 2,
+        'row': {
+          'id': 'cache',
+          'name': '云端学期',
+          'start_date': '2026-08-31',
+          'end_date': '2027-01-17',
+          'total_teaching_weeks': 18,
+          'week1_start_date': '2026-08-31',
+          'is_active': 1,
+        }
+      }
+    ]);
+    api.pullGate = Completer<void>();
     await tester.pumpWidget(view(api));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('工作台'), findsOneWidget);
@@ -665,7 +730,7 @@ void main() {
         db.select("SELECT name FROM semesters WHERE id='cache'").first['name'],
         '本地学期');
     expect(db.select('PRAGMA query_only').first.values.first, 1);
-    api.snapshotGate!.complete();
+    api.pullGate!.complete();
     await tester.pumpAndSettle();
     expect(
         db.select("SELECT name FROM semesters WHERE id='cache'").first['name'],
@@ -712,7 +777,7 @@ void main() {
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
-    api.snapshotFailure = CloudFailure('登录已失效', 401);
+    api.pullFailure = CloudFailure('登录已失效', 401);
     var loggedOut = false;
     await tester.pumpWidget(view(api, onLogout: () => loggedOut = true));
     await tester.pumpAndSettle();
@@ -735,7 +800,8 @@ void main() {
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
-    api.snapshotFailure = CloudFailure('连接超时');
+    // Second start uses incremental pull; fail that path instead of snapshot.
+    api.pullFailure = CloudFailure('连接超时');
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
     expect(find.text('重新连接').hitTestable(), findsOneWidget);
@@ -745,7 +811,7 @@ void main() {
     await tester.tap(find.text('离线进入（仅查看）'));
     await tester.pumpAndSettle();
     expect(db.select('PRAGMA query_only').first.values.first, 1);
-    api.snapshotFailure = null;
+    api.pullFailure = null;
     await tester.tap(find.text('查看连接'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('关闭窗口'));
@@ -767,14 +833,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(db.select('PRAGMA query_only').first.values.first, 1);
     api.pushFailure = null;
-    api.snapshotGate = Completer<void>();
+    api.pullGate = Completer<void>();
     await tester.tap(find.text('查看连接'));
     await tester.pump();
     await tester.tap(find.text('关闭窗口'));
     await tester.pump();
     expect(find.text('正在重新连接'), findsNothing);
     expect(db.select('PRAGMA query_only').first.values.first, 1);
-    api.snapshotGate!.complete();
+    api.pullGate!.complete();
     await tester.pumpAndSettle();
     expect(db.select('PRAGMA query_only').first.values.first, 0);
     expect(
@@ -911,23 +977,22 @@ void main() {
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
     final revision = api.revision;
-    api.bootstrapFailure = CloudFailure('请更新软件后再保存到云端', 426);
     db.execute("UPDATE user_preferences SET wake_time='07:15'");
-    await tester.tap(find.text('立即保存'));
+    await tester.pumpWidget(const SizedBox());
+    // Next startup pushes the local queue; a writable-version gate must keep it.
+    api.pushFailure = CloudFailure('请更新软件后再保存到云端', 426);
+    await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
-    expect(find.textContaining('同步已暂停'), findsWidgets);
     expect(find.textContaining('请更新软件后再保存到云端'), findsWidgets);
-    expect(find.text('立即保存'), findsNothing);
-    expect(db.select('PRAGMA query_only').first.values.first, 1);
     expect(
         db.select('SELECT wake_time FROM user_preferences').first['wake_time'],
         '07:15');
-    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'], 1);
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
     expect(api.revision, revision);
-    api.bootstrapFailure = null;
-    await tester.tap(find.text('重新连接').first);
+    api.pushFailure = null;
+    await tester.tap(find.text('立即保存'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('同步已暂停'), findsNothing);
     expect(api.revision, revision + 1);
     final preferences =
         ((api.pack!['tables'] as Map)['user_preferences'] as List).single
@@ -1023,19 +1088,30 @@ void main() {
     final api = MemoryCloud();
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
-    api.revision = 2;
+    api.enqueuePullChange([
+      {
+        'table': 'semesters',
+        'key': '["s"]',
+        'version': 2,
+        'row': {
+          'id': 's',
+          'name': '云端已改',
+          'start_date': '2026-01-01',
+          'end_date': '2026-06-01',
+          'total_teaching_weeks': 20,
+          'week1_start_date': '2026-01-01',
+          'is_active': 1,
+        }
+      }
+    ]);
     db.execute(
         "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('s','待处理','2026-01-01','2026-06-01',20,'2026-01-01',1)");
-    await tester.tap(find.text('立即保存'));
-    await tester.pumpAndSettle();
-    expect(api.revision, 2);
-    expect(find.textContaining('云端冲突'), findsWidgets);
-    expect(db.select('SELECT name FROM semesters').single['name'], '待处理');
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
     expect(find.text('工作台'), findsOneWidget);
     expect(find.textContaining('本机与云端都有不同的修改'), findsWidgets);
+    expect(db.select('SELECT name FROM semesters').single['name'], '待处理');
     expect(db.select('PRAGMA query_only').first.values.first, 1);
     await tester.tap(find.text('前往冲突').first);
     await tester.pumpAndSettle();
@@ -1049,8 +1125,263 @@ void main() {
     await tester.tap(find.text('返回工作台'));
     await tester.pumpAndSettle();
     expect(db.select('PRAGMA query_only').first.values.first, 0);
-    expect(db.select("SELECT id FROM semesters WHERE id='s'"), isEmpty);
+    expect(db.select("SELECT name FROM semesters WHERE id='s'").single['name'],
+        '云端已改');
     expect(find.text('立即保存'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('unchanged restart uses incremental pull without full snapshot',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.bootstrapRequests, 1);
+    expect(api.snapshotRequests, 1);
+    final generation = api.generation;
+    final cursor = api.cursor;
+    await tester.pumpWidget(const SizedBox());
+    api.snapshotRequests = 0;
+    api.bootstrapRequests = 0;
+    api.pullRequests = 0;
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.snapshotRequests, 0);
+    expect(api.bootstrapRequests, 0);
+    expect(api.pullRequests, greaterThan(0));
+    expect(api.generation, generation);
+    expect(api.cursor, cursor);
+    expect(find.text('工作台'), findsOneWidget);
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'incremental startup pulls remote changes and keeps local pending edits',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    db.execute(
+        "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('local','本机未传','2026-01-01','2026-06-01',20,'2026-01-01',0)");
+    api.enqueuePullChange([
+      {
+        'table': 'semesters',
+        'key': '["remote"]',
+        'version': 1,
+        'row': {
+          'id': 'remote',
+          'name': '云端增量',
+          'start_date': '2026-01-01',
+          'end_date': '2026-06-01',
+          'total_teaching_weeks': 20,
+          'week1_start_date': '2026-01-01',
+          'is_active': 0,
+        }
+      }
+    ]);
+    api.bootstrapRequests = 0;
+    api.snapshotRequests = 0;
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.snapshotRequests, 0);
+    expect(api.bootstrapRequests, 0);
+    expect(
+        db
+            .select("SELECT name FROM semesters WHERE id='remote'")
+            .single['name'],
+        '云端增量');
+    expect(
+        db
+            .select("SELECT name FROM semesters WHERE id='local'")
+            .single['name'],
+        '本机未传');
+    expect(find.text('立即保存'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('generation mismatch keeps local rows and offers recovery',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute(
+        "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('keep','保留本机','2026-01-01','2026-06-01',20,'2026-01-01',1)");
+    await tester.pumpWidget(const SizedBox());
+    api.generation = 'other-generation';
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本机资料已保留'), findsWidgets);
+    expect(find.text('备份后使用云端资料'), findsOneWidget);
+    expect(
+        db.select("SELECT name FROM semesters WHERE id='keep'").single['name'],
+        '保留本机');
+    expect(db.select('SELECT generation FROM sync_meta WHERE id=1').single['generation'],
+        isNot(null));
+    expect(api.bootstrapRequests, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('invalid cursor keeps local data without resetting sync state',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    final generationBefore =
+        db.select('SELECT generation FROM sync_meta WHERE id=1').single['generation'];
+    db.execute('UPDATE sync_meta SET cursor=999 WHERE id=1');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本机资料已保留'), findsWidgets);
+    expect(
+        db.select('SELECT generation FROM sync_meta WHERE id=1').single['generation'],
+        generationBefore);
+    expect(db.select('SELECT cursor FROM sync_meta WHERE id=1').single['cursor'], 999);
+    expect(api.bootstrapRequests, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('paged incremental pull applies every change group', (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 35; i++) {
+      api.enqueuePullChange([
+        {
+          'table': 'semesters',
+          'key': '["s$i"]',
+          'version': 1,
+          'row': {
+            'id': 's$i',
+            'name': '学期$i',
+            'start_date': '2026-01-01',
+            'end_date': '2026-06-01',
+            'total_teaching_weeks': 20,
+            'week1_start_date': '2026-01-01',
+            'is_active': 0,
+          }
+        }
+      ]);
+    }
+    api.pullRequests = 0;
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.pullRequests, greaterThanOrEqualTo(2));
+    expect(db.select('SELECT count(*) n FROM semesters').single['n'], 35);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> openRecovery(WidgetTester tester, MemoryCloud api) async {
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    File('${directory.path}/cloud-state.json').writeAsStringSync('{broken');
+    db.execute(
+        "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('private','本机待保存','2026-01-01','2026-06-01',20,'2026-01-01',1)");
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('cloud restore drops abandoned local edits and does not journal the import',
+      (tester) async {
+    final api = MemoryCloud();
+    await openRecovery(tester, api);
+    final pushes = api.pushRequests;
+    await tester.tap(find.text('备份后使用云端资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份并恢复'));
+    await tester.pumpAndSettle();
+    expect(find.text('工作台'), findsOneWidget);
+    expect(db.select("SELECT id FROM semesters WHERE id='private'"), isEmpty);
+    expect(db.select('SELECT count(*) n FROM sync_pending').first['n'], 0);
+    expect(
+        db.select(
+            "SELECT count(*) n FROM sync_journal WHERE table_name='semesters' AND record_key='[\"private\"]'").first['n'],
+        0);
+    expect(api.pushRequests, pushes);
+    expect(
+        ((api.pack!['tables'] as Map)['semesters'] as List?) ?? const [],
+        isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    File('${directory.path}/cloud-state.json').writeAsStringSync('{broken');
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份后使用云端资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份并恢复'));
+    await tester.pumpAndSettle();
+    expect(find.text('工作台'), findsOneWidget);
+    expect(db.select('SELECT generation FROM sync_meta WHERE id=1').single['generation'],
+        api.generation);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('backup failure and a changed cloud revision keep the local database',
+      (tester) async {
+    final api = MemoryCloud();
+    await openRecovery(tester, api);
+    File('${directory.path}/recovery').writeAsStringSync('not-a-directory');
+    await tester.tap(find.text('备份后使用云端资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份并恢复'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('备份失败'), findsWidgets);
+    expect(db.select("SELECT name FROM semesters WHERE id='private'").single['name'],
+        '本机待保存');
+    File('${directory.path}/recovery').deleteSync();
+    var snapshots = 0;
+    api.beforeSnapshot = () {
+      snapshots++;
+      if (snapshots == 2) api.revision++;
+    };
+    await tester.tap(find.text('备份后使用云端资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份并恢复'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('云端资料已变化'), findsWidgets);
+    expect(db.select("SELECT name FROM semesters WHERE id='private'").single['name'],
+        '本机待保存');
+    expect(db.select('SELECT count(*) n FROM sync_pending').first['n'], 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an interrupted cloud restore can be retried without uploading abandoned edits',
+      (tester) async {
+    final api = MemoryCloud();
+    await openRecovery(tester, api);
+    api.bootstrapFailure = CloudFailure('恢复中断', 500);
+    await tester.tap(find.text('备份后使用云端资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('备份并恢复'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('同步基准尚未建立'), findsWidgets);
+    expect(db.select("SELECT id FROM semesters WHERE id='private'"), isEmpty);
+    expect(db.select('SELECT count(*) n FROM sync_pending').first['n'], 0);
+    final pushes = api.pushRequests;
+    api.bootstrapFailure = null;
+    await tester.tap(find.text('重新连接'));
+    await tester.pumpAndSettle();
+    expect(find.text('工作台'), findsOneWidget);
+    expect(db.select("SELECT id FROM semesters WHERE id='private'"), isEmpty);
+    expect(api.pushRequests, pushes);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('institution rules name a sync failure instead of membership expiry',
+      (tester) async {
+    addTearDown(() => RulesInstitutionService.readOnlyExplanation = null);
+    db.execute('PRAGMA query_only=1');
+    RulesInstitutionService.readOnlyExplanation = () =>
+        '同步尚未恢复，资料只读：不能修改机构规则。尚未保存到云端：关联资料不完整（错误代码：CLOUD_422）';
+    await tester.pumpWidget(MaterialApp(
+        home: RulesInstitutionSettingsDialog(
+            ui: RulesUi(db, null), institutionId: 'inst-default')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('同步尚未恢复'), findsOneWidget);
+    expect(find.textContaining('会员已到期'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

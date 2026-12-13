@@ -15,7 +15,8 @@ test('rule submission client routes and the admin review page are wired into the
   const base = `http://127.0.0.1:${service.server.address().port}`;
   const call = async (path, {method = 'GET', data, token, headers = {}} = {}) => {
     const response = await fetch(base + path, {method,
-      headers: {'Content-Type': 'application/json', ...NEW, ...(token ? {Authorization: `Bearer ${token}`} : {}), ...headers},
+      headers: {'Content-Type': 'application/json', 'X-TTM-Protocol': '2026-12-06', 'X-TTM-Platform': 'windows', 'X-TTM-Client-Now': String(Date.now()), ...NEW, ...(token ? {Authorization: `Bearer ${token}`} : {}),
+    'X-TTM-Server-Seen': String(Date.now()), ...headers},
       body: data ? JSON.stringify(data) : undefined});
     const text = await response.text();
     return {status: response.status, text, body: text.startsWith('{') ? JSON.parse(text) : null, cookie: response.headers.get('set-cookie')};

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:teacher_time_manager/domain/services/app_update.dart';
 import 'package:teacher_time_manager/domain/services/update_install.dart';
-import 'package:teacher_time_manager/domain/services/update_version.dart';
 
 String friendlyError(Object error) {
   if (error is StateError && error.message.isNotEmpty) {
@@ -31,6 +30,36 @@ Directory resolveInstallDir(Object? value) {
       !File(p.join(dir.path, 'ttm_updater.exe')).existsSync())
     throw StateError('安装目录不完整，请重新安装后更新');
   return dir;
+}
+
+final _appImage = RegExp(r'"teacher_time_manager\.exe","(\d+)"',
+    caseSensitive: false);
+
+Future<List<int>> runningAppPids() async {
+  final result = await Process.run('tasklist', [
+    '/FI',
+    'IMAGENAME eq teacher_time_manager.exe',
+    '/FO',
+    'CSV',
+    '/NH',
+  ]);
+  if (result.exitCode != 0) throw StateError('无法确认程序是否仍在运行，未执行更新');
+  return [
+    for (final match in _appImage.allMatches(result.stdout.toString()))
+      int.parse(match.group(1)!),
+  ];
+}
+
+Future<bool> processRunning(int processId) async {
+  final result = await Process.run('tasklist', [
+    '/FI',
+    'PID eq $processId',
+    '/FO',
+    'CSV',
+    '/NH',
+  ]);
+  if (result.exitCode != 0) throw StateError('无法确认程序已退出，未执行更新');
+  return result.stdout.toString().contains('"$processId"');
 }
 
 Future<void> main(List<String> args) async {
@@ -63,38 +92,34 @@ Future<void> main(List<String> args) async {
     install = resolveInstallDir(job['installDir']);
     final manifest =
         UpdateManifest.verify(Map<String, dynamic>.from(job['release'] as Map));
-    if (job['build'] is! int ||
-        manifest.build <= updateBuild ||
-        manifest.build <= (job['build'] as int)) throw StateError('更新版本必须递增');
-    // Never replace files while the app still holds them open.
+    if (job['build'] is! int) throw StateError('进程参数无效');
+    ensureUpdateIncreases(manifest.build, job['build'] as int);
+    final running = await runningAppPids();
+    if (running.any((id) => id != pid)) {
+      throw StateError('请先关闭其他正在运行的时间工作台，再重启更新');
+    }
+    // The app exits only after it sees this file.
+    File(p.join(work.path, updateReadyFileName))
+        .writeAsStringSync('ready', flush: true);
     for (var attempt = 0; attempt < 90; attempt++) {
-      final result = await Process.run('tasklist', [
-        '/FI',
-        'IMAGENAME eq teacher_time_manager.exe',
-        '/FO',
-        'CSV',
-        '/NH'
-      ]);
-      if (result.exitCode != 0) throw StateError('无法确认程序已退出，未执行更新');
-      if (!result.stdout
-          .toString()
-          .toLowerCase()
-          .contains('"teacher_time_manager.exe"')) {
+      if (!await processRunning(pid)) {
         appExited = true;
         break;
       }
       if (attempt == 89) throw StateError('主程序尚未退出，未执行更新');
       await Future<void>.delayed(const Duration(seconds: 1));
     }
-    final journal = File(p.join(rollback.path, 'journal.json'));
-    if (journal.existsSync()) {
-      await rollbackUpdate(install, rollback);
-      log.writeAsStringSync('已恢复中断更新前的程序。');
-      await clearRecovery();
-      await Process.start(p.join(install.path, 'teacher_time_manager.exe'), [],
-          workingDirectory: install.path, mode: ProcessStartMode.detached);
+    var stillRunning = await runningAppPids();
+    for (var i = 0; i < 10 && stillRunning.isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      stillRunning = await runningAppPids();
+    }
+    if (stillRunning.isNotEmpty) {
+      log.writeAsStringSync('未执行更新：仍有时间工作台在运行，未替换文件');
       return;
     }
+    final journal = File(p.join(rollback.path, 'journal.json'));
+    if (journal.existsSync()) await rollbackUpdate(install, rollback);
     final registration = await Process.run('reg', [
       'add',
       runOnce,

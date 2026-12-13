@@ -13,7 +13,7 @@ test('only administrators upload wallpapers; authenticated users select them wit
  await new Promise(resolve=>service.server.listen(0,'127.0.0.1',resolve));
  const base=`http://127.0.0.1:${service.server.address().port}`;
  let cookie='',csrf='',token='';
- async function call(path,body,method=body?'POST':'GET',admin=false){const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(admin?{Cookie:cookie,'X-CSRF-Token':csrf}:token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')};}
+ async function call(path,body,method=body?'POST':'GET',admin=false){const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-TTM-Protocol':'2026-12-06','X-TTM-Platform':'windows','X-TTM-Client-Now':String(Date.now()),'X-TTM-Server-Seen':String(Date.now()),...(admin?{Cookie:cookie,'X-CSRF-Token':csrf}:token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')};}
  const png=(await sharp({create:{width:1920,height:1080,channels:3,background:'#289dcc'}}).png().toBuffer()).toString('base64');
  try {
   assert.equal((await call('/v1/wallpapers')).status,401);

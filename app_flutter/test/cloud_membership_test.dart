@@ -46,8 +46,9 @@ void main() {
     await member.refresh();
     api.failure = CloudFailure('offline');
     await member.refresh();
-    expect(member.canWrite, true);
+    expect(member.canWrite, false);
     expect(member.offline, true);
+    expect(member.message, '网络不可用，当前资料只读');
     api.failure = CloudFailure('expired session', 401);
     await member.refresh();
     expect(member.canWrite, false);

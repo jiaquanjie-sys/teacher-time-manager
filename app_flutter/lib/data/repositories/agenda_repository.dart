@@ -146,6 +146,20 @@ class AgendaRepository {
     return _sessionFrom(rows.first);
   }
 
+  String _institutionCodeSql() {
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_institutions)'))
+        row['name'] as String
+    };
+    final code = columns.contains('public_code')
+        ? "COALESCE(public_code, '') AS public_code"
+        : "'' AS public_code";
+    final deletion = columns.contains('deletion_state')
+        ? "COALESCE(deletion_state, '') AS deletion_state"
+        : "'' AS deletion_state";
+    return '$code, $deletion';
+  }
+
   /// [visibleOnly] 供选择机构的界面使用：不列出未被引用、已隐藏的内置种子机构（D25）。
   /// 计薪路径仍读取全部机构。
   List<SalaryInstitution> listSalaryInstitutions({bool visibleOnly = false}) {
@@ -156,7 +170,8 @@ class AgendaRepository {
       "COALESCE(lesson_duration_presets, '') AS lesson_duration_presets, "
       "COALESCE(student_hour_bonus_rule_json, '') AS student_hour_bonus_rule_json, "
       "COALESCE(salary_rule_kind, 'grade_hourly') AS salary_rule_kind, "
-      "COALESCE(calc_mode, 'legacy') AS calc_mode "
+      "COALESCE(calc_mode, 'legacy') AS calc_mode, "
+      '${_institutionCodeSql()} '
       'FROM salary_institutions'
       '${visibleOnly ? ' WHERE user_visible = 1' : ''}',
     );
@@ -183,7 +198,9 @@ class AgendaRepository {
       for (final row in institutions)
         SalaryInstitution(
           id: row.str('id'),
-          name: builtinInstitutionNames[row.str('id')] ?? row.str('name'),
+          name: row.str('deletion_state') == 'completed'
+              ? '已删除机构'
+              : (builtinInstitutionNames[row.str('id')] ?? row.str('name')),
           teacherName: row.str('teacher_name'),
           isDefault: row.flag('is_default'),
           salaryRuleKind: row.strOrNull('salary_rule_kind') ?? 'grade_hourly',
@@ -203,8 +220,24 @@ class AgendaRepository {
           ),
           gradeRates: byId[row.str('id')] ?? const [],
           calcMode: row.str('calc_mode'),
+          publicCode: row.str('public_code'),
+          deletionState: row.str('deletion_state'),
         ),
     ];
+  }
+
+  /// 课次上保留的机构。没有该列或为空时不返回，统计不得改写成当前班级机构。
+  Map<String, String> listSessionInstitutionIds() {
+    final columns = db.select('PRAGMA table_info(tutoring_sessions)');
+    final hasColumn = columns.any((row) => row.str('name') == 'institution_id');
+    if (!hasColumn) return const {};
+    final rows = db.select(
+      'SELECT id, institution_id FROM tutoring_sessions '
+      "WHERE institution_id IS NOT NULL AND TRIM(institution_id) != ''",
+    );
+    return {
+      for (final row in rows) row.str('id'): row.str('institution_id'),
+    };
   }
 
   List<SalaryRecord> listSalaryRecords() {
@@ -531,8 +564,8 @@ class AgendaRepository {
 
   CustomTask? customTaskById(String id) {
     final rows = db.select(
-      'SELECT id, type_label, title, color, scheduled_at, duration_minutes, status, notes '
-      'FROM custom_tasks WHERE id = ?',
+      'SELECT id, type_label, title, color, scheduled_at, duration_minutes, status, notes, '
+      'salary_amount FROM custom_tasks WHERE id = ?',
       [id],
     );
     if (rows.isEmpty) return null;
@@ -540,11 +573,213 @@ class AgendaRepository {
   }
 
   List<String> listCustomTaskTypeLabels() {
+    final managed = listCommonTaskTypes();
+    if (managed.isNotEmpty) {
+      return [for (final item in managed) item.label];
+    }
     final rows = db.select(
       "SELECT DISTINCT type_label FROM custom_tasks "
       "WHERE trim(type_label) != '' ORDER BY type_label ASC",
     );
     return [for (final row in rows) row.str('type_label')];
+  }
+
+  List<CommonTaskType> listCommonTaskTypes() {
+    final rows = db.select(
+      'SELECT id, label, sort_order FROM common_task_types '
+      'ORDER BY sort_order ASC, label ASC',
+    );
+    return [
+      for (final row in rows)
+        CommonTaskType(
+          id: row.str('id'),
+          label: row.str('label'),
+          sortOrder: row.integer('sort_order'),
+        ),
+    ];
+  }
+
+  CommonTaskType upsertCommonTaskType({
+    String? id,
+    required String label,
+    required String nowIso,
+  }) {
+    final text = label.trim();
+    if (text.isEmpty) {
+      throw const AppException('类型不能为空');
+    }
+    final existing = db.select(
+      'SELECT id, label, sort_order FROM common_task_types WHERE label = ? COLLATE NOCASE',
+      [text],
+    );
+    if (existing.isNotEmpty) {
+      return CommonTaskType(
+        id: existing.first.str('id'),
+        label: existing.first.str('label'),
+        sortOrder: existing.first.integer('sort_order'),
+      );
+    }
+    final typeId = (id != null && id.trim().isNotEmpty) ? id.trim() : newUuid();
+    final orderRows = db.select(
+      'SELECT COALESCE(MAX(sort_order), -1) AS m FROM common_task_types',
+    );
+    final sortOrder = (orderRows.first['m'] as int? ?? -1) + 1;
+    db.execute(
+      'INSERT INTO common_task_types (id, label, sort_order, created_at, updated_at) '
+      'VALUES (?, ?, ?, ?, ?)',
+      [typeId, text, sortOrder, nowIso, nowIso],
+    );
+    return CommonTaskType(id: typeId, label: text, sortOrder: sortOrder);
+  }
+
+  void deleteCommonTaskType(String id) {
+    assertDatabaseWritable(db);
+    db.execute('DELETE FROM common_task_types WHERE id = ?', [id.trim()]);
+  }
+
+  List<CommonTaskColor> listCommonTaskColors() {
+    final rows = db.select(
+      'SELECT id, color, sort_order FROM common_task_colors '
+      'ORDER BY sort_order ASC, color ASC',
+    );
+    return [
+      for (final row in rows)
+        CommonTaskColor(
+          id: row.str('id'),
+          color: row.str('color'),
+          sortOrder: row.integer('sort_order'),
+        ),
+    ];
+  }
+
+  CommonTaskColor upsertCommonTaskColor({
+    String? id,
+    required String color,
+    required String nowIso,
+  }) {
+    final hex = color.trim().startsWith('#') ? color.trim() : '#${color.trim()}';
+    if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)) {
+      throw const AppException('颜色格式须为 #RRGGBB');
+    }
+    final existing = db.select(
+      'SELECT id, color, sort_order FROM common_task_colors WHERE lower(color) = lower(?)',
+      [hex],
+    );
+    if (existing.isNotEmpty) {
+      return CommonTaskColor(
+        id: existing.first.str('id'),
+        color: existing.first.str('color'),
+        sortOrder: existing.first.integer('sort_order'),
+      );
+    }
+    final colorId = (id != null && id.trim().isNotEmpty) ? id.trim() : newUuid();
+    final orderRows = db.select(
+      'SELECT COALESCE(MAX(sort_order), -1) AS m FROM common_task_colors',
+    );
+    final sortOrder = (orderRows.first['m'] as int? ?? -1) + 1;
+    db.execute(
+      'INSERT INTO common_task_colors (id, color, sort_order, created_at, updated_at) '
+      'VALUES (?, ?, ?, ?, ?)',
+      [colorId, hex.toLowerCase(), sortOrder, nowIso, nowIso],
+    );
+    return CommonTaskColor(
+      id: colorId,
+      color: hex.toLowerCase(),
+      sortOrder: sortOrder,
+    );
+  }
+
+  void deleteCommonTaskColor(String id) {
+    db.execute('DELETE FROM common_task_colors WHERE id = ?', [id.trim()]);
+  }
+
+  List<CommonTaskTemplate> listCommonTaskTemplates() {
+    final rows = db.select(
+      'SELECT id, type_label, title, color, duration_minutes, sort_order '
+      'FROM common_task_templates ORDER BY sort_order ASC, title ASC',
+    );
+    return [
+      for (final row in rows)
+        CommonTaskTemplate(
+          id: row.str('id'),
+          typeLabel: row.str('type_label'),
+          title: row.str('title'),
+          color: row.str('color'),
+          durationMinutes: row.integer('duration_minutes'),
+          sortOrder: row.integer('sort_order'),
+        ),
+    ];
+  }
+
+  CommonTaskTemplate? commonTaskTemplateById(String id) {
+    final rows = db.select(
+      'SELECT id, type_label, title, color, duration_minutes, sort_order '
+      'FROM common_task_templates WHERE id = ?',
+      [id.trim()],
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return CommonTaskTemplate(
+      id: row.str('id'),
+      typeLabel: row.str('type_label'),
+      title: row.str('title'),
+      color: row.str('color'),
+      durationMinutes: row.integer('duration_minutes'),
+      sortOrder: row.integer('sort_order'),
+    );
+  }
+
+  CommonTaskTemplate upsertCommonTaskTemplate({
+    String? id,
+    required String typeLabel,
+    required String title,
+    required String color,
+    required int durationMinutes,
+    required String nowIso,
+  }) {
+    final text = title.trim();
+    if (text.isEmpty) {
+      throw const AppException('请填写任务内容');
+    }
+    if (durationMinutes <= 0) {
+      throw const AppException('时长须大于 0 分钟');
+    }
+    final templateId =
+        (id != null && id.trim().isNotEmpty) ? id.trim() : newUuid();
+    final existing = commonTaskTemplateById(templateId);
+    final hex = color.trim().isEmpty ? '#22c55e' : color.trim();
+    if (existing != null) {
+      db.execute(
+        'UPDATE common_task_templates SET type_label = ?, title = ?, color = ?, '
+        'duration_minutes = ?, updated_at = ? WHERE id = ?',
+        [typeLabel.trim(), text, hex, durationMinutes, nowIso, templateId],
+      );
+    } else {
+      final orderRows = db.select(
+        'SELECT COALESCE(MAX(sort_order), -1) AS m FROM common_task_templates',
+      );
+      final sortOrder = (orderRows.first['m'] as int? ?? -1) + 1;
+      db.execute(
+        'INSERT INTO common_task_templates '
+        '(id, type_label, title, color, duration_minutes, sort_order, created_at, updated_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          templateId,
+          typeLabel.trim(),
+          text,
+          hex,
+          durationMinutes,
+          sortOrder,
+          nowIso,
+          nowIso,
+        ],
+      );
+    }
+    return commonTaskTemplateById(templateId)!;
+  }
+
+  void deleteCommonTaskTemplate(String id) {
+    db.execute('DELETE FROM common_task_templates WHERE id = ?', [id.trim()]);
   }
 
   CustomTask upsertCustomTask({
@@ -556,15 +791,18 @@ class AgendaRepository {
     required int durationMinutes,
     required CustomTaskStatus status,
     required String notes,
+    double? salaryAmount,
     required String nowIso,
   }) {
     final taskId = (id != null && id.trim().isNotEmpty) ? id.trim() : newUuid();
     final existing = customTaskById(taskId);
     final statusSql = customTaskStatusToSql(status);
+    final storedSalary =
+        salaryAmount != null && salaryAmount > 0 ? salaryAmount : null;
     if (existing != null) {
       db.execute(
         'UPDATE custom_tasks SET type_label = ?, title = ?, color = ?, scheduled_at = ?, '
-        'duration_minutes = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?',
+        'duration_minutes = ?, status = ?, notes = ?, salary_amount = ?, updated_at = ? WHERE id = ?',
         [
           typeLabel,
           title,
@@ -573,6 +811,7 @@ class AgendaRepository {
           durationMinutes,
           statusSql,
           notes,
+          storedSalary,
           nowIso,
           taskId,
         ],
@@ -580,8 +819,8 @@ class AgendaRepository {
     } else {
       db.execute(
         'INSERT INTO custom_tasks '
-        '(id, type_label, title, color, scheduled_at, duration_minutes, status, notes, created_at, updated_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        '(id, type_label, title, color, scheduled_at, duration_minutes, status, notes, salary_amount, created_at, updated_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           taskId,
           typeLabel,
@@ -591,6 +830,7 @@ class AgendaRepository {
           durationMinutes,
           statusSql,
           notes,
+          storedSalary,
           nowIso,
           nowIso,
         ],
@@ -600,6 +840,7 @@ class AgendaRepository {
   }
 
   void deleteCustomTask(String id) {
+    assertDatabaseWritable(db);
     final taskId = id.trim();
     if (taskId.isEmpty) {
       throw const AppException('任务 id 不能为空');
@@ -616,7 +857,7 @@ class AgendaRepository {
 
   List<CustomTask> listCustomTasks({String? fromIso, String? toIso}) {
     final sql = StringBuffer(
-      'SELECT id, type_label, title, color, scheduled_at, duration_minutes, status, notes '
+      'SELECT id, type_label, title, color, scheduled_at, duration_minutes, status, notes, salary_amount '
       'FROM custom_tasks WHERE 1=1',
     );
     final binds = <Object?>[];
@@ -643,6 +884,7 @@ class AgendaRepository {
       durationMinutes: row.integer('duration_minutes', 60),
       status: parseCustomTaskStatus(row.str('status')),
       notes: row.str('notes'),
+      salaryAmount: row.realOrNull('salary_amount'),
     );
   }
 
@@ -766,8 +1008,10 @@ class AgendaRepository {
     String? linkedScheduleId,
     String? completionSnapshot,
     String? trialKind,
+    String? institutionId,
     required String nowIso,
   }) {
+    assertDatabaseWritable(db);
     final sessionId =
         (id == null || id.trim().isEmpty) ? _newLocalId() : id.trim();
     final existing = sessionById(sessionId);
@@ -793,6 +1037,71 @@ class AgendaRepository {
     final resolvedTrialKind = lessonType == LessonType.trial
         ? (trialKind ?? existing?.trialKind)
         : null;
+    if (classId.trim().isEmpty) {
+      var institution = institutionId?.trim() ?? '';
+      if (institution.isEmpty && existing != null) {
+        final stored = db.select(
+            'SELECT institution_id FROM tutoring_sessions WHERE id = ?',
+            [sessionId]);
+        institution = stored.isEmpty
+            ? ''
+            : (stored.first['institution_id'] as String? ?? '');
+      }
+      if (lessonType != LessonType.trial || institution.isEmpty) {
+        throw const AppException('试听必须选择机构');
+      }
+      if (existing == null) {
+        db.execute(
+          'INSERT INTO tutoring_sessions ('
+          'id, class_id, scheduled_at, actual_start, actual_end, status, duration_minutes, '
+          'notes, linked_schedule_id, created_at, updated_at, lesson_type, occurrence_key, '
+          'completion_snapshot, trial_kind, institution_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          [
+            sessionId,
+            null,
+            scheduledAt,
+            actualStart,
+            actualEnd,
+            sessionStatusToSql(status),
+            durationMinutes,
+            notes,
+            linkedScheduleId,
+            nowIso,
+            nowIso,
+            lessonTypeToSql(lessonType),
+            occurrenceKey,
+            snapshot,
+            resolvedTrialKind,
+            institution,
+          ],
+        );
+      } else {
+        db.execute(
+          'UPDATE tutoring_sessions SET class_id = NULL, scheduled_at = ?, actual_start = ?, '
+          'actual_end = ?, status = ?, duration_minutes = ?, notes = ?, linked_schedule_id = ?, '
+          'updated_at = ?, lesson_type = ?, occurrence_key = ?, completion_snapshot = ?, '
+          'trial_kind = ?, institution_id = ? WHERE id = ?',
+          [
+            scheduledAt,
+            actualStart,
+            actualEnd,
+            sessionStatusToSql(status),
+            durationMinutes,
+            notes,
+            linkedScheduleId,
+            nowIso,
+            lessonTypeToSql(lessonType),
+            occurrenceKey,
+            snapshot,
+            resolvedTrialKind,
+            institution,
+            sessionId,
+          ],
+        );
+      }
+      rules?.stampSession(sessionId);
+      return sessionById(sessionId)!;
+    }
     if (existing == null) {
       db.execute(
         'INSERT INTO tutoring_sessions ('
@@ -892,6 +1201,32 @@ class AgendaRepository {
   }
 
   void deleteSalaryRecordForSession(String sessionId) {
+    assertDatabaseWritable(db);
+    final rows = db.select(
+      'SELECT id, calculated_amount, adjusted_amount FROM salary_records WHERE session_id = ?',
+      [sessionId],
+    );
+    final hasReversals = db
+        .select(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'salary_reversals'")
+        .isNotEmpty;
+    if (hasReversals) {
+      for (final row in rows) {
+        final amount = row['adjusted_amount'] ?? row['calculated_amount'] ?? 0;
+        db.execute(
+          'INSERT OR IGNORE INTO salary_reversals(id, session_id, salary_record_id, amount, reason, created_at) '
+          'VALUES (?,?,?,?,?,?)',
+          [
+            _newLocalId(),
+            sessionId,
+            row['id'],
+            amount,
+            '撤销记课',
+            DateTime.now().toUtc().toIso8601String(),
+          ],
+        );
+      }
+    }
     db.execute('DELETE FROM salary_records WHERE session_id = ?', [sessionId]);
   }
 
@@ -900,8 +1235,9 @@ class AgendaRepository {
     required double calculatedAmount,
     required String nowIso,
   }) {
+    assertDatabaseWritable(db);
     final existing = db.select(
-      'SELECT id, is_settled FROM salary_records WHERE session_id = ?',
+      'SELECT id, is_settled, calculated_amount, adjusted_amount FROM salary_records WHERE session_id = ?',
       [sessionId],
     );
     if (existing.isEmpty) {
@@ -914,9 +1250,93 @@ class AgendaRepository {
       return;
     }
     if (existing.first.flag('is_settled')) return;
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_records)'))
+        row['name'] as String
+    };
+    if (columns.contains('amount_source')) {
+      final source = db.select(
+          'SELECT amount_source FROM salary_records WHERE session_id = ?',
+          [sessionId]);
+      if (source.isNotEmpty && source.first['amount_source'] == 'manual') {
+        return;
+      }
+    }
+    final previous = existing.first['adjusted_amount'] ?? existing.first['calculated_amount'];
+    if (previous is num && previous.toDouble() != calculatedAmount) {
+      _noteAmountAdjustment(
+        sessionId: sessionId,
+        previous: previous.toDouble(),
+        next: calculatedAmount,
+        nowIso: nowIso,
+      );
+    }
     db.execute(
       'UPDATE salary_records SET calculated_amount = ? WHERE session_id = ? AND is_settled = 0',
       [calculatedAmount, sessionId],
+    );
+  }
+
+  void _noteAmountAdjustment({
+    required String sessionId,
+    required double previous,
+    required double next,
+    required String nowIso,
+  }) {
+    final ready = db
+        .select(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'salary_amount_adjustments'")
+        .isNotEmpty;
+    if (!ready) return;
+    db.execute(
+      'INSERT INTO salary_amount_adjustments(id, session_id, previous_amount, next_amount, delta_amount, reason, created_at) '
+      'VALUES (?,?,?,?,?,?,?)',
+      [
+        _newLocalId(),
+        sessionId,
+        previous,
+        next,
+        next - previous,
+        '更正后按仍有效的规则重算差额',
+        nowIso,
+      ],
+    );
+  }
+
+  /// 用户指定的金额。之后的规则重算不能盖掉它，除非再次调用本方法。
+  void setManualSalaryAmount({
+    required String sessionId,
+    required double amount,
+    required String nowIso,
+  }) {
+    assertDatabaseWritable(db);
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_records)'))
+        row['name'] as String
+    };
+    if (!columns.contains('amount_source')) {
+      throw const AppException('当前资料还不能保存手动金额');
+    }
+    final existing = db.select(
+      'SELECT id, is_settled FROM salary_records WHERE session_id = ?',
+      [sessionId],
+    );
+    if (existing.isNotEmpty && existing.first.flag('is_settled')) {
+      throw const AppException('该课时薪资已结算，不能改金额');
+    }
+    if (existing.isEmpty) {
+      db.execute(
+        'INSERT INTO salary_records (id, session_id, calculated_amount, adjusted_amount, '
+        'adjustment_reason, is_settled, settled_at, created_at, amount_source) '
+        'VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?)',
+        [_newLocalId(), sessionId, amount, amount, '手动指定', nowIso, 'manual'],
+      );
+      return;
+    }
+    db.execute(
+      'UPDATE salary_records SET adjusted_amount = ?, adjustment_reason = ?, amount_source = ? '
+      'WHERE session_id = ? AND is_settled = 0',
+      [amount, '手动指定', 'manual', sessionId],
     );
   }
 
@@ -987,6 +1407,7 @@ class AgendaRepository {
     int studentCount = 1,
     required String nowIso,
   }) {
+    assertDatabaseWritable(db);
     final classId =
         (id == null || id.trim().isEmpty) ? _newLocalId() : id.trim();
     final existing = classById(classId);
@@ -1254,6 +1675,7 @@ class AgendaRepository {
   /// 删除学生：保留已记课完成的课时与薪资；清除排课与未完成课时；
   /// 若仍有已完成课时则软停用班级（课表上继续显示），否则硬删。
   void deleteClass(String id) {
+    assertDatabaseWritable(db);
     final classId = id.trim();
     if (classId.isEmpty) {
       throw const AppException('班级 id 不能为空');
@@ -1278,6 +1700,15 @@ class AgendaRepository {
       db.execute(
         'DELETE FROM tutoring_sessions WHERE class_id = ? AND status != ?',
         [classId, sessionStatusToSql(TutoringSessionStatus.completed)],
+      );
+      // Completed lessons and their pay stay. Their schedule link cannot keep
+      // pointing at a schedule this transaction deletes, or cloud sync rejects
+      // the whole change.
+      db.execute(
+        'UPDATE tutoring_sessions SET linked_schedule_id=NULL '
+        'WHERE linked_schedule_id IN ('
+        'SELECT id FROM tutoring_schedules WHERE class_id=?)',
+        [classId],
       );
       db.execute(
         'DELETE FROM tutoring_schedule_dates WHERE schedule_id IN ('
@@ -1541,8 +1972,12 @@ class AgendaRepository {
       if (count > 0) {
         throw AppException('仍有 $count 个班级关联此机构，请先改绑或删除');
       }
-      if (isBuiltinInstitution(trimmed)) {
-        // 内置种子仍被旧课次和规则修订引用，删除入口只归档，不破坏历史计价。
+      final rulesMode = db.select(
+              "SELECT 1 FROM salary_institutions WHERE id=? AND calc_mode='rules'",
+              [trimmed])
+          .isNotEmpty;
+      if (isBuiltinInstitution(trimmed) || rulesMode) {
+        // 内置种子和已绑定规则的机构仍被课次、修订引用。删除入口只归档，不破坏历史计价。
         db.execute(
             'UPDATE salary_institutions SET user_visible=0,is_default=0,updated_at=? WHERE id=?',
             [DateTime.now().toUtc().toIso8601String(), trimmed]);
@@ -1588,6 +2023,7 @@ class AgendaRepository {
     required String notes,
     required String nowIso,
   }) {
+    assertDatabaseWritable(db);
     db.execute(
       'UPDATE tutoring_sessions SET notes = ?, updated_at = ? WHERE id = ?',
       [notes, nowIso, id],
@@ -1646,6 +2082,7 @@ class AgendaRepository {
     required bool done,
     required String nowIso,
   }) {
+    assertDatabaseWritable(db);
     final key = prepKey.trim();
     if (key.isEmpty) return;
     db.execute(

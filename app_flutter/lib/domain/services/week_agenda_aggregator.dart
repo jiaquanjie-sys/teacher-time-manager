@@ -232,7 +232,8 @@ bool isScheduleOccurrenceBlockRendered(
 
 int computeWeekIndexFromDate(DateTime date, Semester semester) {
   final week1Start = parseDateOnly(semester.week1StartDate);
-  final dayOffset = calendarDaysBetween(week1Start, date);
+  // weekStart 存的是 UTC。东八区周一 0 点会落在周日，须先转本地再取日历日。
+  final dayOffset = calendarDaysBetween(week1Start, _localCalendarDate(date));
   // 学期开始前 offset 为负：须向下取整，不能用 ~/（朝零截断，会把上周三算成第 1 周）。
   return (dayOffset / 7).floor() + 1;
 }
@@ -244,8 +245,14 @@ int? resolveTeachingWeekFromIndex(int weekIndex, int totalTeachingWeeks) {
 
 /// 自然周（周一～周日）起点；[DateTime.weekday] 周一为 1。
 DateTime startOfWeekMonday(DateTime date) {
-  final day = DateTime(date.year, date.month, date.day);
+  final day = _localCalendarDate(date);
   return addCalendarDays(day, 1 - day.weekday);
+}
+
+/// UTC 时刻先转到本地，再取本地日历日。避免把周一 0 点读成周日。
+DateTime _localCalendarDate(DateTime date) {
+  final local = date.isUtc ? date.toLocal() : date;
+  return DateTime(local.year, local.month, local.day);
 }
 
 WeekAgenda buildWeekAgenda({
@@ -684,6 +691,8 @@ WeekAgenda buildWeekAgenda({
               completionStatus: task.status == CustomTaskStatus.done
                   ? 'completed'
                   : 'pending',
+              salaryAmount:
+                  task.payableSalary > 0 ? task.payableSalary : null,
               className: task.notes.isEmpty ? null : task.notes,
               toggleable: true,
             ),

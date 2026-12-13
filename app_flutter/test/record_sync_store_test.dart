@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:teacher_time_manager/core/result/app_exception.dart';
+import 'package:teacher_time_manager/domain/services/lesson_server_commit.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
 
 void main() {
@@ -31,6 +33,37 @@ void main() {
     expect(store.generation, 'g2');
     expect(store.localRow('tasks','["a"]')!['name'], 'remote');
     expect(db.select('SELECT version FROM sync_base').single['version'], 2);
+  });
+  test('field stamps keep the journal edit time of each changed field', () {
+    db.execute("INSERT INTO tasks VALUES('a','first')");
+    db.execute('UPDATE sync_journal SET edited_at=1000');
+    db.execute("UPDATE tasks SET name='second' WHERE id='a'");
+    db.execute('UPDATE sync_journal SET edited_at=2000 WHERE seq=(SELECT max(seq) FROM sync_journal)');
+    final operation = store.prepare()!;
+    final stamps = (operation['records'] as List).single['stamps'] as Map;
+    expect(stamps['id']['updatedAt'], 1000);
+    expect(stamps['name']['updatedAt'], 2000);
+  });
+  test('one record can be sealed without taking other pending edits', () {
+    db.execute("INSERT INTO tasks VALUES('a','first')");
+    db.execute("INSERT INTO tasks VALUES('b','second')");
+    final sealed = store.sealRecord('tasks', '["a"]');
+    expect(sealed, isNotNull);
+    expect((sealed!['records'] as List).single['row']['name'], 'first');
+    expect(store.hasOpenBatch, isTrue);
+    final again = store.prepare()!;
+    expect(again['operationId'], sealed['operationId']);
+    expect((again['records'] as List), hasLength(1));
+  });
+  test('a conflict or a deferred amount is not a saved lesson', () {
+    expect(() => LessonServerCommit.requireSaved({'conflicts': const []}),
+        throwsA(isA<AppException>()));
+    expect(
+        () => LessonServerCommit.requireSaved({
+              'salary': {'status': 'deferred'}
+            }),
+        throwsA(isA<LessonAmountPending>()));
+    LessonServerCommit.requireSaved({'records': const []});
   });
   test('journal commits and rolls back with business data',() {
     expect(()=>store.atomic(() {
@@ -163,5 +196,53 @@ void main() {
       final record=(fstore.prepare()!['records'] as List).single as Map;
       expect([record['baseVersion'],record['row']['name'],record['row']['note']],[4,'offline','remote']);
     });
+  });
+
+  RecordSyncStore linkedStore() {
+    db.execute('CREATE TABLE tutoring_schedules(id TEXT PRIMARY KEY, class_id TEXT NOT NULL)');
+    db.execute('CREATE TABLE tutoring_sessions(id TEXT PRIMARY KEY, class_id TEXT NOT NULL, linked_schedule_id TEXT, amount REAL)');
+    db.execute('CREATE TABLE salary_records(id TEXT PRIMARY KEY, session_id TEXT, calculated_amount REAL)');
+    db.execute("INSERT INTO tutoring_schedules VALUES('sch','cls')");
+    db.execute("INSERT INTO tutoring_sessions VALUES('lesson','cls','sch',80)");
+    db.execute("INSERT INTO salary_records VALUES('pay','lesson',80)");
+    final sync=RecordSyncStore(db)..install({
+      'tutoring_schedules':['id'],
+      'tutoring_sessions':['id'],
+      'salary_records':['id'],
+    });
+    sync.initialize({'generation':'g','cursor':4,'records':[
+      {'table':'tutoring_schedules','key':'["sch"]','version':1,'row':{'id':'sch','class_id':'cls'}},
+      {'table':'tutoring_sessions','key':'["lesson"]','version':1,'row':{'id':'lesson','class_id':'cls','linked_schedule_id':'sch','amount':80}},
+      {'table':'salary_records','key':'["pay"]','version':1,'row':{'id':'pay','session_id':'lesson','calculated_amount':80}},
+    ]});
+    return sync;
+  }
+  test('rejected schedule delete is resent with the lesson link cleared and pay unchanged',() {
+    final sync=linkedStore();
+    db.execute("DELETE FROM tutoring_schedules WHERE id='sch'");
+    final sealed=sync.prepare()!;
+    expect((sealed['records'] as List).map((row)=>(row as Map)['table']),['tutoring_schedules']);
+    expect(sync.recoverRejectedOperation(sealed['operationId'] as String),isTrue);
+    final repaired=sync.prepare()!;
+    final records=(repaired['records'] as List).cast<Map>();
+    final session=records.singleWhere((row)=>row['table']=='tutoring_sessions');
+    expect(session['row']['linked_schedule_id'],isNull);
+    expect((session['row']['amount'] as num).toDouble(),80);
+    expect(records.singleWhere((row)=>row['table']=='tutoring_schedules')['row'],isNull);
+    expect(records.where((row)=>row['table']=='salary_records'),isEmpty);
+    expect((db.select('SELECT amount,linked_schedule_id FROM tutoring_sessions').single['amount'] as num).toDouble(),80);
+    expect((db.select('SELECT calculated_amount FROM salary_records').single['calculated_amount'] as num).toDouble(),80);
+  });
+  test('a superseded schedule delete is dropped instead of replayed',() {
+    final sync=linkedStore();
+    db.execute("DELETE FROM tutoring_schedules WHERE id='sch'");
+    final sealed=sync.prepare()!;
+    db.execute("INSERT INTO tutoring_schedules VALUES('sch','cls')");
+    expect(sync.recoverRejectedOperation(sealed['operationId'] as String),isTrue);
+    expect(db.select('SELECT linked_schedule_id FROM tutoring_sessions').single['linked_schedule_id'],'sch');
+    expect((db.select('SELECT calculated_amount FROM salary_records').single['calculated_amount'] as num).toDouble(),80);
+    expect(sync.prepare(),isNull);
+    expect(db.select("SELECT count(*) n FROM sync_journal").single['n'],0);
+    expect(db.select('SELECT id FROM tutoring_schedules').single['id'],'sch');
   });
 }

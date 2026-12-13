@@ -228,6 +228,10 @@ class SalaryRevisionIndex {
   }
 }
 
+/// 2026-12-06 是已确认的改版决定日。该日所在公历月仍按组完成，2027-01-01 起不再归组。
+const groupDecisionDate = '2026-12-06';
+const groupLastDate = '2026-12-31';
+
 /// 机构在某日所属的计薪组（D20 的加入/移出历史）。机构没有任何成员事件时沿用 calculation_group_id；
 /// 同一机构同一生效日有多个有效事件时视为冲突，不归入任何计薪组。
 class SalaryMembershipIndex {
@@ -254,11 +258,16 @@ class SalaryMembershipIndex {
 
   ({String? groupId, bool conflict}) resolve(String? institutionId, String date) {
     if (institutionId == null) return (groupId: null, conflict: false);
+    if (date.compareTo(groupLastDate) > 0) return (groupId: null, conflict: false);
     final list = _active[institutionId];
     if (list == null) {
       return (groupId: _nonEmpty(_institutions[institutionId]?['calculation_group_id']), conflict: false);
     }
-    final upto = list.where((e) => (e['effective_from'] as String).compareTo(date) <= 0).toList();
+    final upto = list.where((e) {
+      final from = e['effective_from'] as String;
+      if (from.compareTo(date) > 0) return false;
+      return !(e['action'] == 'join' && from.compareTo(groupDecisionDate) > 0);
+    }).toList();
     if (upto.isEmpty) return (groupId: null, conflict: false);
     final last = upto.last;
     if (upto.where((e) => e['effective_from'] == last['effective_from']).length > 1) {
@@ -503,7 +512,7 @@ SalaryState computeSalaryState(Map<String, Object?> state,
     if (row['status'] != 'completed') continue;
     final l = _Lesson(row)
       ..id = row['id'] as String
-      ..studentId = row['class_id'] as String;
+      ..studentId = (row['class_id'] as String?) ?? '';
     l.student = students[l.studentId];
     l.institutionId = _nonEmpty(row['institution_id']) ??
         _nonEmpty(l.student?['institution_id']);
@@ -547,7 +556,7 @@ SalaryState computeSalaryState(Map<String, Object?> state,
       'utc': o.key.utc,
       if (l.institutionId != null) 'institutionId': l.institutionId,
       if (group != null) 'groupId': group,
-      'studentId': l.studentId,
+      'studentId': l.studentId.isNotEmpty ? l.studentId : 'trial:${l.id}',
       if (l.gradeKey != null) 'gradeKey': l.gradeKey,
       if (l.kind == 'trial')
         'trial': {
@@ -612,10 +621,14 @@ SalaryState computeSalaryState(Map<String, Object?> state,
     final revision = priced.first.revision!;
     final pkg = packageOf(revision)!;
     final ids = {for (final l in priced) l.id};
-    final studentIds = {for (final l in priced) l.studentId};
+    final studentIds = {
+      for (final l in priced)
+        l.studentId.isNotEmpty ? l.studentId : 'trial:${l.id}'
+    };
     final batch = <Map<String, Object?>>[];
     for (final l in lessons) {
-      if (!studentIds.contains(l.studentId)) continue;
+      final sid = l.studentId.isNotEmpty ? l.studentId : 'trial:${l.id}';
+      if (!studentIds.contains(sid)) continue;
       if (ids.contains(l.id)) {
         batch.add({...lessonInput(l, revision), 'pricingKey': pricingKey(l), 'price': true});
       } else if (l.kind == 'regular' && !l.noShow && (l.minutes ?? 0) > 0) {
@@ -789,6 +802,13 @@ SalaryState computeSalaryState(Map<String, Object?> state,
       continue;
     }
     if (r.status != 'ok') continue;
+    // 已经开始的共同计薪周期仍按组计算。下一周期起改由各机构单独计算，
+    // 边界用账号时区的当天，缺省时用 Asia/Shanghai，不用设备本地日期抢边界。
+    final openedThrough = asOf ??
+        salaryLocalParts(
+                DateTime.now().toUtc().toIso8601String(), defaultSalaryTimezone)
+            .date;
+    if ((r.window!['start'] as String).compareTo(openedThrough) > 0) continue;
     periodGroups.putIfAbsent(
         '2\u0000$groupId\u0000${r.revision!['id']}\u0000${r.window!['key']}',
         () => (
@@ -969,20 +989,21 @@ SalaryState computeSalaryState(Map<String, Object?> state,
       if (handedTo != null && isRules(handedTo['institution_id'])) sources.add('conv:${l.id}');
       continue;
     }
-    // 用户选了「不发奖励」的转化（结构化标记，或迁移来的备注「奖励禁用」）不交给规则包。
-    if (c['rewardEnabled'] == false || (l.row['notes'] as String? ?? '').contains(_rewardDisabled)) {
+    // 扩科不发奖励。用户关闭奖励，或备注标了「奖励禁用」，也不交给规则包。
+    final trialKind = (l.row['trial_kind'] as String?) ?? '';
+    if (trialKind == 'expand' ||
+        c['rewardEnabled'] == false ||
+        (l.row['notes'] as String? ?? '').contains(_rewardDisabled)) {
       continue;
     }
     final target = students[c['toClassId']];
-    final utc = normalizeSalaryUtc(c['at']);
-    if (target == null || utc == null || !isRules(target['institution_id'])) continue;
+    if (target == null || !isRules(target['institution_id'])) continue;
+    // 奖励是这节试听之后的第一节正式课。排序用试听课上课时间，不用后来补记转化、
+    // 重建学生时写下的时间，否则已经上完的那节正式课会排到转化之前，奖励发不出来。
+    final utc = l.occurrence.key.utc;
     final id = 'conv:${l.id}';
     sources.add(id);
-    final timezone = validSalaryTimezone(c['timezone']) ? c['timezone'] as String : zone;
-    final localDate = c['localDate'];
-    final date = localDate is String && _datePattern.hasMatch(localDate)
-        ? localDate
-        : salaryLocalParts(utc, timezone).date;
+    final date = l.occurrence.date;
     final previous = stored[id];
     final context = previous == null ? null : _objectExact(previous['pricing_context']);
     var revisionId = previous?['revision_id'] as String?;

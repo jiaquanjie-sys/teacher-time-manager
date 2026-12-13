@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart' hide Row;
 import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
+import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/salary_framework/custom_fields.dart';
 import 'package:teacher_time_manager/domain/salary_framework/official_rule_cache.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_params.dart';
@@ -125,6 +126,7 @@ class _CreateDialogState extends State<_CreateDialog> {
   List<RuleGrade> _grades = [];
   List<String>? _explain;
   String? _error;
+  final _codeRequestId = 'institution-${DateTime.now().microsecondsSinceEpoch}';
 
   RulesInstitutionService get _service => widget.ui.service;
 
@@ -221,12 +223,28 @@ class _CreateDialogState extends State<_CreateDialog> {
     }
   }
 
-  void _create() {
+  Future<void> _create() async {
     final params = _params();
     final target = _target;
     if (params == null || target == null) return;
+    final client = widget.ui.client;
+    if (client == null || client.token == null) {
+      setState(() => _error = '请登录并联网后再新建机构，机构编号由服务器分配');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
+      final assigned = await client.request('POST', '/v1/institution-codes', {
+        'requestId': _codeRequestId,
+        'name': _name.text.trim(),
+      });
+      if (!mounted) return;
       final id = _service.createInstitution(
+        id: assigned['instanceId'] as String,
+        publicCode: assigned['code'] as String,
         name: _name.text,
         officialInstitutionId: widget.official ? _institutionId : null,
         target: RuleTarget(
@@ -238,9 +256,11 @@ class _CreateDialogState extends State<_CreateDialog> {
             params: params),
         grades: _grades,
       );
-      Navigator.pop(context, id);
+      if (mounted) Navigator.pop(context, id);
     } catch (e) {
-      setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -261,8 +281,8 @@ class _CreateDialogState extends State<_CreateDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (readOnly)
-                      _note(context, '会员已到期，资料只读：不能加入或新建机构。', error: true),
+                    if (_service.readOnlyMessage case final blocked?)
+                      _note(context, blocked, error: true),
                     if (_catalogProblem != null)
                       _note(context,
                           '$_catalogProblem${_catalog != null ? '（显示本机上次获取的目录）' : ''}',
@@ -784,7 +804,8 @@ class _SettingsState extends State<RulesInstitutionSettingsDialog> {
       } catch (_) {}
     }
     return AlertDialog(
-      title: Text('${b.institutionName} · 计薪规则'),
+      title: Text(
+          '${b.institutionName}${b.publicCode.isEmpty ? '' : ' ${b.publicCode}'} · 计薪规则'),
       content: SizedBox(
         width: 680,
         child: SingleChildScrollView(
@@ -796,8 +817,8 @@ class _SettingsState extends State<RulesInstitutionSettingsDialog> {
               if (b.scheduled.isNotEmpty)
                 _note(context,
                     '已安排的新规则：${[for (final e in b.scheduled.entries) '${_stageName(e.key)} ${e.value} 起'].join('；')}'),
-              if (readOnly)
-                _note(context, '会员已到期，资料只读：不应用规则升级、不能修改参数，已记金额照常显示。', error: true),
+              if (_service.readOnlyMessage case final blocked?)
+                _note(context, blocked, error: true),
               if (!b.available) ...[
                 _note(context,
                     '规则未就绪：${b.problem}。在补齐前，这家机构的课次不能新增、修改或删除，只显示已确认金额。',
@@ -1016,8 +1037,8 @@ class _UpdateState extends State<RuleUpdateDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (readOnly)
-                      _note(context, '会员已到期，资料只读：不应用规则升级，续费后再应用。', error: true),
+                    if (_service.readOnlyMessage case final blocked?)
+                      _note(context, blocked, error: true),
                     Text('当前：${offer.binding.sourceLabel}'),
                     if (_notes.isNotEmpty) ...[
                       const SizedBox(height: 8),
@@ -1102,6 +1123,46 @@ Future<bool> ensureRulesOnboarding(BuildContext context, Database db) async {
   if (choice == null || !context.mounted) return false;
   await showRulesInstitutionCreateDialog(context, db, official: choice == 'official');
   return !RulesInstitutionService.needsOnboarding(db);
+}
+
+/// 新增学生前：必须已有可见、有效且已绑定计薪规则的规则机构。
+/// 没有可用机构时引导创建或加入；服务器无法确认规则框架时只提示，不回退旧机构。
+Future<bool> ensureCanAddStudent(BuildContext context, Database db) async {
+  bool ready() => RulesInstitutionService.usableForNewStudents(AgendaRepository(db)).isNotEmpty;
+  if (ready()) return true;
+  if (!RulesInstitutionService.frameworkSupported) {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('暂时不能添加学生'),
+        content: const Text(rulesInstitutionUnconfirmedMessage),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(context), child: const Text('知道了')),
+        ],
+      ),
+    );
+    return false;
+  }
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('先绑定计薪规则'),
+      content: const SizedBox(
+        width: 420,
+        child: Text(newStudentNeedsRulesInstitutionMessage),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        TextButton(
+            onPressed: () => Navigator.pop(context, 'custom'), child: const Text('新建自定义机构')),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, 'official'), child: const Text('加入官方机构')),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return false;
+  await showRulesInstitutionCreateDialog(context, db, official: choice == 'official');
+  return ready();
 }
 
 // ===================================================================== 薪资明细中的来源与说明

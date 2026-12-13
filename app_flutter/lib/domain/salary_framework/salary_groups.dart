@@ -195,14 +195,10 @@ class SalaryGroupService {
   String create(String name) {
     _requireWritable();
     final trimmed = name.trim();
-    if (trimmed.isEmpty || trimmed.length > 80) throw const AppException('计薪组名称为 1～80 个字');
-    final id = 'grp-${_randomId()}';
-    final now = _nowIso;
-    db.execute(
-        'INSERT INTO salary_calculation_groups (id, name, official_institution_id, archived, created_at, updated_at) '
-        'VALUES (?, ?, NULL, 0, ?, ?)',
-        [id, trimmed, now, now]);
-    return id;
+    if (trimmed.isEmpty || trimmed.length > 80) {
+      throw const AppException('计薪组名称为 1～80 个字');
+    }
+    throw const AppException('不能再新建计薪组');
   }
 
   void rename(String groupId, String name) {
@@ -334,7 +330,8 @@ class SalaryGroupService {
   void changeMembership(
       {required String groupId, required String institutionId, required bool join, required RuleEffectiveChoice choice}) {
     _requireWritable();
-    final plan = _planMembership(groupId, institutionId, join, choice, join ? '加入计薪组' : '移出计薪组');
+    if (join) throw const AppException('不能再加入计薪组');
+    final plan = _planMembership(groupId, institutionId, join, choice, '移出计薪组');
     _transaction(() {
       if (_firstEvent(institutionId)) _insertMembership(_baseline(institutionId, plan.row));
       _insertMembership(plan.row);

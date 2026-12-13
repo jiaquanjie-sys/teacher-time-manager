@@ -3,6 +3,14 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'app_update.dart';
 
+/// 目标构建号必须高于这次正在运行的程序。更新器自己编译进去的构建号不能单独否决，
+/// 否则安装目录里的更新器已经换新、主程序仍是旧进程时，会永远拒绝安装。
+void ensureUpdateIncreases(int targetBuild, int currentBuild) {
+  if (currentBuild <= 0 || targetBuild <= currentBuild) {
+    throw StateError('更新版本必须递增');
+  }
+}
+
 /// Executed only by the detached updater after the main process has exited.
 Future<void> applyUpdateFiles(UpdateManifest manifest, Directory staging,
     Directory install, Directory rollback,
