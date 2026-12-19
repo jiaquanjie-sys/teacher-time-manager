@@ -139,7 +139,11 @@ void main() {
     final after = counts();
     expect(after['user_rule_packages'], before['user_rule_packages']! + 1);
     expect(after['sync_journal'], before['sync_journal']! + 1, reason: '同步捕获随之记下，会员开通后推送');
-    for (final t in before.keys.where((t) => !{'user_rule_packages', 'sync_journal'}.contains(t))) {
+    expect(after['salary_payroll_changes'], before['salary_payroll_changes']! + 1,
+        reason: '规则包写入会留下增量日志');
+    for (final t in before.keys.where((t) =>
+        !{'user_rule_packages', 'sync_journal', 'salary_payroll_changes'}
+            .contains(t))) {
       expect(after[t], before[t], reason: '$t 不得在只读例外中被写入');
     }
     expect(db.select('SELECT table_name FROM sync_journal').map((r) => r['table_name']), ['user_rule_packages']);
@@ -208,6 +212,7 @@ void main() {
       },
     };
     final id = service.institutions.createInstitution(
+        id: 'inst-server',
         name: '分享机构',
         target: RuleTarget(
             packageId: first.target.packageId, version: '1.0.0', source: 'user',

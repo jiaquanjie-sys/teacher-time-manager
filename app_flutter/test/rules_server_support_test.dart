@@ -60,22 +60,32 @@ void main() {
     expect(rulesFrameworkDeclaredBy(columnsFile()), isFalse);
   });
 
-  test('old server: no onboarding, hidden seeds stay usable, rules institutions cannot be created', () {
+  test('old server: no onboarding, no legacy fallback, rules institutions cannot be created', () {
     final file = columnsFile();
     rulesFrameworkProbe = () => rulesFrameworkDeclaredBy(file);
     expect(RulesInstitutionService.frameworkSupported, isFalse);
     expect(RulesInstitutionService.needsOnboarding(db), isFalse);
-    expect(RulesInstitutionService.pickableInstitutions(repo).map((i) => i.id),
-        containsAll(['inst-default', 'inst-ruixue']), reason: '新账号不会没有可用机构');
+    expect(RulesInstitutionService.pickableInstitutions(repo), isEmpty);
     final service = RulesInstitutionService(db);
     expect(() => service.importUserPackage('{}'),
         throwsA(isA<AppException>().having((e) => e.message, 'message', rulesUnsupportedReason)));
 
-    final student = tutoring.upsertStudent(
-        name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: 'inst-default');
-    expect(student.institutionId, 'inst-default');
-    expect(repo.listSalaryInstitutions(visibleOnly: true).map((i) => i.id), ['inst-default'],
-        reason: '旧算法流程选用种子后自动取消隐藏，之后升级到新服务器也保持可见');
+    expect(
+      () => tutoring.upsertStudent(
+          name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: 'inst-default'),
+      throwsA(isA<AppException>().having(
+        (e) => e.message,
+        'message',
+        rulesInstitutionUnconfirmedMessage,
+      )),
+    );
+    final custom = tutoring.upsertStudent(
+      name: '自定义',
+      subject: '数学',
+      gradeLevel: 'senior_1',
+      customHourlyRate: 100,
+    );
+    expect(custom.institutionId, isNull);
   });
 
   test('new server: hidden seeds are not offered and onboarding is required', () {
@@ -97,7 +107,7 @@ void main() {
   TextButton button(WidgetTester tester, String label) => tester.widget<TextButton>(
       find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((w) => w is TextButton)));
 
-  testWidgets('old server greys out the rules entries with the reason and keeps the legacy flow', (tester) async {
+  testWidgets('old server greys out the rules entries with the reason and does not restore legacy create', (tester) async {
     rulesFrameworkProbe = () => false;
     await pump(tester,
         InstitutionSalaryPanel(service: tutoring, institutions: const [], onChanged: () {}));
@@ -108,10 +118,8 @@ void main() {
     expect(button(tester, '计薪组').onPressed, isNull);
     expect(button(tester, '用 AI 制作规则').onPressed, isNotNull,
         reason: '旧服务器上仍可先制作、检查并导出规则包，保存在对话框内按 D55 禁用');
-    expect(button(tester, '学生归类').onPressed, isNotNull,
-        reason: '旧算法机构之间照旧可以移动学生');
-    expect(find.textContaining(rulesUnsupportedReason), findsOneWidget);
-    expect(find.text('新建机构'), findsOneWidget, reason: '旧服务器上仍可按旧算法新建机构');
+    expect(find.textContaining(rulesUnsupportedReason), findsWidgets);
+    expect(find.text('新建机构'), findsNothing);
 
     late BuildContext ctx;
     await pump(tester, Builder(builder: (c) {

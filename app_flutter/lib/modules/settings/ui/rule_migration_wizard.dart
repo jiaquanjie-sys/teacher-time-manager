@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:sqlite3/sqlite3.dart' show Database;
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration_api.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_ledger_core.dart';
@@ -268,24 +269,15 @@ class _RuleMigrationWizardState extends State<RuleMigrationWizard> {
         await host.applyReceipt(receipt);
         local.pendingCommit = null;
         local.session = null;
+        final carry = comparison?.settledCarry ?? const <String>[];
+        final calculated = store.payrollPrimary ? ClientPayroll.run(host.db, settledSessionIds: carry) : 0;
         try {
           await host.syncNow();
         } catch (_) {/* 账本稍后随正常同步拉取。 */}
-        var carried = 0;
-        for (final id in comparison?.settledCarry ?? const <String>[]) {
-          try {
-            await host.api.settleSession(id);
-            carried++;
-          } catch (_) {/* 没能标记的课在本月汇总中显示为已确认，可以手动结算。 */}
-        }
-        if (carried > 0) {
-          try {
-            await host.syncNow();
-          } catch (_) {}
-        }
         final uploaded = await _upload(_report(choice: host.need.forcedFrom != null ? 'forced_switch' : 'switch'));
         doneMessage = '已切换到规则包框架。切换的机构从生效日起按规则包计算，生效日以前的课按旧算法冻结（legacy-v0）。'
-            '${carried > 0 ? '$carried 节旧代码已结算的课在新账本上同样标记为已结算。' : ''}$uploaded。';
+            '${store.payrollPrimary ? '' : '这台电脑不是计薪主设备，未封账金额待主设备计算。'}'
+            '${calculated > 0 && carry.isNotEmpty ? '${carry.length} 节旧代码已结算的课在新账本上同样标记为已结算。' : ''}$uploaded。';
         go(_Step.done);
       });
 

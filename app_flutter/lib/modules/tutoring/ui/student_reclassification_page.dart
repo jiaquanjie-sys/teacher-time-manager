@@ -250,8 +250,7 @@ class _ReclassState extends State<StudentReclassificationPage> {
                       color: theme.colorScheme.secondaryContainer,
                       child: const Padding(
                         padding: EdgeInsets.all(12),
-                        child: Text('$rulesUnsupportedReason：按规则计薪的机构暂不能参与学生归类。'
-                            '旧算法机构之间可以照常移动（沿用现有行为：只改学生的机构与年级）。'),
+                        child: Text('$rulesUnsupportedReason：按规则计薪的机构暂不能参与学生归类。'),
                       ),
                     ),
                   Text('已勾选 ${_selected.length} 名学生', style: theme.textTheme.titleMedium),
@@ -261,8 +260,8 @@ class _ReclassState extends State<StudentReclassificationPage> {
                     initialValue: _target,
                     decoration: const InputDecoration(labelText: '移到机构', border: OutlineInputBorder()),
                     items: [
-                      for (final i in institutions)
-                        DropdownMenuItem(value: i.id, child: Text('${i.name}${i.rules ? '（规则）' : '（旧算法）'}')),
+                      for (final i in institutions.where((i) => i.rules))
+                        DropdownMenuItem(value: i.id, child: Text('${i.name}（规则）')),
                     ],
                     onChanged: (v) => setState(() {
                       _target = v;

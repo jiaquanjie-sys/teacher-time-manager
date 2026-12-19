@@ -37,7 +37,10 @@ import 'package:teacher_time_manager/domain/services/occurrence_helpers.dart';
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/lesson_block_markers.dart';
-import 'package:teacher_time_manager/domain/services/lesson_server_commit.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
+import 'package:teacher_time_manager/domain/services/home_refresh_snapshot.dart';
+import 'package:teacher_time_manager/domain/services/pending_rules_salary.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_commands.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_aggregator.dart';
@@ -89,6 +92,8 @@ class _HomePageState extends State<HomePage> {
   Map<String, HolidayInfo> _holidays = {};
   var _loading = true;
   String? _error;
+  String? _estimateError;
+  var _estimateRetrying = false;
   String _toast = '';
   WeekAgenda? _week;
   MonthAgenda? _month;
@@ -103,6 +108,10 @@ class _HomePageState extends State<HomePage> {
   var _agendaPickToken = 0;
   var _sidebarReloadToken = 0;
   var _sidebarCollapsed = false;
+  var _weekStale = false;
+  var _monthStale = true;
+  var _reloadSerial = 0;
+  final _busyBlocks = <String>{};
   Timer? _focusAlignTimer;
   Timer? _focusTickTimer;
 
@@ -119,6 +128,7 @@ class _HomePageState extends State<HomePage> {
     _toolbarOrder =
         normalizeHomeToolbarOrder(_settings.getHomeToolbarOrderRaw());
     _sidebarCollapsed = _settings.isHomeSidebarCollapsed();
+    ClientPayroll.bind(widget.database);
     final prefs = _settings.getPreferences();
     _showTrialStar = prefs.showTrialStar;
     _showLessonPrep = prefs.showLessonPrep;
@@ -185,14 +195,6 @@ class _HomePageState extends State<HomePage> {
 
   void _onUndoStackChanged() {
     if (mounted) setState(() {});
-  }
-
-  Future<void> _confirmCompletedLesson(String sessionId) async {
-    final client = CloudAccountScope.clientOf(context);
-    final store = CloudAccountScope.syncOf(context);
-    if (client == null || store == null) return;
-    await LessonServerCommit.confirm(
-        client: client, store: store, sessionId: sessionId);
   }
 
   bool _allowWrite() {
@@ -263,69 +265,282 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  (String, String) _visibleRefreshRange({
+    DateTime? weekAnchor,
+    String? yearMonth,
+  }) {
+    if (_mode == 'week') {
+      final anchor = weekAnchor ?? widget.clock.now();
+      final start = startOfWeekMonday(anchor).subtract(const Duration(days: 7));
+      final end = start.add(const Duration(days: 28));
+      return (start.toUtc().toIso8601String(), end.toUtc().toIso8601String());
+    }
+    final resolved = yearMonth ??
+        '${widget.clock.now().year.toString().padLeft(4, '0')}-${widget.clock.now().month.toString().padLeft(2, '0')}';
+    final parts = resolved.split('-').map(int.parse).toList();
+    final start = DateTime(parts[0], parts[1], 1).subtract(const Duration(days: 7));
+    final end = DateTime(parts[0], parts[1] + 1, 1).add(const Duration(days: 7));
+    return (start.toUtc().toIso8601String(), end.toUtc().toIso8601String());
+  }
+
   Future<void> _reload({
     int? teachingWeek,
     DateTime? weekAnchor,
     String? yearMonth,
+    bool afterAction = false,
+    bool rangeChanged = false,
   }) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final serial = ++_reloadSerial;
+    final initial = _week == null && _month == null;
+    final trace = LessonTrace(widget.database);
+    if (initial && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
+      ClientPayroll.bind(widget.database);
+      final plan = planHomeRefresh(
+        initial: initial,
+        visible: _mode == 'week' ? HomeVisibleView.week : HomeVisibleView.month,
+        sessionsChanged: afterAction,
+        tasksChanged: afterAction,
+        rangeChanged: rangeChanged,
+      );
+      trace.mark('refresh-planned');
+      final payroll = SalaryComputeCoordinator.of(widget.database);
+      if (!payroll.ledgerReady(widget.database)) {
+        payroll.requestLedger(widget.database);
+      }
+      trace.mark('salary-baseline');
+      if (!mounted || serial != _reloadSerial) return;
       final prefs = _settings.getPreferences();
       final grid = resolveAgendaGridHours(
         startTime: prefs.wakeTime,
         endTime: prefs.sleepTime,
       );
-      final week = _dashboard.loadWeek(
-        teachingWeek:
-            weekAnchor != null ? null : (teachingWeek ?? _teachingWeek),
-        anchor: weekAnchor ?? _weekAnchor,
-        gridStartHour: grid.startHour,
-        gridEndHour: grid.endHour,
+      final range = _visibleRefreshRange(
+        weekAnchor: weekAnchor ?? _weekAnchor,
+        yearMonth: yearMonth ?? _yearMonth,
       );
-      final month = _dashboard.loadMonth(yearMonth: yearMonth ?? _yearMonth);
-      final focus = _dashboard.loadFocus();
-      final todayTasks = _dashboard.listTodayCustomTasks();
-      final prep = _repo.listLessonPrepDone();
-      final holidays = mergeHolidayYears(
-        yearsFromDateKeys([
-          week.weekStart,
-          week.weekEnd,
-          month.monthStart,
-          month.monthEnd,
-          for (final day in month.days) day.date,
-        ]),
-        _repo.listPublicHolidays,
+      final snap = HomeRefreshSnapshot.capture(
+        _repo,
+        computeSalary: false,
+        fromIso: range.$1,
+        toIso: range.$2,
       );
-      if (!mounted) return;
+      trace.mark('snapshot', count: snap.allSessions.length);
+      if (!mounted || serial != _reloadSerial) return;
+      WeekAgenda? week = _week;
+      MonthAgenda? month = _month;
+      if (plan.buildWeek) {
+        week = _dashboard.loadWeek(
+          teachingWeek: weekAnchor != null ? null : (teachingWeek ?? _teachingWeek),
+          anchor: weekAnchor ?? _weekAnchor,
+          gridStartHour: grid.startHour,
+          gridEndHour: grid.endHour,
+          snapshot: snap,
+          computeSalary: false,
+        );
+        _weekStale = false;
+        if (afterAction) _monthStale = true;
+      }
+      if (plan.buildMonth) {
+        month = _dashboard.loadMonth(
+          yearMonth: yearMonth ?? _yearMonth,
+          snapshot: snap,
+          computeSalary: false,
+        );
+        _monthStale = false;
+        if (afterAction) _weekStale = true;
+      }
+      trace.mark(plan.buildWeek ? 'week-built' : 'month-built');
+      final pendingBlocks = plan.buildWeek
+          ? week?.days.map((day) => day.blocks)
+          : month?.days.map((day) => day.blocks);
+      final pendingOverlays = pendingBlocks == null
+          ? const <Map<String, Object?>>[]
+          : pendingSalaryOverlays(widget.database, pendingBlocks);
+      if (pendingOverlays.isNotEmpty && pendingBlocks != null) {
+        final scope = plan.buildWeek
+            ? 'week:${week?.weekStart}'
+            : 'month:${month?.yearMonth}';
+        final estimateKey =
+            '$scope#${[for (final row in pendingOverlays) row['id']].join(',')}';
+        final previous = payroll.rememberedEstimateAmounts(
+          widget.database,
+          pendingOverlays,
+          estimateKey,
+        );
+        final reused = payroll.estimateReusable(
+          widget.database,
+          pendingOverlays,
+          estimateKey,
+        );
+        retainRuleEstimates(
+          pendingBlocks,
+          pendingOverlays,
+          previous: previous,
+          status: previous.isEmpty
+              ? SalaryEstimateStatus.neverComputed
+              : reused
+                  ? SalaryEstimateStatus.latest
+                  : SalaryEstimateStatus.updatingWithHistory,
+        );
+      }
+      if (!payroll.ledgerReady(widget.database)) {
+        final pendingInstitutions = payroll.unreadyInstitutionIds(widget.database);
+        if (week != null && plan.buildWeek) {
+          markCompletedLedgerPending(
+            week.days.map((day) => day.blocks),
+            institutionIds: pendingInstitutions,
+          );
+        }
+        if (month != null && plan.buildMonth) {
+          markCompletedLedgerPending(
+            month.days.map((day) => day.blocks),
+            institutionIds: pendingInstitutions,
+          );
+        }
+      }
+      final focus = plan.refreshFocus ? _dashboard.loadFocus() : _focus;
+      final todayTasks =
+          plan.refreshFocus ? _dashboard.listTodayCustomTasks() : _todayTasks;
+      final prep = plan.refreshPrep ? _repo.listLessonPrepDone() : _prepDoneByKey;
+      var holidays = _holidays;
+      if (plan.refreshHolidays) {
+        holidays = mergeHolidayYears(
+          yearsFromDateKeys([
+            if (week != null) ...[week.weekStart, week.weekEnd],
+            if (month != null) ...[
+              month.monthStart,
+              month.monthEnd,
+              for (final day in month.days) day.date,
+            ],
+          ]),
+          _repo.listPublicHolidays,
+        );
+      }
+      if (!mounted || serial != _reloadSerial) return;
       setState(() {
         _week = week;
         _month = month;
         _focus = focus;
         _todayTasks = todayTasks;
-        _teachingWeek = week.weekIndex;
-        // 存本地周一，不用 weekStart 的 UTC 时刻（东八区会落在周日，重载后跳到上一周）。
-        _weekAnchor = week.days.isNotEmpty
-            ? parseDateOnly(week.days.first.date)
-            : null;
-        _yearMonth = month.yearMonth;
+        if (week != null) {
+          _teachingWeek = week.weekIndex;
+          _weekAnchor = week.days.isNotEmpty
+              ? parseDateOnly(week.days.first.date)
+              : null;
+        }
+        if (month != null) _yearMonth = month.yearMonth;
         _showTrialStar = prefs.showTrialStar;
         _showLessonPrep = prefs.showLessonPrep;
         _showHolidaySticker = prefs.showHolidaySticker;
         _sidebarCollapsed = _settings.isHomeSidebarCollapsed();
         _prepDoneByKey = prep;
         _holidays = holidays;
-        _sidebarReloadToken += 1;
+        if (plan.refreshSidebar) _sidebarReloadToken += 1;
         _loading = false;
       });
+      trace.mark('agenda-visible');
+      if (!mounted || serial != _reloadSerial) return;
+      if (pendingOverlays.isEmpty) {
+        if (!payroll.ledgerReady(widget.database)) {
+          unawaited(payroll.ensureBaseline(widget.database).then((_) {
+            if (!mounted || serial != _reloadSerial) return;
+            unawaited(_reload(afterAction: afterAction));
+          }));
+        }
+        return;
+      }
+      final scope = plan.buildWeek ? 'week:${week?.weekStart}' : 'month:${month?.yearMonth}';
+      Map<String, int> amounts = const {};
+      final estimateKey =
+          '$scope#${[for (final row in pendingOverlays) row['id']].join(',')}';
+      try {
+        amounts = await payroll.pendingAmounts(
+          widget.database,
+          pendingOverlays,
+          estimateKey,
+        );
+      } catch (_) {
+        if (!mounted || serial != _reloadSerial) return;
+        final failed = payroll.estimateSnapshot(estimateKey);
+        final current = plan.buildWeek
+            ? _week?.days.map((day) => day.blocks)
+            : _month?.days.map((day) => day.blocks);
+        if (current != null) {
+          retainRuleEstimates(
+            current,
+            pendingOverlays,
+            previous: failed.amounts,
+            status: failed.status,
+          );
+        }
+        setState(() {
+          _estimateError = '预计金额更新失败，可重试';
+        });
+        trace.mark('pending-amounts-failed');
+        return;
+      }
+      if (!mounted || serial != _reloadSerial) return;
+      final current = plan.buildWeek
+          ? _week?.days.map((day) => day.blocks)
+          : _month?.days.map((day) => day.blocks);
+      if (current == null) return;
+      paintPendingSalaryAmounts(current, amounts);
+      setState(() {
+        _estimateError = null;
+      });
+      trace.mark('pending-amounts', count: amounts.length);
+      if (!payroll.ledgerReady(widget.database)) {
+        unawaited(payroll.ensureBaseline(widget.database).then((_) {
+          if (!mounted || serial != _reloadSerial) return;
+          unawaited(_reload(afterAction: afterAction));
+        }));
+      }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || serial != _reloadSerial) return;
       setState(() {
         _loading = false;
         _error = userErrorMessage(error);
       });
+    }
+  }
+
+  Future<void> _retryEstimates() async {
+    if (_estimateRetrying) return;
+    setState(() => _estimateRetrying = true);
+    try {
+      await _reload();
+    } finally {
+      if (mounted) setState(() => _estimateRetrying = false);
+    }
+  }
+
+  void _paintBlock(String blockId, String status) {
+    void paint(List<AgendaBlock> blocks) {
+      final index = blocks.indexWhere((block) => block.id == blockId);
+      if (index < 0) return;
+      final block = blocks[index];
+      blocks[index] = AgendaBlock(
+        id: block.id,
+        title: block.title,
+        start: block.start,
+        end: block.end,
+        category: block.category,
+        meta: (block.meta ?? const AgendaBlockMeta())
+            .merge(AgendaBlockMeta(completionStatus: status)),
+      );
+    }
+
+    for (final day in _week?.days ?? const <WeekAgendaDay>[]) {
+      paint(day.blocks);
+    }
+    for (final day in _month?.days ?? const []) {
+      paint(day.blocks);
     }
   }
 
@@ -497,6 +712,57 @@ class _HomePageState extends State<HomePage> {
         .changeTaskTime(block, startIso, endIso);
     _recordUndo(label: '修改上课时间', undo: mutation.undo, redo: mutation.redo);
     _toast = '上课时间已更新';
+    await _reload();
+    if (mounted && _toast.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_toast)));
+    }
+  }
+
+  void _writeTaskSalary(CustomTask task, double? salary) {
+    _customTasksService.upsert(
+      id: task.id,
+      typeLabel: task.typeLabel,
+      title: task.title,
+      color: task.color,
+      scheduledAt: task.scheduledAt,
+      durationMinutes: task.durationMinutes,
+      status: task.status,
+      notes: task.notes,
+      salaryAmount: salary ?? 0,
+    );
+  }
+
+  Future<void> _saveSessionSalary(AgendaBlock block, double amount) async {
+    if (!_allowWrite()) return;
+    if (block.category == AgendaCategory.custom) {
+      final id = block.meta?.customTaskId;
+      if (id == null || id.isEmpty) throw const AppException('找不到任务');
+      final existing = _repo.customTaskById(id);
+      if (existing == null) throw const AppException('任务不存在');
+      final previous = existing.salaryAmount;
+      _writeTaskSalary(existing, amount);
+      _recordUndo(
+        label: '修改任务薪资',
+        undo: () => _writeTaskSalary(existing, previous),
+        redo: () => _writeTaskSalary(existing, amount),
+      );
+    } else {
+      final previous = block.meta?.salaryAmount;
+      final sessionId = _commands.setLessonSalary(block, amount);
+      _recordUndo(
+        label: '修改本节薪资',
+        undo: () {
+          if (previous == null) {
+            _commands.clearManualLessonSalary(sessionId);
+          } else {
+            _commands.setLessonSalary(block, previous);
+          }
+        },
+        redo: () => _commands.setLessonSalary(block, amount),
+      );
+    }
+    _toast = '本节薪资已更新';
     await _reload();
     if (mounted && _toast.isNotEmpty) {
       ScaffoldMessenger.of(context)
@@ -908,20 +1174,24 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _handleBlockAction(AgendaBlock block, BlockAction action) async {
     if (!_allowWrite()) return;
+    final tracked = action == BlockAction.complete ||
+        action == BlockAction.noShow ||
+        action == BlockAction.cancelComplete;
+    if (tracked && _busyBlocks.contains(block.id)) return;
+    if (tracked) _busyBlocks.add(block.id);
+    final trace = LessonTrace(widget.database);
+    var committed = false;
     try {
       _toast = '';
       switch (action) {
         case BlockAction.complete:
         case BlockAction.noShow:
           final noShow = action == BlockAction.noShow;
-          if (block.category != AgendaCategory.custom) {
-            final store = CloudAccountScope.syncOf(context);
-            if (store != null &&
-                store.generation != null &&
-                store.hasOpenBatch) {
-              throw const AppException('已有同步正在提交，请稍后再记课');
-            }
-          }
+          trace.mark('feedback');
+          _paintBlock(block.id, 'processing');
+          if (mounted) setState(() {});
+          await Future<void>.delayed(Duration.zero);
+          if (!mounted) return;
           TutoringSession? completed;
           var acted = false;
           if (block.category == AgendaCategory.custom) {
@@ -979,23 +1249,13 @@ class _HomePageState extends State<HomePage> {
             throw const AppException('无法记课：缺少有效的排课或课次信息');
           }
           if (completed != null) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('提交中…')),
-              );
-            }
-            try {
-              await _confirmCompletedLesson(completed.id);
-            } on LessonAmountPending catch (error) {
-              _toast = error.message;
-            } catch (error) {
-              final message = userErrorMessage(error);
-              if (message.contains('没有保存') || message.contains('无法连接')) {
-                _cancelBlockCompleted(block);
-              }
-              rethrow;
-            }
+            ClientPayroll.schedule(widget.database);
           }
+          trace.mark('transaction');
+          committed = true;
+          _paintBlock(block.id, 'completed');
+          if (mounted) setState(() {});
+          trace.mark('status-visible');
           if (_toast.isEmpty) {
             _toast = noShow ? '已记录鸽子课（学生未出勤）' : '已记课完成';
           }
@@ -1009,6 +1269,12 @@ class _HomePageState extends State<HomePage> {
         case BlockAction.cancelComplete:
           final message = await _cancelCompleteWithPolicy(block);
           if (message.isEmpty) return;
+          ClientPayroll.schedule(widget.database);
+          trace.mark('transaction');
+          committed = true;
+          _paintBlock(block.id, 'pending');
+          if (mounted) setState(() {});
+          trace.mark('status-visible');
           _toast = message;
         case BlockAction.feedback:
           final sessionId = block.meta?.sessionId?.trim() ?? '';
@@ -1128,18 +1394,26 @@ class _HomePageState extends State<HomePage> {
           await _editBlockColor(block);
           if (_toast.isEmpty) return;
       }
-      await _reload();
+      unawaited(_reload(afterAction: true));
       if (mounted && _toast.isNotEmpty) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(_toast)));
       }
     } catch (error) {
+      if (tracked && !committed) {
+        _paintBlock(block.id, block.meta?.completionStatus ?? 'pending');
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(userErrorMessage(error)),
         ),
       );
+    } finally {
+      if (tracked) {
+        _busyBlocks.remove(block.id);
+        if (mounted) setState(() {});
+      }
     }
   }
 
@@ -1340,6 +1614,7 @@ class _HomePageState extends State<HomePage> {
     final semester = _dashboard.activeSemester;
     if (semester == null) {
       setState(() => _mode = 'week');
+      if (_week == null || _weekStale) _reload(rangeChanged: true);
       return;
     }
     final weekIndex = computeWeekIndexFromDate(
@@ -1347,7 +1622,7 @@ class _HomePageState extends State<HomePage> {
       semester,
     );
     setState(() => _mode = 'week');
-    _reload(teachingWeek: weekIndex);
+    _reload(teachingWeek: weekIndex, rangeChanged: true);
   }
 
   void _shiftAgenda(int delta) {
@@ -1356,7 +1631,7 @@ class _HomePageState extends State<HomePage> {
       final start = week != null && week.days.isNotEmpty
           ? parseDateOnly(week.days.first.date)
           : widget.clock.now();
-      _reload(weekAnchor: addCalendarDays(start, delta * 7));
+      _reload(weekAnchor: addCalendarDays(start, delta * 7), rangeChanged: true);
       return;
     }
     final current = resolveYearMonth(
@@ -1367,16 +1642,17 @@ class _HomePageState extends State<HomePage> {
     final next = DateTime(parts[0], parts[1] + delta, 1);
     _reload(
       yearMonth: '${next.year}-${next.month.toString().padLeft(2, '0')}',
+      rangeChanged: true,
     );
   }
 
   void _goCurrentAgenda() {
     if (_mode == 'week') {
-      _reload(weekAnchor: widget.clock.now());
+      _reload(weekAnchor: widget.clock.now(), rangeChanged: true);
       return;
     }
     _yearMonth = null;
-    _reload(yearMonth: resolveYearMonth(anchor: widget.clock.now()));
+    _reload(yearMonth: resolveYearMonth(anchor: widget.clock.now()), rangeChanged: true);
   }
 
   String _toolbarStatsText(WeekAgenda? week, MonthAgenda? month) {
@@ -1473,7 +1749,13 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(width: 4),
             WeekMonthSwitch(
               mode: _mode,
-              onChanged: (value) => setState(() => _mode = value),
+              onChanged: (value) {
+                setState(() => _mode = value);
+                final needs = value == 'week'
+                    ? _week == null || _weekStale
+                    : _month == null || _monthStale;
+                if (needs) _reload();
+              },
             ),
             IconButton(
               tooltip: connection?.connectionOffline == true
@@ -1581,6 +1863,24 @@ class _HomePageState extends State<HomePage> {
             child:
                 Text(_error!, style: const TextStyle(color: Color(0xFFB91C1C))),
           ),
+        if (_estimateError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _estimateError!,
+                    style: const TextStyle(color: Color(0xFFB45309)),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _estimateRetrying ? null : _retryEstimates,
+                  child: Text(_estimateRetrying ? '重试中' : '重试预估'),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: _loading && week == null
               ? const Center(child: CircularProgressIndicator())
@@ -1640,6 +1940,7 @@ class _HomePageState extends State<HomePage> {
                                           onBatchAction:
                                               _handleBatchBlockAction,
                                           onSaveBlockTime: _saveBlockTime,
+                                          onSaveSessionSalary: _saveSessionSalary,
                                           onUpdateTrialKind: _updateTrialKind,
                                           onDayPicked: _addingTask
                                               ? (date) => setState(() {
@@ -1675,6 +1976,8 @@ class _HomePageState extends State<HomePage> {
                                               },
                                               onBlockAction: _handleBlockAction,
                                               onSaveBlockTime: _saveBlockTime,
+                                              onSaveSessionSalary:
+                                                  _saveSessionSalary,
                                               onUpdateTrialKind:
                                                   _updateTrialKind,
                                               onOpenWeek: _goToWeekFromMonth,

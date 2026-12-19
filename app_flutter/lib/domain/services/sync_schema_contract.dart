@@ -6,7 +6,11 @@ const syncSchemaContractJson = r'''
     "0.2.34": 49,
     "0.2.35": 50,
     "0.2.36": 51,
-    "0.2.37": 52
+    "0.2.37": 52,
+    "0.2.47": 63,
+    "0.2.48": 63,
+    "0.2.49": 63,
+    "0.2.50": 63
   },
   "additions": {
     "50": {
@@ -57,6 +61,43 @@ const syncSchemaContractJson = r'''
         "student_institution_events"
       ],
       "columns": {}
+    },
+    "55": {
+      "tables": [],
+      "columns": {
+        "user_preferences": [
+          "custom_completed_accent_color",
+          "custom_completed_fill_color"
+        ]
+      }
+    },
+    "57": {
+      "tables": [],
+      "columns": {
+        "custom_tasks": [
+          "salary_amount"
+        ]
+      }
+    },
+    "59": {
+      "tables": [
+        "salary_rewards",
+        "trial_lessons"
+      ],
+      "columns": {
+        "salary_institutions": [
+          "deletion_state",
+          "public_code"
+        ]
+      }
+    },
+    "61": {
+      "tables": [],
+      "columns": {
+        "salary_records": [
+          "amount_source"
+        ]
+      }
     }
   }
 }

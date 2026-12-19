@@ -64,7 +64,7 @@ if (service) {
   check('原有资料条数不变（评价机构可能为新官方机构补建）', changed.length === 0, {before: counts, after});
   const contract = JSON.parse(readFileSync(new URL('../src/data-pack-tables.json', import.meta.url), 'utf8'));
   const syncConfig = JSON.parse(readFileSync(new URL('../src/sync-schema.json', import.meta.url), 'utf8'));
-  check('同步结构为 52，0.2.37 映射到 52，0.2.34 仍按 49', contract.schemaVersion === 52 && syncConfig.apps['0.2.37'] === 52 && syncConfig.oldestSchema === 49, {schemaVersion: contract.schemaVersion, apps: syncConfig.apps});
+  check('同步结构为 63，0.2.50 映射到 63，0.2.49 与 0.2.48 仍按 63，0.2.37 仍按 52，0.2.34 仍按 49', contract.schemaVersion === 63 && syncConfig.apps['0.2.50'] === 63 && syncConfig.apps['0.2.49'] === 63 && syncConfig.apps['0.2.48'] === 63 && syncConfig.apps['0.2.37'] === 52 && syncConfig.oldestSchema === 49, {schemaVersion: contract.schemaVersion, apps: syncConfig.apps});
   const info = engineInfo();
   const manifest = engineManifest();
   check('计薪引擎产物与清单一致', info.engineId === manifest.engineId && info.artifactSha256 === manifest.artifact.sha256, {engineId: info.engineId, artifactSha256: info.artifactSha256});

@@ -152,6 +152,39 @@ test('unfinished lessons block the final deletion step', async () => {
   } finally { await close(); }
 });
 
+test('an open schedule or preview bonus period blocks completion and a retry stays completed', async () => {
+  const { call, service, close } = await start();
+  try {
+    const registered = await call('/v1/register', { phone: '13800000993', realName: '模板用户', password: 'long-user-password' });
+    const userId = registered.data.userId;
+    const auth = { Authorization: `Bearer ${registered.data.token}` };
+    const insert = service.db.prepare(
+      'INSERT INTO sync_records(user_id, table_name, record_key, version, payload) VALUES (?,?,?,?,?)',
+    );
+    insert.run(userId, 'tutoring_classes', '["c1"]', 1, JSON.stringify({ id: 'c1', institution_id: 'inst-x' }));
+    insert.run(userId, 'tutoring_schedules', '["sch-open"]', 1, JSON.stringify({
+      id: 'sch-open', class_id: 'c1', recurrence: 'weekly', effective_to: null,
+    }));
+    insert.run(userId, 'salary_period_records', '["pr-open"]', 1, JSON.stringify({
+      id: 'pr-open', scope_id: 'inst-x', status: 'preview', amount_fen: 300,
+    }));
+    service.db.prepare('UPDATE institution_deletion_control SET enabled = 1 WHERE id = 1').run();
+    const started = await call('/v1/institution-deletions', { institutionId: 'inst-x' }, auth);
+    assert.equal(started.data.state, 'locked');
+    assert.ok(started.data.blockers.includes('还有排课模板，不能完成删除'));
+    assert.ok(started.data.blockers.includes('还有未结算的奖金周期，不能完成删除'));
+    await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-x' }, auth);
+    await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-x' }, auth);
+    const blocked = await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-x' }, auth);
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, 'E_DELETION_BLOCKED');
+    service.db.prepare('DELETE FROM sync_records WHERE user_id = ? AND record_key IN (?, ?)').run(userId, '["sch-open"]', '["pr-open"]');
+    const finished = await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-x' }, auth);
+    assert.equal(finished.data.state, 'completed');
+    assert.equal((await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-x' }, auth)).data.state, 'completed');
+  } finally { await close(); }
+});
+
 test('converting a deletion cancels unearned obligations and hides the institution', async () => {
   const { call, service, close } = await start();
   try {
@@ -216,5 +249,69 @@ test('auto-clean stays off until both switches and 2027', async () => {
       'SELECT state FROM institution_deletion_jobs WHERE institution_id = ?',
     ).get('inst-x');
     assert.equal(job.state, 'verifying');
+  } finally { await close(); }
+});
+
+test('deleting one institution keeps a 24.75 unsettled record and a same-name institution', async () => {
+  const { call, service, close } = await start();
+  try {
+    const registered = await call('/v1/register', { phone: '13800000997', realName: '金额用户', password: 'long-user-password' });
+    const userId = registered.data.userId;
+    const auth = { Authorization: `Bearer ${registered.data.token}` };
+    const insert = service.db.prepare(
+      'INSERT INTO sync_records(user_id, table_name, record_key, version, payload) VALUES (?,?,?,?,?)',
+    );
+    insert.run(userId, 'salary_institutions', '["inst-qixue"]', 1, JSON.stringify({
+      id: 'inst-qixue', name: '启学', public_code: 'QIXUE001', user_visible: 1,
+    }));
+    insert.run(userId, 'salary_institutions', '["inst-other"]', 1, JSON.stringify({
+      id: 'inst-other', name: '启学', public_code: 'OTHER001', user_visible: 1,
+    }));
+    insert.run(userId, 'tutoring_classes', '["pool"]', 1, JSON.stringify({
+      id: 'pool', name: '试听课·高二', subject: '试听', institution_id: 'inst-qixue', is_active: 0,
+    }));
+    insert.run(userId, 'tutoring_sessions', '["trial-done"]', 1, JSON.stringify({
+      id: 'trial-done', institution_id: 'inst-qixue', class_id: 'pool', status: 'completed',
+      lesson_type: 'trial', notes: '试听学生',
+    }));
+    insert.run(userId, 'salary_records', '["pay-2475"]', 1, JSON.stringify({
+      id: 'pay-2475', session_id: 'trial-done', calculated_amount: 24.75,
+      adjusted_amount: null, is_settled: 0, amount_source: 'calculated',
+    }));
+    service.db.prepare('INSERT INTO sync_accounts(user_id, generation, cursor) VALUES(?,?,0)').run(userId, 'g');
+    service.db.prepare('UPDATE institution_deletion_control SET enabled = 1 WHERE id = 1').run();
+    assert.equal((await call('/v1/institution-deletions', { institutionId: 'inst-qixue' }, auth)).data.state, 'locked');
+    assert.equal((await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-qixue' }, auth)).data.state, 'verifying');
+    assert.equal((await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-qixue' }, auth)).data.state, 'converting');
+    const finished = await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-qixue' }, auth);
+    assert.equal(finished.status, 200, JSON.stringify(finished.data));
+    assert.equal(finished.data.state, 'completed');
+    const pay = JSON.parse(service.db.prepare(
+      "SELECT payload FROM sync_records WHERE user_id=? AND record_key='[\"pay-2475\"]'",
+    ).get(userId).payload);
+    assert.equal(pay.calculated_amount, 24.75);
+    assert.equal(pay.is_settled, 0);
+    const lesson = JSON.parse(service.db.prepare(
+      "SELECT payload FROM sync_records WHERE user_id=? AND record_key='[\"trial-done\"]'",
+    ).get(userId).payload);
+    assert.equal(lesson.status, 'completed');
+    const other = JSON.parse(service.db.prepare(
+      "SELECT payload FROM sync_records WHERE user_id=? AND record_key='[\"inst-other\"]'",
+    ).get(userId).payload);
+    assert.equal(other.name, '启学');
+    assert.equal(other.public_code, 'OTHER001');
+    const hidden = JSON.parse(service.db.prepare(
+      "SELECT payload FROM sync_records WHERE user_id=? AND record_key='[\"inst-qixue\"]'",
+    ).get(userId).payload);
+    assert.equal(hidden.name, '已删除机构');
+    assert.equal(hidden.public_code, null);
+    const change = JSON.parse(service.db.prepare(
+      'SELECT payload FROM sync_changes WHERE user_id=? ORDER BY cursor DESC LIMIT 1',
+    ).get(userId).payload);
+    const synced = change.records.find(item => item.table === 'salary_institutions' && item.row?.id === 'inst-qixue');
+    assert.equal(synced.row.name, '已删除机构');
+    assert.equal(service.db.prepare('SELECT state FROM institution_code_reservations WHERE code=?').get('QIXUE001').state, 'retired');
+    assert.equal((await call('/v1/institution-deletions', { action: 'advance', institutionId: 'inst-qixue' }, auth)).data.state, 'completed');
+    assert.equal(service.db.prepare('SELECT auto_clean_enabled FROM institution_deletion_control WHERE id=1').get().auto_clean_enabled, 0);
   } finally { await close(); }
 });

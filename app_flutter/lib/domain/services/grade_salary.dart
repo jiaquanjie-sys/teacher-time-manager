@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 
@@ -25,8 +26,45 @@ double effectiveRecordAmount(double calculatedAmount, double? adjustedAmount) {
   return adjustedAmount ?? calculatedAmount;
 }
 
+const invalidCustomHourlyRateMessage = '自定义时薪须为有限、非负数字';
+const unassignedStudentScheduleMessage = '请设置自定义时薪，或选择机构';
+const legacyInstitutionLessonMessage = '旧机构已停止日常记课和排课，请先把未记课程转到规则机构';
+
 bool hasCustomHourlyRate(double? customHourlyRate) {
-  return customHourlyRate != null && customHourlyRate >= 0;
+  return customHourlyRate != null &&
+      customHourlyRate.isFinite &&
+      customHourlyRate >= 0;
+}
+
+/// 空白、非数字、负数和非有限值都拒绝，不能变成空时薪后再去套别的价格。
+({double? value, String? error}) parseCustomHourlyRateText(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty) {
+    return (value: null, error: invalidCustomHourlyRateMessage);
+  }
+  final value = double.tryParse(text);
+  if (!hasCustomHourlyRate(value)) {
+    return (value: null, error: invalidCustomHourlyRateMessage);
+  }
+  return (value: value, error: null);
+}
+
+/// 已有规则机构的学生可以排课或记课。旧机构停止日常经营。
+/// 没有机构时，只有有效自定义时薪可以排课或记课。
+void requireLessonStudentReady(
+  TutoringClass? student, {
+  bool? institutionRulesMode,
+}) {
+  if (student == null) return;
+  final institution = student.institutionId?.trim() ?? '';
+  if (institution.isNotEmpty) {
+    if (institutionRulesMode == false) {
+      throw const AppException(legacyInstitutionLessonMessage);
+    }
+    return;
+  }
+  if (hasCustomHourlyRate(student.customHourlyRate)) return;
+  throw const AppException(unassignedStudentScheduleMessage);
 }
 
 typedef HourlyRateKind = String;

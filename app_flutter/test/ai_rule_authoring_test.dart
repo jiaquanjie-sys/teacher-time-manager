@@ -5,11 +5,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' hide Row;
+import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
 import 'package:teacher_time_manager/data/db/migration_source.dart';
+import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/domain/salary_framework/ai_rule_authoring.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/ai_rule_authoring_dialog.dart';
+
+class _CodeClient extends CloudClient {
+  _CodeClient() : super('https://example.com') {
+    token = 'test-token';
+  }
+
+  @override
+  Future<Map<String, dynamic>> request(String method, String path,
+      [Map<String, dynamic>? payload]) async {
+    return {'instanceId': 'inst-ai-server', 'code': 'AI234567'};
+  }
+}
 
 /// 「用 AI 制作规则」（任务 14）：软件内文档副本与仓库文档一致；复制内容、提取 JSON、把关、试算、
 /// 保存为自制规则包并新建机构；云端不支持规则框架时只能检查和试算（D55）。
@@ -136,6 +150,7 @@ void main() {
     final target = service.importUserPackage(check.text);
     expect(target.packageId, matches(RegExp(r'^user\.[0-9a-f]{32}$')));
     final id = service.createInstitution(
+        id: 'inst-server',
         name: 'AI 机构', target: target, grades: const [(key: 'senior_1', label: '高一')]);
     final binding = service.binding(id)!;
     expect(binding.sourceLabel, startsWith('非官方 · 验证样例 C'));
@@ -146,12 +161,16 @@ void main() {
     tester.view.physicalSize = const Size(1600, 2600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showAiRuleAuthoringDialog(context, db),
-            child: const Text('open'),
+    await tester.pumpWidget(CloudAccountScope(
+      panel: const SizedBox.shrink(),
+      client: _CodeClient(),
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAiRuleAuthoringDialog(context, db),
+              child: const Text('open'),
+            ),
           ),
         ),
       ),

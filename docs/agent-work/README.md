@@ -6,6 +6,8 @@
 | [2026-09-logic-audit-fix.md](2026-09-logic-audit-fix.md) | 辅导课次 / 薪资 / 数据包逻辑修复任务卡（已实现） |
 | [2026-10-11-code-audit.md](2026-10-11-code-audit.md) | 全量审查发现（P1/P2） |
 | [2026-10-11-code-audit-fixes.md](2026-10-11-code-audit-fixes.md) | 审查项修复与测试记录 |
+| [sync-performance-20261213.md](sync-performance-20261213.md) | 同步性能：当前 0.2.49+65 单条推送耗时、必须等待的操作、未做的受控试验与只读证据 |
+| [lesson-action-performance-20261218.md](lesson-action-performance-20261218.md) | 记课完成／取消记课卡顿：先回写界面再增量核算，帧耗时未测 |
 | [salary-rule-framework-prompts/](salary-rule-framework-prompts/README.md) | 计薪规则框架：按任务拆分的 AI 工作提示词（00 通用约束 + 01～17 任务） |
 | [salary-framework-01-inventory.md](salary-framework-01-inventory.md) | 计薪规则框架任务 01：现状盘点报告（旧算法、同步、实库快照、影响面、待确认问题） |
 | [salary-framework-02-sync-negotiation.md](salary-framework-02-sync-negotiation.md) | 计薪规则框架任务 02：同步结构协商、按版本裁剪、字段级合并、触发器重建、最低可同步版本开关 |

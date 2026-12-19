@@ -33,6 +33,13 @@ class MonthAgendaSnapshot {
   final List<CustomTask> customTasks;
 }
 
+bool _canEstimateSessionSalary(
+    TutoringClass? tutoringClass, int durationMinutes) {
+  if (tutoringClass == null || durationMinutes <= 0) return false;
+  return tutoringClass.gradeLevel.isNotEmpty ||
+      hasCustomHourlyRate(tutoringClass.customHourlyRate);
+}
+
 String resolveYearMonth({String? yearMonth, DateTime? anchor}) {
   if (yearMonth != null && RegExp(r'^\d{4}-\d{2}$').hasMatch(yearMonth)) {
     return yearMonth;
@@ -41,7 +48,7 @@ String resolveYearMonth({String? yearMonth, DateTime? anchor}) {
   return '${date.year}-${date.month.toString().padLeft(2, '0')}';
 }
 
-({int durationMinutes, double salaryAmount}) _metrics({
+({int durationMinutes, double? salaryAmount}) _metrics({
   required String startIso,
   required String endIso,
   required TutoringSession? session,
@@ -61,39 +68,27 @@ String resolveYearMonth({String? yearMonth, DateTime? anchor}) {
   if (durationMinutes <= 0) {
     durationMinutes = lessonType == 'trial' ? trialDurationMinutes : 60;
   }
-  double salaryAmount = 0;
-  if (completed && session != null) {
-    final record = recordBySessionId[session.id];
-    if (record != null) {
-      salaryAmount = effectiveRecordAmount(
-        record.calculatedAmount,
-        record.adjustedAmount,
-      );
-    } else if (tutoringClass != null && tutoringClass.gradeLevel.isNotEmpty) {
-      salaryAmount = _projectedSessionSalary(
-        session: session,
-        tutoringClass: tutoringClass,
-        lessonType: lessonType,
-        durationMinutes: durationMinutes,
-        lookup: lookup,
-        trialLookup: trialLookup,
-        institutions: institutions,
-        allSessions: allSessions,
-      );
-    }
-  } else if (tutoringClass != null &&
-      tutoringClass.gradeLevel.isNotEmpty &&
-      durationMinutes > 0) {
+  double? salaryAmount;
+  final pricingClass = tutoringClass;
+  final record = session == null ? null : recordBySessionId[session.id];
+  if (record != null && (completed || record.adjustedAmount != null)) {
+    salaryAmount = effectiveRecordAmount(
+      record.calculatedAmount,
+      record.adjustedAmount,
+    );
+  } else if (pricingClass != null &&
+      _canEstimateSessionSalary(pricingClass, durationMinutes) &&
+      (!completed || session != null)) {
     salaryAmount = _projectedSessionSalary(
       session: session,
-      tutoringClass: tutoringClass,
+      tutoringClass: pricingClass,
       lessonType: lessonType,
       durationMinutes: durationMinutes,
       lookup: lookup,
       trialLookup: trialLookup,
       institutions: institutions,
       allSessions: allSessions,
-      fallbackStartIso: startIso,
+      fallbackStartIso: completed ? null : startIso,
     );
   }
   return (durationMinutes: durationMinutes, salaryAmount: salaryAmount);
@@ -543,9 +538,8 @@ MonthAgenda buildMonthAgenda({
           typeLabel: task.typeLabel,
           taskTitle: task.title,
           taskColor: task.color,
-          completionStatus: task.status == CustomTaskStatus.done
-              ? 'completed'
-              : 'pending',
+          completionStatus:
+              task.status == CustomTaskStatus.done ? 'completed' : 'pending',
           salaryAmount: task.payableSalary > 0 ? task.payableSalary : null,
           className: task.notes.isEmpty ? null : task.notes,
           toggleable: true,

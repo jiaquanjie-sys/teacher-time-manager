@@ -42,7 +42,10 @@ void main() {
   });
   tearDown(() => db.dispose());
   TutoringClass student() => service.upsertStudent(
-      name: 'audit', subject: 'math', gradeLevel: 'senior_1');
+      name: 'audit',
+      subject: 'math',
+      gradeLevel: 'senior_1',
+      customHourlyRate: 80);
   test('independent sessions participate in conflict checks', () {
     final klass = student();
     service.recordSession(

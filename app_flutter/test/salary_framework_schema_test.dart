@@ -94,9 +94,9 @@ INSERT INTO t(v) VALUES ('keep');
     expect(db.select('SELECT version FROM schema_version').single['version'], 1);
   });
 
-  test('a fresh database reaches schema 58 and hides unreferenced seed institutions', () {
+  test('a fresh database reaches schema 66 and hides unreferenced seed institutions', () {
     final db = open();
-    expect(db.select('SELECT MAX(version) v FROM schema_version').single['v'], 58);
+    expect(db.select('SELECT MAX(version) v FROM schema_version').single['v'], 66);
     expect(columns(db, 'tutoring_sessions'), contains('occurrence_local_time'));
     for (final table in DataPackService.salaryFrameworkTables) {
       expect(columns(db, table), isNotEmpty, reason: table);
@@ -130,7 +130,7 @@ INSERT INTO tutoring_sessions(id,class_id,scheduled_at,status,created_at,updated
 INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('sr1','s1',180,'t');
 ''');
     final report = const MigrationRunner().run(db, scripts);
-    expect(report.appliedVersions, [50, 51, 52, 53, 54, 55, 56, 57, 58]);
+    expect(report.appliedVersions, [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66]);
     expect(
         db.select('SELECT id,calc_mode,user_visible FROM salary_institutions ORDER BY id')
             .map((r) => [r['id'], r['calc_mode'], r['user_visible']]),
@@ -285,7 +285,7 @@ INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('s
     final path = p.join(temp.path, 'full.ttmpack');
     final exported = DataPackService(source, clockIso: () => 't0')
         .exportToPath(path, const DataPackExportOptions(includeSkinFiles: false));
-    expect((jsonDecode(File(path).readAsStringSync()) as Map)['schemaVersion'],58,
+    expect((jsonDecode(File(path).readAsStringSync()) as Map)['schemaVersion'],63,
         reason:'数据包带上本机结构版本；旧包没有 salary_amount 时导入仍可写入，该列保持为空');
     for (final table in DataPackService.salaryFrameworkTables) {
       expect(exported.tableCounts[table], greaterThan(0), reason: table);
@@ -328,7 +328,8 @@ INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('s
     expect(merged.select('SELECT id FROM salary_ledger_entries'), hasLength(1));
     expect(accountState(merged), {'status': 'active',
       DataPackService.legacyImportKey: {'packSchemaVersion': 49, 'mode': 'merge', 'importedAt': 't1'}});
-    expect(merged.select("SELECT calc_mode FROM salary_institutions WHERE id='inst-x'").single['calc_mode'], 'legacy');
+    expect(merged.select("SELECT calc_mode FROM salary_institutions WHERE id='inst-x'").single['calc_mode'], 'rules',
+        reason: '已经转成规则模式的机构不能被旧包改回旧算法');
 
     // Replacing with it clears the framework tables it replaces and hands the data to the assistant.
     DataPackService(target, clockIso: () => 't2').importFromPath(oldPath);

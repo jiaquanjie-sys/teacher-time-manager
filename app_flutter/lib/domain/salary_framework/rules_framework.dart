@@ -19,31 +19,113 @@ abstract class OfficialRuleCache {
 
 OfficialRuleCache? officialRuleCache;
 
+/// 把主 isolate 已校验的官方规则文本带到后台 isolate。后台不能共享主 isolate 的缓存对象。
+class MemoryOfficialRuleCache extends OfficialRuleCache {
+  MemoryOfficialRuleCache(this.packages);
+
+  final Map<String, String> packages;
+
+  static String key(String packageId, String version, String contentHash) =>
+      '$packageId\u0000$version\u0000$contentHash';
+
+  @override
+  String? read(String packageId, String version, String contentHash) =>
+      packages[key(packageId, version, contentHash)];
+}
+
+Map<String, String> snapshotOfficialRulePackages(Database db) {
+  final cache = officialRuleCache;
+  if (cache == null) return {};
+  final out = <String, String>{};
+  void take(Map<String, Object?> row) {
+    if ('${row['package_source'] ?? ''}' != 'official') return;
+    final id = '${row['package_id'] ?? ''}';
+    final version = '${row['version'] ?? ''}';
+    final hash = '${row['content_hash'] ?? ''}';
+    if (id.isEmpty || version.isEmpty || hash.isEmpty) return;
+    final text = cache.read(id, version, hash);
+    if (text != null && text.isNotEmpty) {
+      out[MemoryOfficialRuleCache.key(id, version, hash)] = text;
+    }
+  }
+
+  try {
+    for (final row in db.select('SELECT * FROM institution_rule_revisions')) {
+      take(Map<String, Object?>.from(row));
+    }
+  } on SqliteException {
+    return out;
+  }
+  try {
+    for (final row in db.select('SELECT * FROM salary_group_rule_revisions')) {
+      take(Map<String, Object?>.from(row));
+    }
+  } on SqliteException {
+    // 旧库可能还没有计薪组规则表。
+  }
+  return out;
+}
+
+void installOfficialRuleSnapshot(Object? raw) {
+  if (raw is! Map) return;
+  officialRuleCache = MemoryOfficialRuleCache({
+    for (final entry in raw.entries)
+      if (entry.value is String) entry.key.toString(): entry.value as String,
+  });
+}
+
 /// 旧算法兼容期已结束（方案 15.6、D24），由工作台按服务器的迁移状态设置。之后仍为旧算法的机构
 /// 只能查看、不能记课，直到绑定规则包；没有设置时（旧服务器或尚未读取到状态）不限制。
 bool Function()? legacyCompatibilityEnded;
 
-/// 兼容期结束后，旧算法机构的已完成课次不能新增、修改或删除。
+/// 旧算法机构停止日常记课。无机构的有效自定义时薪仍可记课，不挂到 inst-default。
 void assertLegacyRecordingOpen(Database db, {required String classId, String? sessionId}) {
-  if (legacyCompatibilityEnded?.call() != true) return;
+  final sessionRows = db.select(
+    'SELECT institution_id FROM tutoring_sessions WHERE id = ?',
+    [sessionId ?? ''],
+  );
+  final sessionInstitution = sessionRows.isEmpty
+      ? ''
+      : ((sessionRows.first['institution_id'] as String?) ?? '').trim();
+  final classRows = db.select(
+    'SELECT institution_id, custom_hourly_rate FROM tutoring_classes WHERE id = ?',
+    [classId],
+  );
+  final classInstitution = classRows.isEmpty
+      ? ''
+      : ((classRows.first['institution_id'] as String?) ?? '').trim();
+  if (sessionInstitution.isEmpty && classInstitution.isEmpty && classRows.isNotEmpty) {
+    final raw = classRows.first['custom_hourly_rate'];
+    final rate = raw is num ? raw.toDouble() : double.tryParse('$raw');
+    if (rate != null && rate.isFinite && rate >= 0) return;
+  }
+  final institutionId = sessionInstitution.isNotEmpty
+      ? sessionInstitution
+      : classInstitution;
+  if (institutionId.isEmpty) return;
   final rows = db.select(
-      "SELECT i.calc_mode FROM salary_institutions i WHERE i.id = COALESCE("
-      "(SELECT NULLIF(institution_id, '') FROM tutoring_sessions WHERE id = ?), "
-      "(SELECT NULLIF(institution_id, '') FROM tutoring_classes WHERE id = ?), 'inst-default')",
-      [sessionId, classId]);
+      'SELECT calc_mode FROM salary_institutions WHERE id = ?',
+      [institutionId]);
   if (rows.isNotEmpty && rows.first['calc_mode'] == 'rules') return;
-  throw const AppException('旧算法兼容期已结束：该机构需要先绑定规则包（设置 → 计薪规则框架迁移助手），绑定前只能查看、不能记课');
+  throw const AppException('旧机构已停止日常记课和排课，请先把未记课程转到规则机构');
 }
 
 /// 规则模式（calc_mode = 'rules'）机构的受管范围。旧算法代码跳过这些学生与课次，
 /// 没有规则模式机构时为空，旧算法行为不变。
 class RulesScope {
-  const RulesScope(this.institutionIds, this.classIds, this.sessionIds);
-  static const empty = RulesScope({}, {}, {});
+  RulesScope(this.institutionIds, this.classIds, Set<String> sessionIds)
+      : _sessionIds = sessionIds,
+        _sessionLoader = null;
+  RulesScope._lazy(this.institutionIds, this.classIds, this._sessionLoader)
+      : _sessionIds = null;
+  static final empty = RulesScope({}, {}, {});
 
   final Set<String> institutionIds;
   final Set<String> classIds;
-  final Set<String> sessionIds;
+  Set<String>? _sessionIds;
+  final Set<String> Function()? _sessionLoader;
+  Set<String> get sessionIds =>
+      _sessionIds ??= _sessionLoader?.call() ?? <String>{};
   bool get isEmpty => institutionIds.isEmpty;
 
   static RulesScope of(Database db) {
@@ -58,14 +140,14 @@ class RulesScope {
       return empty;
     }
     if (institutions.isEmpty) return empty;
-    return RulesScope(
+    return RulesScope._lazy(
       institutions,
       {
         for (final r in db.select(
             "SELECT c.id FROM tutoring_classes c JOIN salary_institutions i ON i.id = c.institution_id WHERE i.calc_mode = 'rules'"))
           r['id'] as String
       },
-      {
+      () => {
         for (final r in db.select(
             "SELECT s.id FROM tutoring_sessions s LEFT JOIN tutoring_classes c ON c.id = s.class_id "
             "JOIN salary_institutions i ON i.id = COALESCE(NULLIF(s.institution_id, ''), c.institution_id) "
@@ -73,6 +155,75 @@ class RulesScope {
           r['id'] as String
       },
     );
+  }
+
+  static bool classUsesRules(Database db, String classId) {
+    try {
+      return db.select(
+        "SELECT 1 FROM tutoring_classes c JOIN salary_institutions i ON i.id = c.institution_id "
+        "WHERE c.id = ? AND i.calc_mode = 'rules' LIMIT 1",
+        [classId],
+      ).isNotEmpty;
+    } on SqliteException {
+      return false;
+    }
+  }
+
+  static bool sessionUsesRules(Database db, String sessionId) {
+    try {
+      return db.select(
+        "SELECT 1 FROM tutoring_sessions s "
+        "LEFT JOIN tutoring_classes c ON c.id = s.class_id "
+        "JOIN salary_institutions i ON i.id = COALESCE(NULLIF(s.institution_id, ''), c.institution_id) "
+        "WHERE s.id = ? AND i.calc_mode = 'rules' LIMIT 1",
+        [sessionId],
+      ).isNotEmpty;
+    } on SqliteException {
+      return false;
+    }
+  }
+
+  static bool hasLegacyPayroll(Database db) {
+    try {
+      final liveLegacy = db
+          .select(
+            "SELECT 1 FROM salary_institutions "
+            "WHERE IFNULL(calc_mode, '') != 'rules' "
+            "AND IFNULL(deletion_state, '') != 'completed' LIMIT 1",
+          )
+          .isNotEmpty;
+      if (liveLegacy &&
+          db
+              .select(
+                "SELECT 1 FROM tutoring_classes c "
+                "LEFT JOIN salary_institutions i ON i.id = c.institution_id "
+                "WHERE (c.institution_id IS NULL OR c.institution_id = '') "
+                "AND (c.custom_hourly_rate IS NULL) "
+                "AND IFNULL(c.is_active, 1) = 1 LIMIT 1",
+              )
+              .isNotEmpty) {
+        return true;
+      }
+      if (db
+          .select(
+            "SELECT 1 FROM tutoring_classes c "
+            "JOIN salary_institutions i ON i.id = c.institution_id "
+            "WHERE IFNULL(i.calc_mode, '') != 'rules' "
+            "AND IFNULL(i.deletion_state, '') != 'completed' LIMIT 1",
+          )
+          .isNotEmpty) {
+        return true;
+      }
+      return db.select(
+        "SELECT 1 FROM tutoring_sessions s "
+        "LEFT JOIN tutoring_classes c ON c.id = s.class_id "
+        "LEFT JOIN salary_institutions i ON i.id = COALESCE(NULLIF(s.institution_id, ''), c.institution_id) "
+        "WHERE i.id IS NOT NULL AND IFNULL(i.calc_mode, '') != 'rules' "
+        "AND IFNULL(i.deletion_state, '') != 'completed' LIMIT 1",
+      ).isNotEmpty;
+    } on SqliteException {
+      return true;
+    }
   }
 }
 
@@ -167,6 +318,122 @@ class SalaryProjection {
   final List<Map<String, Object?>> issues;
 }
 
+bool Function(Database db)? salaryComputeDeferred;
+SalaryState? Function(Database db)? salaryPublishedPreview;
+SalaryProjection? Function(Database db, String key)? salaryProjectionHit;
+void Function(
+  Database db,
+  List<Map<String, Object?>> pending,
+  Set<String> sessionIds,
+  String startDate,
+  String endDate,
+  String key,
+)? salaryProjectionMiss;
+List<SalaryRecord>? Function(Database db, List<SalaryRecord> legacy)?
+    salaryRecordsWithoutCompute;
+
+String salaryProjectionKey({
+  required List<Map<String, Object?>> pending,
+  required Set<String> sessionIds,
+  required String startDate,
+  required String endDate,
+}) {
+  final ids = sessionIds.toList()..sort();
+  final rows = [
+    for (final row in pending)
+      '${row['id']}|${row['scheduled_at']}|${row['duration_minutes']}|${row['lesson_type']}|${row['class_id']}|${row['institution_id']}',
+  ]..sort();
+  return '$startDate..$endDate#${ids.join(',')}#${rows.join(',')}';
+}
+
+SalaryProjection buildSalaryProjection({
+  required Map<String, Object?> sessionsState,
+  required SalaryState baseline,
+  required SalaryState projected,
+  required Set<String> locked,
+  required Set<String> sessionIds,
+  required String startDate,
+  required String endDate,
+  required List<Map<String, Object?>> pending,
+}) {
+  Map<String, int> totals(SalaryState result) {
+    final sums = <String, int>{};
+    void add(String key, int fen) => sums.update(key, (v) => v + fen, ifAbsent: () => fen);
+    for (final session in result.sessions) {
+      if (!sessionIds.contains(session['sessionId'])) continue;
+      for (final line in (session['lines'] as List).cast<Map<String, Object?>>()) {
+        if (line['replaced'] != true) {
+          add(session['institutionId'] as String, line['amountFen'] as int);
+        }
+      }
+    }
+    for (final period in result.periods) {
+      final date = period['start'] as String;
+      if (date.compareTo(startDate) < 0 || date.compareTo(endDate) >= 0) continue;
+      for (final line in (period['lines'] as List).cast<Map<String, Object?>>()) {
+        if (locked.contains('${period['scopeId']}\u0000${period['periodKey']}\u0000${line['lineId']}')) {
+          continue;
+        }
+        add(
+          period['scope'] == 'group' ? 'group:${period['scopeId']}' : period['scopeId'] as String,
+          line['amountFen'] as int,
+        );
+      }
+    }
+    for (final reward in result.redemptions) {
+      if (sessionIds.contains(reward['sessionId'])) {
+        add(reward['institutionId'] as String, reward['totalFen'] as int);
+      }
+    }
+    return sums;
+  }
+
+  final issues = <Map<String, Object?>>[
+    ...baseline.blocked.where((row) => sessionIds.contains(row['sessionId'])),
+    ...projected.blocked.where((row) => sessionIds.contains(row['sessionId'])),
+    ...baseline.problems,
+    ...projected.problems,
+    for (final id in projected.frozen)
+      if (pending.any((row) => row['id'] == id))
+        {
+          'sessionId': id,
+          'code': 'E_REVISION_MISSING',
+          'message': '待上课程没有适用的生效规则',
+        },
+  ];
+  final failed = <String>{};
+  var unknownFailure = false;
+  for (final issue in issues) {
+    final institution = issue['institutionId'];
+    if (institution is String) {
+      failed.add(institution);
+    } else {
+      final lesson = (sessionsState['sessions'] as List).cast<Map<String, Object?>>().where(
+        (row) => row['id'] == issue['sessionId'],
+      );
+      final institutionId = lesson.isEmpty ? null : lesson.first['institution_id'];
+      if (institutionId is String) {
+        failed.add(institutionId);
+      } else {
+        unknownFailure = true;
+      }
+    }
+  }
+  final before = totals(baseline);
+  final after = totals(projected);
+  return SalaryProjection(
+    {
+      for (final key in {...before.keys, ...after.keys})
+        if (!unknownFailure &&
+            !failed.contains(key) &&
+            !(issues.isNotEmpty && key.startsWith('group:')) &&
+            (after[key] ?? 0) != (before[key] ?? 0))
+          key: (after[key] ?? 0) - (before[key] ?? 0),
+    },
+    issues,
+  );
+}
+
 class RulesFramework {
   RulesFramework(this.db, {DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -221,6 +488,30 @@ class RulesFramework {
   List<Map<String, Object?>> _rows(String sql) =>
       [for (final r in db.select(sql)) Map<String, Object?>.of(r)];
 
+  List<Map<String, Object?>> _sessionRowsForRules() {
+    const columns =
+        'id, class_id, scheduled_at, actual_start, status, duration_minutes, lesson_type, notes, '
+        'completion_snapshot, trial_kind, institution_id, pricing_order_key, occurrence_timezone, '
+        'occurrence_local_date, occurrence_local_time';
+    final hasFrozen = db
+        .select('PRAGMA table_info(salary_records)')
+        .any((column) => column['name'] == 'legacy_frozen');
+    const rulesOnly =
+        "IFNULL((SELECT i.calc_mode FROM salary_institutions i "
+        "WHERE i.id = COALESCE(NULLIF(s.institution_id, ''), "
+        "(SELECT c.institution_id FROM tutoring_classes c WHERE c.id = s.class_id))), '') = 'rules'";
+    if (!hasFrozen) {
+      return _rows(
+        'SELECT $columns FROM tutoring_sessions s WHERE $rulesOnly',
+      );
+    }
+    return _rows(
+      'SELECT $columns FROM tutoring_sessions s '
+      'WHERE $rulesOnly '
+      'AND NOT EXISTS (SELECT 1 FROM salary_records r WHERE r.session_id = s.id AND IFNULL(r.legacy_frozen, 0) = 1)',
+    );
+  }
+
   Map<String, Object?> loadState() {
     final preferences = _rows('SELECT timezone FROM user_preferences LIMIT 1');
     return {
@@ -231,10 +522,7 @@ class RulesFramework {
           'SELECT id, institution_id, grade_level, custom_hourly_rate FROM tutoring_classes'),
       'gradeRates': _rows(
           'SELECT institution_id, grade_level, grade_label FROM salary_institution_grade_rates'),
-      'sessions': _rows(
-          'SELECT id, class_id, scheduled_at, actual_start, status, duration_minutes, lesson_type, notes, '
-          'completion_snapshot, trial_kind, institution_id, pricing_order_key, occurrence_timezone, '
-          'occurrence_local_date, occurrence_local_time FROM tutoring_sessions'),
+      'sessions': _sessionRowsForRules(),
       'revisions': _rows('SELECT * FROM institution_rule_revisions'),
       'events': _rows('SELECT * FROM institution_rule_effective_events'),
       'fieldValues': _rows('SELECT * FROM custom_field_values'),
@@ -250,6 +538,8 @@ class RulesFramework {
 
   /// 本机预览（与服务器使用同一核心与引擎，结果哈希可直接比对）。资料没变时复用上次结果。
   SalaryState preview() {
+    final hooked = salaryPublishedPreview?.call(db);
+    if (hooked != null) return hooked;
     final version = db.select('SELECT total_changes() AS n').first['n'] as int;
     final asOf = today;
     final cached = _cache[db];
@@ -271,6 +561,18 @@ class RulesFramework {
   SalaryProjection projectSalary(List<Map<String, Object?>> pending,
       Set<String> sessionIds, String startDate, String endDate) {
     if (pending.isEmpty) return const SalaryProjection({}, []);
+    if (salaryComputeDeferred?.call(db) == true) {
+      final key = salaryProjectionKey(
+        pending: pending,
+        sessionIds: sessionIds,
+        startDate: startDate,
+        endDate: endDate,
+      );
+      final hit = salaryProjectionHit?.call(db, key);
+      if (hit != null) return hit;
+      salaryProjectionMiss?.call(db, pending, sessionIds, startDate, endDate, key);
+      return const SalaryProjection({}, []);
+    }
     final state = loadState();
     final replacements = {for (final r in pending) r['id']: r};
     state['sessions'] = [
@@ -281,59 +583,18 @@ class RulesFramework {
     final projected = computeSalaryState(state, packageText: packageText, asOf: today);
     final locked = _rows("SELECT scope_id,period_key,line_id FROM salary_period_records WHERE status IN ('locked','settled')")
         .map((r) => '${r['scope_id']}\u0000${r['period_key']}\u0000${r['line_id']}').toSet();
-    Map<String,int> totals(SalaryState result) {
-      final sums = <String,int>{};
-      void add(String key, int fen) => sums.update(key,(v)=>v+fen,ifAbsent:()=>fen);
-      for (final s in result.sessions) {
-        if (!sessionIds.contains(s['sessionId'])) continue;
-        for (final l in (s['lines'] as List).cast<Map<String,Object?>>()) {
-          if (l['replaced'] != true) add(s['institutionId'] as String,l['amountFen'] as int);
-        }
-      }
-      for (final p in result.periods) {
-        final date = p['start'] as String;
-        if (date.compareTo(startDate)<0 || date.compareTo(endDate)>=0) continue;
-        for (final l in (p['lines'] as List).cast<Map<String,Object?>>()) {
-          if (locked.contains('${p['scopeId']}\u0000${p['periodKey']}\u0000${l['lineId']}')) continue;
-          add(p['scope']=='group' ? 'group:${p['scopeId']}' : p['scopeId'] as String,l['amountFen'] as int);
-        }
-      }
-      for (final r in result.redemptions) {
-        if (sessionIds.contains(r['sessionId'])) add(r['institutionId'] as String,r['totalFen'] as int);
-      }
-      return sums;
-    }
     final baseline = preview();
-    final issues = <Map<String, Object?>>[
-      ...baseline.blocked.where((r) => sessionIds.contains(r['sessionId'])),
-      ...projected.blocked.where((r) => sessionIds.contains(r['sessionId'])),
-      ...baseline.problems, ...projected.problems,
-      for (final id in projected.frozen)
-        if (pending.any((r) => r['id'] == id))
-          {'sessionId': id, 'code': 'E_REVISION_MISSING',
-           'message': '待上课程没有适用的生效规则'},
-    ];
-    final failed = <String>{};
-    var unknownFailure = false;
-    for (final issue in issues) {
-      final institution = issue['institutionId'];
-      if (institution is String) {
-        failed.add(institution);
-      } else {
-        final lesson = (state['sessions'] as List).cast<Map<String,Object?>>()
-            .where((r) => r['id'] == issue['sessionId']);
-        final institutionId = lesson.isEmpty ? null : lesson.first['institution_id'];
-        if (institutionId is String) { failed.add(institutionId); }
-        else { unknownFailure = true; }
-      }
-    }
     // 组奖励依赖成员机构，存在阻塞时不能把缺失课次当作零金额参与差额。
-    final before = totals(baseline);
-    final after = totals(projected);
-    return SalaryProjection({for (final key in {...before.keys,...after.keys})
-      if (!unknownFailure && !failed.contains(key) &&
-          !(issues.isNotEmpty && key.startsWith('group:')) &&
-          (after[key]??0)!=(before[key]??0)) key:(after[key]??0)-(before[key]??0)}, issues);
+    return buildSalaryProjection(
+      sessionsState: state,
+      baseline: baseline,
+      projected: projected,
+      locked: locked,
+      sessionIds: sessionIds,
+      startDate: startDate,
+      endDate: endDate,
+      pending: pending,
+    );
   }
 
   /// 服务器下发、尚待用户确认的调整建议（迁移 051 的同步表）。
@@ -358,8 +619,8 @@ class RulesFramework {
     };
   }
 
-  Map<String, RulesSessionSalary> sessionSalaries() {
-    final state = preview();
+  Map<String, RulesSessionSalary> sessionSalaries([SalaryState? computed]) {
+    final state = computed ?? preview();
     final active = activeEntries();
     // Group once: scanning the entire ledger per session is quadratic.
     final bySession = <String, List<Map<String, Object?>>>{};
@@ -484,7 +745,11 @@ class RulesFramework {
 
   /// 旧界面读取的薪资记录：没有规则模式机构时原样返回；否则规则计价的课次改用规则金额。
   static List<SalaryRecord> withRulesRecords(
-      Database db, List<SalaryRecord> legacy) {
+      Database db, List<SalaryRecord> legacy, {bool compute = true}) {
+    if (!compute) {
+      final replaced = salaryRecordsWithoutCompute?.call(db, legacy);
+      if (replaced != null) return replaced;
+    }
     final kept = keptSessionAmounts(db);
     final scoped = !RulesScope.of(db).isEmpty;
     if (!scoped && kept.isEmpty) return legacy;

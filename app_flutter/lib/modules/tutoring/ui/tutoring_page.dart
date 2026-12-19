@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/material.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
@@ -15,7 +17,8 @@ import 'package:teacher_time_manager/domain/models/lesson_feedback.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/salary_framework/custom_fields.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
-import 'package:teacher_time_manager/domain/salary_framework/rules_settlement.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/agenda_conflict_policy.dart';
 import 'package:teacher_time_manager/domain/services/grade_salary.dart';
@@ -26,7 +29,6 @@ import 'package:teacher_time_manager/domain/services/semester_calendar.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
-import 'package:teacher_time_manager/domain/services/lesson_server_commit.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
 import 'package:teacher_time_manager/modules/settings/ui/license_panel.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
@@ -37,6 +39,28 @@ import 'package:teacher_time_manager/modules/tutoring/ui/lesson_feedback_dialog.
 import 'package:teacher_time_manager/modules/tutoring/ui/rules_institution_dialogs.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/student_profile_fields.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/trial_conversion_prompt.dart';
+
+class _TutoringPageData {
+  const _TutoringPageData({
+    required this.students,
+    required this.institutions,
+    required this.selectedClassId,
+    required this.schedules,
+    required this.sessions,
+    required this.classlessTrials,
+    required this.monthSummary,
+    required this.lessonFields,
+  });
+
+  final List<TutoringClass> students;
+  final List<SalaryInstitution> institutions;
+  final String? selectedClassId;
+  final List<TutoringSchedule> schedules;
+  final List<TutoringSession> sessions;
+  final List<TutoringSession> classlessTrials;
+  final MonthSalarySummary monthSummary;
+  final bool lessonFields;
+}
 
 class TutoringPage extends StatefulWidget {
   const TutoringPage({
@@ -72,6 +96,7 @@ class _TutoringPageState extends State<TutoringPage> {
   List<SalaryInstitution> _institutions = const [];
   List<TutoringSchedule> _schedules = const [];
   List<TutoringSession> _sessions = const [];
+  List<TutoringSession> _classlessTrials = const [];
   MonthSalarySummary? _monthSummary;
   bool _lessonFields = false;
 
@@ -102,42 +127,37 @@ class _TutoringPageState extends State<TutoringPage> {
   }
 
   Future<void> _reload() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (_students.isEmpty && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final students = _service.listActiveStudents();
-      final institutions = RulesInstitutionService.pickableInstitutions(_repo);
-      final selected = _selectedClassId != null &&
-              students.any((item) => item.id == _selectedClassId)
-          ? _selectedClassId
-          : null;
-      if (selected != _selectedClassId) {
-        _setSelectedClassId(selected);
+      ClientPayroll.bind(widget.database);
+      final payroll = SalaryComputeCoordinator.of(widget.database);
+      if (!payroll.ledgerReady(widget.database)) {
+        payroll.requestLedger(widget.database);
       }
-      final schedules = selected == null
-          ? <TutoringSchedule>[]
-          : _repo.listSchedules(classId: selected);
-      final sessions = selected == null
-          ? <TutoringSession>[]
-          : _repo.listSessions(classId: selected);
-      final month = _service.loadMonthSummary();
-      final fieldService = CustomFieldService(widget.database);
-      final lessonFields = selected != null &&
-          fieldService.supported &&
-          fieldService
-              .declsFor(students.firstWhere((s) => s.id == selected).institutionId, 'lesson')
-              .isNotEmpty;
+      final loaded = runZoned(
+        _readTutoringPage,
+        zoneValues: {salaryDeferZoneKey: true},
+      );
+      if (!payroll.ledgerReady(widget.database)) {
+        unawaited(payroll.ensureBaseline(widget.database).then((_) {
+          if (mounted) unawaited(_reload());
+        }));
+      }
       if (!mounted) return;
       setState(() {
-        _students = students;
-        _institutions = institutions;
-        _selectedClassId = selected;
-        _schedules = schedules;
-        _sessions = sessions;
-        _monthSummary = month;
-        _lessonFields = lessonFields;
+        _students = loaded.students;
+        _institutions = loaded.institutions;
+        _selectedClassId = loaded.selectedClassId;
+        _schedules = loaded.schedules;
+        _sessions = loaded.sessions;
+        _classlessTrials = loaded.classlessTrials;
+        _monthSummary = loaded.monthSummary;
+        _lessonFields = loaded.lessonFields;
         _loading = false;
       });
     } catch (error) {
@@ -147,6 +167,46 @@ class _TutoringPageState extends State<TutoringPage> {
         _error = userErrorMessage(error);
       });
     }
+  }
+
+  _TutoringPageData _readTutoringPage() {
+    final students = _service.listActiveStudents();
+    final institutions = RulesInstitutionService.pickableInstitutions(_repo);
+    final selected = _selectedClassId != null &&
+            students.any((item) => item.id == _selectedClassId)
+        ? _selectedClassId
+        : null;
+    if (selected != _selectedClassId) {
+      _setSelectedClassId(selected);
+    }
+    final schedules = selected == null
+        ? <TutoringSchedule>[]
+        : _repo.listSchedules(classId: selected);
+    final sessions = selected == null
+        ? <TutoringSession>[]
+        : _repo.listSessions(classId: selected);
+    final classlessTrials = _repo
+        .listSessions()
+        .where((item) =>
+            item.lessonType == LessonType.trial && item.classId.isEmpty)
+        .toList();
+    final month = _service.loadMonthSummary();
+    final fieldService = CustomFieldService(widget.database);
+    final lessonFields = selected != null &&
+        fieldService.supported &&
+        fieldService
+            .declsFor(students.firstWhere((s) => s.id == selected).institutionId, 'lesson')
+            .isNotEmpty;
+    return _TutoringPageData(
+      students: students,
+      institutions: institutions,
+      selectedClassId: selected,
+      schedules: schedules,
+      sessions: sessions,
+      classlessTrials: classlessTrials,
+      monthSummary: month,
+      lessonFields: lessonFields,
+    );
   }
 
   Future<void> _openFeedback(TutoringSession session) async {
@@ -203,7 +263,6 @@ class _TutoringPageState extends State<TutoringPage> {
   }
 
   Future<void> _openStudentForm({TutoringClass? existing}) async {
-    if (existing == null && !await ensureCanAddStudent(context, widget.database)) return;
     if (!mounted) return;
     final institutions = existing == null
         ? RulesInstitutionService.usableForNewStudents(_service.repo)
@@ -394,6 +453,7 @@ class _TutoringPageState extends State<TutoringPage> {
                 subject: result.subject ?? '',
                 gradeLevel: result.gradeLevel!,
                 institutionId: result.institutionId,
+                customHourlyRate: result.customHourlyRate,
               )
               .id;
       _setSelectedClassId(classId);
@@ -455,10 +515,6 @@ class _TutoringPageState extends State<TutoringPage> {
     if (!mounted || result == null) return;
     TutoringSession? session;
     try {
-      final store = CloudAccountScope.syncOf(context);
-      if (store != null && store.generation != null && store.hasOpenBatch) {
-        throw const AppException('已有同步正在提交，请稍后再记课');
-      }
       session = _service.recordSession(
         noShow: noShow,
         classId: student.id,
@@ -472,25 +528,12 @@ class _TutoringPageState extends State<TutoringPage> {
       if (result.fields != null) {
         CustomFieldService(widget.database).save('lesson', session.id, result.fields!);
       }
-      final client = CloudAccountScope.clientOf(context);
-      if (client != null && store != null) {
-        _showToast('提交中…');
-        await LessonServerCommit.confirm(
-            client: client, store: store, sessionId: session.id);
-      }
+      ClientPayroll.schedule(widget.database);
       _showToast(noShow ? '已记录鸽子课（学生未出勤）' : '已记课');
       await _reload();
       if (!noShow) await _offerFeedback(session);
-    } on LessonAmountPending catch (error) {
-      _showToast(error.message);
-      await _reload();
     } catch (error) {
-      final message = userErrorMessage(error);
-      if (session != null &&
-          (message.contains('没有保存') || message.contains('无法连接'))) {
-        AgendaRepository(widget.database).deleteSessionPermanently(session.id);
-      }
-      _showToast(message);
+      _showToast(userErrorMessage(error));
     }
   }
 
@@ -641,6 +684,41 @@ class _TutoringPageState extends State<TutoringPage> {
                         ),
                       ],
                     ),
+                    if (_classlessTrials.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text('无班级试听', style: Theme.of(context).textTheme.titleMedium),
+                      for (final session in _classlessTrials)
+                        ListTile(
+                          title: Text(session.notes.isEmpty ? '试听 ${session.id}' : session.notes),
+                          subtitle: Text('${session.scheduledAt} · ${session.status.name}'),
+                          trailing: !_writesAllowed
+                              ? null
+                              : switch (session.status) {
+                                  TutoringSessionStatus.scheduled ||
+                                  TutoringSessionStatus.rescheduled =>
+                                    TextButton(
+                                      onPressed: () async {
+                                        _service.commands.markTrialCompleted(session.id);
+                                        ClientPayroll.schedule(widget.database);
+                                        _showToast('试听已记课');
+                                        await _reload();
+                                      },
+                                      child: const Text('记课'),
+                                    ),
+                                  TutoringSessionStatus.completed => TextButton(
+                                      onPressed: () async {
+                                        _service.commands.cancelTrialCompleted(session.id);
+                                        ClientPayroll.schedule(widget.database);
+                                        _showToast('已撤销试听记课');
+                                        await _reload();
+                                      },
+                                      child: const Text('更正'),
+                                    ),
+                                  TutoringSessionStatus.cancelled =>
+                                    const Text('已取消'),
+                                },
+                        ),
+                    ],
                     const SizedBox(height: 16),
                     _SelectedStudentCard(
                       student: _selected,
@@ -690,44 +768,16 @@ class _TutoringPageState extends State<TutoringPage> {
                         } else {
                           _service.commands.cancelOrphanCompleted(session.id);
                         }
+                        ClientPayroll.schedule(widget.database);
                         _showToast('已取消记课');
                         await _reload();
                       }
                           : (_) {},
                       onMarkTrialComplete: _writesAllowed
                           ? (session) async {
-                        final store = CloudAccountScope.syncOf(context);
-                        if (store != null &&
-                            store.generation != null &&
-                            store.hasOpenBatch) {
-                          _showToast('已有同步正在提交，请稍后再记课');
-                          return;
-                        }
                         final completed =
                             _service.commands.markTrialCompleted(session.id);
-                        try {
-                          final client = CloudAccountScope.clientOf(context);
-                          if (client != null && store != null) {
-                            _showToast('提交中…');
-                            await LessonServerCommit.confirm(
-                                client: client,
-                                store: store,
-                                sessionId: completed.id);
-                          }
-                        } on LessonAmountPending catch (error) {
-                          _showToast(error.message);
-                          await _reload();
-                          return;
-                        } catch (error) {
-                          final message = userErrorMessage(error);
-                          if (message.contains('没有保存') ||
-                              message.contains('无法连接')) {
-                            _service.commands.cancelTrialCompleted(completed.id);
-                          }
-                          _showToast(message);
-                          await _reload();
-                          return;
-                        }
+                        ClientPayroll.schedule(widget.database);
                         _showToast('试听已记课');
                         await _reload();
                         if (!mounted) return;
@@ -762,28 +812,34 @@ class _TutoringPageState extends State<TutoringPage> {
                       _MonthSummaryCard(
                         database: widget.database,
                         summary: _monthSummary!,
+                        payrollPending: CloudAccountScope.syncOf(context)?.payrollPrimary == false,
+                        onSealMonth: _writesAllowed
+                            ? () async {
+                          final store = CloudAccountScope.syncOf(context);
+                          if (store != null && !store.payrollPrimary) {
+                            _showToast('待主设备计薪');
+                            return;
+                          }
+                          final count = await ClientPayroll.sealWhenReady(widget.database);
+                          _showToast(count == 0 ? '没有到期待确认发放的账期' : '已确认发放并封账');
+                          await _reload();
+                        }
+                            : null,
                         onSettle: _writesAllowed
                             ? (recordId) async {
                           try {
-                            if (recordId.startsWith(rulesRedemptionRecordPrefix)) {
-                              final cloud = CloudAccountScope.clientOf(context);
-                              if (cloud == null) {
-                                throw const AppException('按规则计薪的奖励兑现须联网由服务器复算后结算');
+                            if (recordId.startsWith(rulesRedemptionRecordPrefix) ||
+                                recordId.startsWith('rules:')) {
+                              final store = CloudAccountScope.syncOf(context);
+                              if (store != null && !store.payrollPrimary) {
+                                _showToast('待主设备计薪');
+                                return;
                               }
-                              await RulesSettlementClient(cloud)
-                                  .settleRedemption(recordId.substring(rulesRedemptionRecordPrefix.length));
-                              _showToast('服务器已复算并结算，同步后显示');
-                              await _reload();
-                              return;
-                            }
-                            if (recordId.startsWith('rules:')) {
-                              final cloud = CloudAccountScope.clientOf(context);
-                              if (cloud == null) {
-                                throw const AppException('按规则计薪的课次须联网由服务器复算后结算');
-                              }
-                              await RulesSettlementClient(cloud)
-                                  .settleSession(recordId.substring('rules:'.length));
-                              _showToast('服务器已复算并结算，同步后显示');
+                              final sourceId = recordId.startsWith('rules:')
+                                  ? recordId.substring('rules:'.length)
+                                  : recordId.substring(rulesRedemptionRecordPrefix.length);
+                              await ClientPayroll.settleWhenReady(widget.database, sourceId);
+                              _showToast('已在本机记入账本，稍后同步');
                               await _reload();
                               return;
                             }
@@ -1803,11 +1859,15 @@ class _MonthSummaryCard extends StatelessWidget {
     required this.database,
     required this.summary,
     required this.onSettle,
+    required this.payrollPending,
+    required this.onSealMonth,
   });
 
   final Database database;
   final MonthSalarySummary summary;
   final ValueChanged<String> onSettle;
+  final bool payrollPending;
+  final VoidCallback? onSealMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -1819,6 +1879,16 @@ class _MonthSummaryCard extends StatelessWidget {
           children: [
             Text('本月汇总（${summary.yearMonth}）',
                 style: Theme.of(context).textTheme.titleMedium),
+            if (payrollPending)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('待主设备计薪'),
+              ),
+            if (onSealMonth != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(onPressed: onSealMonth, child: const Text('确认上月已发放并封账')),
+              ),
             const SizedBox(height: 8),
             Text(
               '已上课时 ${summary.completedHours}h · ${summary.sessionCount} 次\n'
@@ -1936,6 +2006,7 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
   late final TextEditingController _subject;
   late final TextEditingController _customRate;
   late String _institutionId;
+  var _newCustomInstitutionId = '';
   late String _gradeLevel;
   var _pricingMode = 'grade';
   late StudentProfileValues _profile;
@@ -2028,16 +2099,14 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   _rebuildFields();
                 }),
               ),
-              if ((widget.existing == null || _pricingMode == 'grade') &&
-                  widget.institutions.isEmpty) ...[
+              if (_pricingMode == 'grade' && widget.institutions.isEmpty) ...[
                 const SizedBox(height: 8),
                 const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(newStudentNeedsRulesInstitutionMessage),
                 ),
               ],
-              if ((widget.existing == null || _pricingMode == 'grade') &&
-                  widget.institutions.isNotEmpty) ...[
+              if (_pricingMode == 'grade' && widget.institutions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: widget.institutions
@@ -2098,9 +2167,36 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   decoration: const InputDecoration(
                     labelText: '自定义单价（元/时）',
                     border: OutlineInputBorder(),
+                    helperText: '可以不选机构。留空、非数字、负数都不能保存。',
                   ),
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                 ),
+                if (widget.existing == null && widget.institutions.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: widget.institutions
+                            .any((item) => item.id == _newCustomInstitutionId)
+                        ? _newCustomInstitutionId
+                        : '',
+                    decoration: const InputDecoration(
+                      labelText: '机构（可选）',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('不选择机构')),
+                      for (final item in widget.institutions)
+                        DropdownMenuItem(
+                          value: item.id,
+                          child: Text(formatInstitutionLabel(item)),
+                        ),
+                    ],
+                    onChanged: (value) => setState(
+                      () => _newCustomInstitutionId = value ?? '',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: gradeLevelLabels.containsKey(_gradeLevel)
@@ -2148,18 +2244,36 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   content: Text(userErrorMessage(error))));
               return;
             }
+            double? customHourlyRate;
+            if (_pricingMode == 'custom') {
+              final parsed = parseCustomHourlyRateText(_customRate.text);
+              if (parsed.error != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(parsed.error!)),
+                );
+                return;
+              }
+              customHourlyRate = parsed.value;
+            }
+            final String? institutionId;
+            if (_pricingMode == 'custom') {
+              // 编辑时不传机构，服务层保留原来的空归属或已有机构。
+              institutionId = widget.existing != null ||
+                      _newCustomInstitutionId.trim().isEmpty
+                  ? null
+                  : _newCustomInstitutionId.trim();
+            } else {
+              institutionId =
+                  _institutionId.trim().isEmpty ? null : _institutionId.trim();
+            }
             Navigator.pop(
               context,
               _StudentFormResult(
                 name: _name.text,
                 subject: _subject.text,
                 gradeLevel: _gradeLevel,
-                institutionId: widget.existing == null || _pricingMode == 'grade'
-                    ? _institutionId
-                    : null,
-                customHourlyRate: _pricingMode == 'custom'
-                    ? double.tryParse(_customRate.text.trim())
-                    : null,
+                institutionId: institutionId,
+                customHourlyRate: customHourlyRate,
                 profile: _profile,
                 fields: fields,
               ),
@@ -2367,6 +2481,7 @@ class _QuickLessonResult {
     this.subject,
     this.gradeLevel,
     this.institutionId,
+    this.customHourlyRate,
     required this.startTime,
     required this.endTime,
     required this.effectiveFrom,
@@ -2378,7 +2493,7 @@ class _QuickLessonResult {
   final String? subject;
   final String? gradeLevel;
   final String? institutionId;
-  final double? customHourlyRate = null;
+  final double? customHourlyRate;
   final String startTime;
   final String endTime;
   final String effectiveFrom;
@@ -2407,6 +2522,7 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
   String? _existingClassId;
   final _name = TextEditingController();
   final _subject = TextEditingController();
+  final _customRate = TextEditingController();
   late var _institutionId = _preferredInstitutionId(widget.newStudentInstitutions);
   var _gradeLevel = 'senior_1';
   late String _start;
@@ -2431,14 +2547,26 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
   void dispose() {
     _name.dispose();
     _subject.dispose();
+    _customRate.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final end = addMinutesToHhmm(_start, _durationMinutes);
-    final grades =
+    final institutionGrades =
         gradeOptionsForInstitution(_institutionId, widget.institutions);
+    final grades = institutionGrades.isNotEmpty
+        ? institutionGrades
+        : [
+            for (final entry in gradeLevelLabels.entries)
+              (
+                value: entry.key,
+                label: entry.value,
+                hourlyRate: 0.0,
+                trialRate: 0.0,
+              ),
+          ];
     final presetInstitutionId = _mode == 'existing'
         ? widget.students
             .where((item) => item.id == _existingClassId)
@@ -2501,12 +2629,23 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
                       labelText: '科目', border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 8),
-                if (widget.newStudentInstitutions.isEmpty)
+                if (widget.newStudentInstitutions.isEmpty) ...[
                   const Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(newStudentNeedsRulesInstitutionMessage),
-                  )
-                else
+                    child: Text('还没有机构时，请填写自定义时薪后再排课。'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _customRate,
+                    decoration: const InputDecoration(
+                      labelText: '自定义单价（元/时）',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                  ),
+                ] else
                   DropdownButtonFormField<String>(
                     value: widget.newStudentInstitutions
                             .any((item) => item.id == _institutionId)
@@ -2588,11 +2727,15 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
             onPressed: () => Navigator.pop(context), child: const Text('取消')),
         FilledButton(
           onPressed: () async {
-            if (_mode == 'new' && widget.newStudentInstitutions.isEmpty) {
-              await ensureCanAddStudent(context, widget.database);
-              return;
-            }
             try {
+              double? customHourlyRate;
+              if (_mode == 'new' && widget.newStudentInstitutions.isEmpty) {
+                final parsed = parseCustomHourlyRateText(_customRate.text);
+                if (parsed.error != null) {
+                  throw AppException(parsed.error!);
+                }
+                customHourlyRate = parsed.value;
+              }
               final start = requireValidHhmm(_start);
               final from = requireValidDateOnly(_from);
               if (!context.mounted) return;
@@ -2604,7 +2747,11 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
                   studentName: _mode == 'new' ? _name.text : null,
                   subject: _mode == 'new' ? _subject.text : null,
                   gradeLevel: _mode == 'new' ? _gradeLevel : null,
-                  institutionId: _mode == 'new' ? _institutionId : null,
+                  institutionId: _mode == 'new' &&
+                          widget.newStudentInstitutions.isNotEmpty
+                      ? _institutionId
+                      : null,
+                  customHourlyRate: customHourlyRate,
                   startTime: start,
                   endTime: addMinutesToHhmm(start, _durationMinutes),
                   effectiveFrom: from,

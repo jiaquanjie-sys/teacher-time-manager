@@ -417,6 +417,7 @@ class RuleRollbackService {
     required List<RollbackItem> items,
     required String operationId,
   }) {
+    throw const AppException('旧机构已退出，不能回退到旧算法');
     final scope = RuleRollbackService.scope(copy);
     final selected = {for (final id in institutions) id: scope.byId(id) ?? (throw AppException('机构 $id 不能回退'))};
     final closure = scope.closeOver(institutions);

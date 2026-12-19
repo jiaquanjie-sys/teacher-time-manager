@@ -677,16 +677,16 @@ class _ShareImportDialogState extends State<_ShareImportDialog> {
     setState(() => _error = null);
     final target = _targetWithParams();
     if (target == null) return;
-    final client = widget.ui.client?.client;
-    if (client == null || client.token == null) {
+    final shareClient = widget.ui.client;
+    if (shareClient == null || shareClient.client.token == null) {
       setState(() => _error = '请登录并联网后再新建机构，机构编号由服务器分配');
       return;
     }
     try {
-      final assigned = await client.request('POST', '/v1/institution-codes', {
-        'requestId': 'share-${_share?.code ?? _name.text}-${_name.text.hashCode}',
-        'name': _name.text.trim(),
-      });
+      final assigned = await shareClient.assignInstitutionCode(
+        requestId: 'share-${_share?.code ?? _name.text}-${_name.text.hashCode}',
+        name: _name.text.trim(),
+      );
       if (!mounted) return;
       _service.createInstitution(
           id: assigned['instanceId'] as String,

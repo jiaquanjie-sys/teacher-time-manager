@@ -1,3 +1,3 @@
 ﻿// Generated from pubspec.yaml.
-const updateBuild = 63;
-const updateVersion = '0.2.47';
+const updateBuild = 67;
+const updateVersion = '0.2.51';

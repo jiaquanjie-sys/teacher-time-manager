@@ -118,18 +118,14 @@ test('migration switch: compare-and-set, one open operation per account, idempot
     assert.equal(wrongOp.status, 400);
     const committed = await h.call('/v2/rule-migration/commit', 'POST', commitBody, token);
     assert.equal(committed.status, 200, JSON.stringify(committed.body));
-    assert.equal(committed.body.salary.status, 'confirmed');
+    assert.equal(committed.body.salary.status, 'pending_primary');
     const confirmedState = committed.body.records.find(r => r.table === 'rule_migration_state').row;
     assert.equal(confirmedState.server_revision, committed.body.revision);
 
     const stored = table => h.service.db.prepare('SELECT payload FROM sync_records WHERE user_id=? AND table_name=? AND payload IS NOT NULL').all(userId, table).map(r => JSON.parse(r.payload));
-    const obligations = stored('salary_obligations');
-    assert.equal(obligations.length, 1);
-    // 学生当前是高二，权益按种子中 2026-11-01 的快照（高一）与修订 r1 计价（D38、D42）。
-    assert.deepEqual([obligations[0].id, obligations[0].revision_id, JSON.parse(obligations[0].pricing_context).grade.key],
-      ['signup_reward:conv:trial1', 'r1', 'senior_1']);
+    assert.equal(stored('salary_obligations').length, 0);
     const ledgerCount = stored('salary_ledger_entries').length;
-    assert.ok(stored('salary_ledger_entries').some(e => e.source_type === 'obligation'), '下一节正式课兑现了迁移来的奖励');
+    assert.equal(ledgerCount, 0);
 
     // 断线重试：同一操作、同一内容返回同一回执，不重复记账；内容不同拒绝。
     const replay = await h.call('/v2/rule-migration/commit', 'POST', commitBody, token);

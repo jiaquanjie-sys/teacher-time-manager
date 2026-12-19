@@ -175,7 +175,7 @@ function adjustedPeriodFen(ledger, lockedRow) {
  * 计算账本写入：未结算且所在期间未锁定的明细自动「等额冲销 + 重记」；已结算或已锁定的明细不改，
  * 只生成待确认的调整建议（D29）。返回 `{writes: [{table,row}], suggestions, nextLockDue}`。
  */
-export function planLedger({desired, existing, now, today, revision, legacyScopes = new Set(), keptSessions = new Set()}) {
+export function planLedger({desired, existing, now, today, revision, legacyScopes = new Set(), keptSessions = new Set(), settleSessionIds = new Set()}) {
   const writes = [];
   const suggestions = [];
   const stamp = new Date(now).toISOString();
@@ -192,9 +192,14 @@ export function planLedger({desired, existing, now, today, revision, legacyScope
   const reverse = (key, e, reason) => writes.push({table: 'salary_ledger_entries', row: entry(key, {source_type: e.source_type, source_id: e.source_id,
     scope_id: e.scope_id, period_key: e.period_key, line_id: e.line_id, entry_kind: 'reversal', amount_fen: -e.amount_fen, revision_id: e.revision_id,
     reverses_entry_id: e.id, reason})});
-  const record = (key, w) => writes.push({table: 'salary_ledger_entries', row: entry(key, {source_type: w.sourceType, source_id: w.sourceId,
-    scope_id: w.scopeId, period_key: w.periodKey, line_id: w.lineId, entry_kind: entryKind(w.kind), amount_fen: w.amountFen, revision_id: w.revisionId,
-    reason: w.kind === 'base' ? '' : '规则明细', calculation_hash: w.calculationHash, output_hash: w.outputHash})});
+  const settleNow = w => w.sourceType === 'session' && settleSessionIds.has(w.sourceId);
+  const record = (key, w) => {
+    const settleLesson = settleNow(w);
+    writes.push({table: 'salary_ledger_entries', row: entry(key, {source_type: w.sourceType, source_id: w.sourceId,
+      scope_id: w.scopeId, period_key: w.periodKey, line_id: w.lineId, entry_kind: entryKind(w.kind), amount_fen: w.amountFen, revision_id: w.revisionId,
+      reason: w.kind === 'base' ? '' : '规则明细', calculation_hash: w.calculationHash, output_hash: w.outputHash,
+      status: settleLesson ? 'settled' : 'confirmed', settled_at: settleLesson ? stamp : null})});
+  };
   const suggest = (kind, key, e, w, reason) => suggestions.push({id: `${kind}:${key.replaceAll('\u0000', ':')}:${e?.id ?? 'new'}:${w?.outputHash ?? 'none'}`,
     source_type: e?.source_type ?? w.sourceType, source_id: e?.source_id ?? w.sourceId, scope_id: e?.scope_id ?? w.scopeId ?? '',
     period_key: e?.period_key ?? w?.periodKey ?? null, line_id: e?.line_id ?? w.lineId, entry_id: e?.id ?? null,
@@ -207,7 +212,12 @@ export function planLedger({desired, existing, now, today, revision, legacyScope
       else record(key, w);
       continue;
     }
-    if (e.amount_fen === w.amountFen && e.output_hash === w.outputHash && e.revision_id === w.revisionId) continue;
+    if (e.amount_fen === w.amountFen && e.output_hash === w.outputHash && e.revision_id === w.revisionId) {
+      if (settleNow(w) && e.status !== 'settled') {
+        writes.push({table: 'salary_ledger_entries', row: {...e, status: 'settled', settled_at: stamp}});
+      }
+      continue;
+    }
     if (frozen(e)) {
       if (e.amount_fen !== w.amountFen) suggest('replace', key, e, w, e.status === 'settled' ? '已结算记录的源数据已变化' : '期间已锁定后源数据已变化');
       continue;
@@ -224,6 +234,10 @@ export function planLedger({desired, existing, now, today, revision, legacyScope
     const rolledBack = e.calculation_scope !== 'group' && legacyScopes.has(e.scope_id);
     const keptBeforeEffective = e.source_type === 'session' && keptSessions.has(e.source_id) && frozenSessions.has(e.source_id);
     if (frozen(e)) {
+      if (e.source_type === 'session' && e.status === 'settled' && !rolledBack && !keptBeforeEffective) {
+        reverse(key, e, '撤销记课后冲销已结算金额');
+        continue;
+      }
       if (!rolledBack && !keptBeforeEffective) suggest('reverse', key, e, null, e.status === 'settled' ? '已结算记录对应的课次或权益已不存在' : '期间已锁定后课次或权益已不存在');
       continue;
     }
@@ -363,7 +377,7 @@ export const openSuggestions = (db, userId) => db.prepare(`SELECT payload FROM s
  * 在调用方事务内复算账号并写入服务器来源的同步记录。`commit(records, extra)` 由 record-sync 提供，
  * 返回新的资料修订号。超出按账号限流时只记待复算，下一次同步再算，源数据照常接收。
  */
-export function recomputeSalary(db, userId, {now, commit, engine = requestEngine, limiter = defaultLimiter, force = false}) {
+export function recomputeSalary(db, userId, {now, commit, engine = requestEngine, limiter = defaultLimiter, force = false, settleSessionIds = new Set()}) {
   if (!accountUsesRules(db, userId)) return null;
   const {state, existing, userPackages, keptSessions} = loadSalaryAccount(db, userId);
   const cost = Math.min(120, 1 + Math.floor(state.sessions.length / 200));
@@ -377,7 +391,7 @@ export function recomputeSalary(db, userId, {now, commit, engine = requestEngine
   const today = accountToday(state, now);
   const desired = computeSalaryState(state, {engine, packageText: packageResolver(db, userPackages, engine), asOf: today});
   const legacyScopes = new Set(state.institutions.filter(i => i.calc_mode !== 'rules').map(i => i.id));
-  const plan = planLedger({desired, existing, now, today, revision: null, legacyScopes, keptSessions});
+  const plan = planLedger({desired, existing, now, today, revision: null, legacyScopes, keptSessions, settleSessionIds});
   return applyPlan(db, userId, {desired, plan, existing, now, commit});
 }
 

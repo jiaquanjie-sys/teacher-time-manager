@@ -67,7 +67,6 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   AppSection _section = AppSection.home;
-  late String? _activeSemesterName = widget.bootstrap.activeSemesterName;
   late final LicenseService _license;
   late final CurriculumService _curriculum;
   late final NotificationService _notifications;
@@ -221,9 +220,6 @@ class _AppShellState extends State<AppShell> {
       AppSection.stats => StatsPage(database: db),
       AppSection.settings => SettingsPage(
           database: db,
-          onActiveSemesterChanged: (name) {
-            setState(() => _activeSemesterName = name);
-          },
           onPreferencesSaved: () {
             setState(() => _homeReloadToken++);
           },
@@ -356,11 +352,6 @@ class _AppShellState extends State<AppShell> {
                                             ),
                                           ),
                                         Expanded(child: _bodyFor(_section)),
-                                        _StatusBar(
-                                          bootstrap: widget.bootstrap,
-                                          activeSemesterName:
-                                              _activeSemesterName,
-                                        ),
                                       ],
                                     ),
                                   ),
@@ -380,31 +371,3 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-class _StatusBar extends StatelessWidget {
-  const _StatusBar({
-    required this.bootstrap,
-    required this.activeSemesterName,
-  });
-
-  final BootstrapSuccess bootstrap;
-  final String? activeSemesterName;
-
-  @override
-  Widget build(BuildContext context) {
-    final semester = activeSemesterName ?? '尚未设置活动学期';
-    final appearance = AppearanceScope.resolvedOf(context);
-    final ink = readableInkOn(appearance.cardColor);
-    return Material(
-      color: appearance.cardColor,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Text(
-          '数据库：${bootstrap.dbPath}    活动学期：$semester    已应用迁移：${bootstrap.schemaVersionCount}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: ink),
-        ),
-      ),
-    );
-  }
-}

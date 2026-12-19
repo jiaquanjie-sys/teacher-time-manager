@@ -50,7 +50,7 @@ void main() {
     final student = service.upsertStudent(
         name: 'Settled',
         gradeLevel: 'junior_high',
-        institutionId: 'inst-ruixue');
+        customHourlyRate: 80);
     final first = complete(service, student.id, 1);
     for (var day = 2; day <= 21; day++) {
       complete(service, student.id, day);
@@ -60,47 +60,75 @@ void main() {
         .firstWhere((s) => s.scheduledAt.startsWith('2026-09-21'));
     final record =
         repo.listSalaryRecords().firstWhere((r) => r.sessionId == last.id);
-    repo.settleSalaryRecord(record.id, nowIso: '2026-10-01T00:00:00Z');
-    expect(() => service.commands.cancelOrphanCompleted(first.id),
-        throwsA(isA<AppException>()));
-    expect(repo.sessionById(first.id)!.status, TutoringSessionStatus.completed);
+    expect(record.isSettled, isTrue);
+    expect(
+        () => repo.settleSalaryRecord(record.id, nowIso: '2026-10-01T00:00:00Z'),
+        throwsA(isA<AppException>().having(
+            (e) => e.message, 'message', contains('T-026'))));
+    expect(repo.listSalaryRecords().where((r) => r.sessionId == last.id),
+        hasLength(1));
+    service.commands.cancelOrphanCompleted(first.id);
+    expect(repo.sessionById(first.id)!.status, TutoringSessionStatus.scheduled);
     expect(
         repo
             .listSalaryRecords()
             .firstWhere((r) => r.sessionId == last.id)
             .calculatedAmount,
-        95);
-    expect(
-        repo
-            .listSalaryRecords()
-            .firstWhere((r) => r.sessionId == first.id)
-            .calculatedAmount,
         80);
+    expect(
+        repo.listSalaryRecords().where((r) => r.sessionId == first.id),
+        isEmpty);
   });
 
   test('backfilled lesson updates bonus without adopting a later price change',
       () {
     final repo = AgendaRepository(db);
     final service = TutoringService(repo);
-    final student = service.upsertStudent(
-        name: 'Backfill',
-        gradeLevel: 'junior_high',
-        institutionId: 'inst-ruixue');
+    final student = repo.upsertClass(
+      name: 'Backfill',
+      subject: '',
+      gradeLevel: 'junior_high',
+      institutionId: 'inst-ruixue',
+      nowIso: '2026-09-01T00:00:00.000Z',
+    );
     for (var day = 2; day <= 21; day++) {
-      complete(service, student.id, day);
+      final start = DateTime.utc(2026, 9, day, 10);
+      final session = repo.upsertSession(
+        classId: student.id,
+        scheduledAt: start.toIso8601String(),
+        actualStart: start.toIso8601String(),
+        actualEnd: start.add(const Duration(hours: 1)).toIso8601String(),
+        status: TutoringSessionStatus.completed,
+        durationMinutes: 60,
+        lessonType: LessonType.regular,
+        nowIso: start.toIso8601String(),
+      );
+      repo.upsertUnsettledSalaryRecord(
+        sessionId: session.id,
+        calculatedAmount: day >= 21 ? 95 : 80,
+        nowIso: start.toIso8601String(),
+      );
+      db.execute(
+          'UPDATE salary_records SET legacy_frozen = 1 WHERE session_id = ?',
+          [session.id]);
     }
     final last = repo
         .listSessions(classId: student.id)
         .firstWhere((s) => s.scheduledAt.startsWith('2026-09-21'));
     db.execute(
         "UPDATE salary_institution_grade_rates SET hourly_rate=200 WHERE institution_id='inst-ruixue' AND grade_level='junior_high'");
-    complete(service, student.id, 1);
     expect(
         repo
             .listSalaryRecords()
             .firstWhere((r) => r.sessionId == last.id)
             .calculatedAmount,
         95);
+    expect(
+        repo
+            .listSalaryRecords()
+            .firstWhere((r) => r.sessionId == last.id)
+            .isSettled,
+        isFalse);
   });
 
   test(

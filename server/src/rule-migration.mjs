@@ -274,7 +274,7 @@ export function createRuleMigration({db, clock = Date.now, directory}) {
       // 回退与重新切换需要切换时的操作（取迁移前快照）；按时间倒序列出已确认的切换。
       const switches = db.prepare(`SELECT operation_id,kind,committed_at FROM rule_migration_operations WHERE user_id=? AND status='committed'
         AND kind<>'rollback' ORDER BY committed_at DESC,rowid DESC`).all(userId).map(o => ({operationId: o.operation_id, kind: o.kind, committedAt: o.committed_at}));
-      return {supported: true, protocol: MIGRATION_PROTOCOL, rollback: true, initialEffectiveDate: INITIAL_EFFECTIVE_DATE, state: row, stateVersion: version,
+      return {supported: true, protocol: MIGRATION_PROTOCOL, rollback: false, initialEffectiveDate: INITIAL_EFFECTIVE_DATE, state: row, stateVersion: version,
         openOperation: publicOperation(open), lastOperation: publicOperation(last), switches, ...frameworkSettings(db),
         compatibility: compatibilityState(db, userId, clock())};
     },
@@ -291,11 +291,8 @@ export function createRuleMigration({db, clock = Date.now, directory}) {
         const same = db.prepare('SELECT * FROM rule_migration_operations WHERE user_id=? AND idempotency_key=?').get(userId, key);
         if (same) return {operation: publicOperation(same), stateVersion: same.base_state_version};
         const compat = compatibilityState(db, userId, now);
-        if (kind === 'rollback' && compat.ended) throw failure(`旧算法兼容期已于 ${compat.endsOn} 结束，不能再回退到旧算法`, 409, 'E_COMPAT_ENDED');
+        if (kind === 'rollback') throw failure('旧机构已退出，不能回退到旧算法', 409, 'E_ROLLBACK_FORBIDDEN');
         if (kind === 'forced_switch' && !compat.ended) throw failure('旧算法兼容期尚未结束，不需要强制切换', 409, 'E_COMPAT_OPEN');
-        if (kind === 'rollback' && !['active', 'partial_rollback', 'rolled_back'].includes(accountState(db, userId).row?.status)) {
-          throw failure('账号还没有切换到规则包框架，不需要回退', 409, 'E_NOT_SWITCHED');
-        }
         expire(userId, now);
         const open = db.prepare("SELECT * FROM rule_migration_operations WHERE user_id=? AND status='prepared'").get(userId);
         if (open) throw failure(`另一台电脑正在运行迁移助手（${open.device || '未命名设备'}），请等它完成或在那台电脑上放弃后再试`, 409, 'E_MIGRATION_BUSY');
@@ -333,6 +330,7 @@ export function createRuleMigration({db, clock = Date.now, directory}) {
         }
         if (op.status !== 'prepared') throw failure('迁移操作已放弃或过期，请重新运行迁移助手', 409, 'E_MIGRATION_ABANDONED');
         const rollback = op.kind === 'rollback';
+        if (rollback) throw failure('旧机构已退出，不能回退到旧算法', 409, 'E_ROLLBACK_FORBIDDEN');
         const tables = rollback ? ROLLBACK_TABLES : MIGRATION_TABLES;
         for (const r of input.records) if (!tables.has(r?.table)) throw failure(`迁移不能修改 ${String(r?.table)}`);
         const {version} = accountState(db, userId);

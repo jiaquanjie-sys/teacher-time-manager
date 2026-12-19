@@ -8,12 +8,14 @@ class AgendaDayMoneyHours {
     required this.projectedHours,
     required this.earnedSalary,
     required this.projectedSalary,
+    this.unknownSalaryCount = 0,
   });
 
   final double earnedHours;
   final double projectedHours;
   final double earnedSalary;
   final double projectedSalary;
+  final int unknownSalaryCount;
 }
 
 class AgendaDayStatsLines {
@@ -62,6 +64,7 @@ AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
   var projectedHours = 0.0;
   var earnedSalary = 0.0;
   var projectedSalary = 0.0;
+  var unknownSalaryCount = 0;
 
   for (final block in blocks) {
     if (block.category == AgendaCategory.custom) {
@@ -75,11 +78,17 @@ AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
     }
     if (block.category != AgendaCategory.tutoring) continue;
     final hours = blockHours(block);
-    final salary = block.meta?.salaryAmount ?? 0;
+    final salary = block.meta?.salaryAmount;
     projectedHours += hours;
-    projectedSalary += salary;
     if (block.meta?.completionStatus == 'completed') {
       earnedHours += hours;
+    }
+    if (salary == null) {
+      unknownSalaryCount += 1;
+      continue;
+    }
+    projectedSalary += salary;
+    if (block.meta?.completionStatus == 'completed') {
       earnedSalary += salary;
     }
   }
@@ -89,6 +98,7 @@ AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
     projectedHours: projectedHours,
     earnedSalary: earnedSalary,
     projectedSalary: projectedSalary,
+    unknownSalaryCount: unknownSalaryCount,
   );
 }
 
@@ -101,8 +111,11 @@ AgendaDayStatsLines? formatTutoringDayStatsLines(List<AgendaBlock> blocks) {
   final summary = summarizeTutoringDayBlocks(relevant.toList());
   final hours =
       '${formatHours(summary.earnedHours)}h/${formatHours(summary.projectedHours)}h';
+  final unknown = summary.unknownSalaryCount > 0
+      ? ' 待核算${summary.unknownSalaryCount}'
+      : '';
   final money =
-      '¥${formatMoney(summary.earnedSalary)}/¥${formatMoney(summary.projectedSalary)}';
+      '¥${formatMoney(summary.earnedSalary)}/¥${formatMoney(summary.projectedSalary)}$unknown';
   return AgendaDayStatsLines(
       hours: hours, money: money, title: '$hours  $money');
 }

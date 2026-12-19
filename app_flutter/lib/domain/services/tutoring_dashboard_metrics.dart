@@ -72,15 +72,37 @@ String _institutionKeyForClass(TutoringClass tutoringClass) {
   return tutoringClass.institutionId ?? defaultInstitutionId;
 }
 
+const presetInstitutionIds = {'inst-default', 'inst-ruixue'};
+
+/// 旧预置机构都已删除，或已带服务器编号改用新规则后，薪资明细不再加「（新规则）」。
+/// 「（旧算法）」和「按新规则计算」说明保持原样。
+bool presetCleanupFinished(Iterable<SalaryInstitution> institutions) {
+  for (final item in institutions) {
+    if (!presetInstitutionIds.contains(item.id)) continue;
+    if (item.deletionState == 'completed') continue;
+    if (item.rulesMode && item.publicCode.trim().isNotEmpty) continue;
+    return false;
+  }
+  return true;
+}
+
+String institutionDisplayName(
+  SalaryInstitution item,
+  Iterable<SalaryInstitution> institutions,
+) {
+  if (item.deletionState == 'completed') return '已删除机构';
+  if (!item.rulesMode) return '${item.name}（旧算法）';
+  if (presetCleanupFinished(institutions)) return item.name;
+  return '${item.name}（新规则）';
+}
+
 String _institutionNameForKey(
     String institutionId, List<SalaryInstitution> institutions, [Map<String,String> names = const {}]) {
   if (names.containsKey(institutionId)) return names[institutionId]!;
   if (institutionId == customInstitutionKey) return '自定义单价';
-  return institutions
-          .where((item) => item.id == institutionId)
-          .map((item) => '${item.name}（${item.rulesMode ? '新规则' : '旧算法'}）')
-          .firstOrNull ??
-      institutionId;
+  final item = institutions.where((item) => item.id == institutionId).firstOrNull;
+  if (item == null) return institutionId;
+  return institutionDisplayName(item, institutions);
 }
 
 void _addToBucket(
@@ -573,7 +595,24 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
       repo, DateTime.now().toUtc().toIso8601String());
   final classes = repo.listClasses();
   final institutions = repo.listSalaryInstitutions();
-  final allSessions = repo.listSessions();
+  final sessions = repo.listSessions(fromIso: startIso, toIso: endIso);
+  final schedules = repo.listSchedules();
+  final blocks = repo.getTutoringBlocks(start: start, end: end);
+  final scheduleIds = {
+    for (final block in blocks) block.sourceEntityId,
+    for (final schedule in schedules) schedule.id,
+  };
+  final allSessions = <TutoringSession>[
+    ...{
+      for (final session in [
+        ...sessions,
+        ...repo.listSessions(linkedScheduleIds: scheduleIds),
+        ...repo.listSessions(lessonType: 'trial'),
+        if (RulesScope.hasLegacyPayroll(repo.db)) ...repo.listSessions(),
+      ])
+        session.id: session,
+    }.values,
+  ];
   // 规则模式机构：已计价的课用服务器确认或本机预览的金额，不再按旧算法估价或计月度金额。
   final rulesScope = RulesScope.of(repo.db);
   final rules = rulesScope.isEmpty ? null : RulesFramework(repo.db);
@@ -597,14 +636,11 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
   bool rulesEstimate(TutoringClass tutoringClass, TutoringSession? session) =>
       rulesScope.classIds.contains(tutoringClass.id) &&
       session?.status != TutoringSessionStatus.completed;
-  final sessions = repo.listSessions(fromIso: startIso, toIso: endIso);
   final records = allRecords;
-  final schedules = repo.listSchedules();
-  final blocks = repo.getTutoringBlocks(start: start, end: end);
 
   final institutionLookup = buildInstitutionRateLookup(institutions);
   bool hasSalarySource(TutoringClass student, [TutoringSession? session]) =>
-      (session != null && rulesScope.sessionIds.contains(session.id)) ||
+      (session != null && rulesScope.classIds.contains(session.classId)) ||
       rulesScope.classIds.contains(student.id) ||
       classHasInstitutionRate(student, institutionLookup);
   final institutionTrialLookup = buildInstitutionTrialRateLookup(institutions);

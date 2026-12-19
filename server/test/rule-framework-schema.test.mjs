@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createService} from '../src/server.mjs';
+import {configureSalaryLedger} from '../src/record-sync.mjs';
 import {validatePack} from '../src/data-transfers.mjs';
 import {installUpdates} from '../src/updates.mjs';
 import {deleteAccount} from '../src/delete-account.mjs';
@@ -75,7 +76,8 @@ const ledger = (id, extra = {}) => ({id, source_type: 'session', source_id: 's1'
   calculation_hash: '', output_hash: '', server_revision: 1, confirmed_at: '2026-11-02T00:00:00Z', settled_at: null, created_at: '2026-11-02T00:00:00Z', ...extra});
 
 test('bootstrap declares only the columns each client may capture; old clients never see framework data', async () => {
-  const {call, token, close} = await start();
+  const {service, call, token, close} = await start();
+  configureSalaryLedger(service.db, {authority: 'server'});
   try {
     const pack = {format: 'teacher-time-manager-datapack', version: 2, schemaVersion: 50, files: {},
       tables: {salary_institutions: [institution({calc_mode: 'rules', user_visible: 1, official_institution_id: 'wxx'})], salary_ledger_entries: [ledger('l1')]}};

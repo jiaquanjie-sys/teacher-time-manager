@@ -310,13 +310,22 @@ void main() {
       ]);
     });
 
-    test('legacy institutions keep the old behaviour on any server; rules moves need the framework', () {
+    test('legacy institutions cannot take new students; historical students may move to a rules institution', () {
       institution('legacy-a', cum, rules: false);
       institution('legacy-b', cum, rules: false);
       institution('inst-r', cum);
-      rulesFrameworkProbe = null;
-      final x = student('庚', 'legacy-a');
-      rulesFrameworkProbe = () => true;
+      expect(
+        () => tutoring.upsertStudent(
+            name: '庚', subject: '数学', gradeLevel: 'senior_1', institutionId: 'legacy-a'),
+        throwsA(isA<AppException>()),
+      );
+      final x = repo.upsertClass(
+        name: '庚',
+        subject: '数学',
+        gradeLevel: 'senior_1',
+        institutionId: 'legacy-a',
+        nowIso: now.toIso8601String(),
+      );
       final xLesson = repo.upsertSession(
           classId: x.id,
           scheduledAt: '2026-11-12T02:00:00.000Z',
@@ -325,19 +334,21 @@ void main() {
           durationMinutes: 60,
           lessonType: LessonType.regular,
           nowIso: now.toIso8601String());
-      rulesFrameworkProbe = () => false;
+      repo.upsertUnsettledSalaryRecord(
+        sessionId: xLesson.id,
+        calculatedAmount: 90,
+        nowIso: now.toIso8601String(),
+      );
       final svc = StudentReclassificationService(db, now: () => now);
-      final plan = svc.plan(studentIds: [x.id], targetInstitutionId: 'legacy-b', effectiveFrom: '2026-11-01');
-      expect([plan.frameworkMode, plan.sessionInstitution, plan.diff], [false, isEmpty, null]);
-      svc.apply(plan);
-      expect(repo.classById(x.id)!.institutionId, 'legacy-b');
-      expect(db.select('SELECT institution_id FROM tutoring_sessions WHERE id = ?', [xLesson.id]).single['institution_id'],
-          isNull);
+      expect(() => svc.plan(studentIds: [x.id], targetInstitutionId: 'legacy-b', effectiveFrom: '2026-11-01'),
+          throwsA(isA<AppException>()));
+      expect(svc.plan(studentIds: [x.id], targetInstitutionId: 'inst-r', effectiveFrom: '2026-11-01').ready, true);
+      expect(repo.listSalaryRecords().single.calculatedAmount, 90);
+      rulesFrameworkProbe = () => false;
       expect(() => svc.plan(studentIds: [x.id], targetInstitutionId: 'inst-r', effectiveFrom: '2026-11-01'),
           throwsA(isA<AppException>().having((e) => e.message, 'message', contains(rulesUnsupportedReason))));
-      rulesFrameworkProbe = null;
-      final rate = tutoring.upsertStudent(name: '辛', subject: '数学', gradeLevel: 'senior_1', customHourlyRate: 150);
       rulesFrameworkProbe = () => true;
+      final rate = tutoring.upsertStudent(name: '辛', subject: '数学', gradeLevel: 'senior_1', customHourlyRate: 150);
       expect(() => svc.plan(studentIds: [rate.id], targetInstitutionId: 'legacy-b', effectiveFrom: '2026-11-01'),
           throwsA(isA<AppException>()));
       expect(svc.plan(studentIds: [rate.id], targetInstitutionId: 'inst-r', effectiveFrom: '2026-11-01').ready, true);

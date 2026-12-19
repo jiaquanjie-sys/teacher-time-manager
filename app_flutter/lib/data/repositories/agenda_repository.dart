@@ -107,6 +107,9 @@ class AgendaRepository {
     String? fromIso,
     String? toIso,
     String? occurrenceKey,
+    String? linkedScheduleId,
+    Iterable<String>? linkedScheduleIds,
+    String? lessonType,
   }) {
     final sql = StringBuffer(
       'SELECT id, class_id, scheduled_at, actual_start, actual_end, status, '
@@ -130,9 +133,73 @@ class AgendaRepository {
       sql.write(' AND occurrence_key = ?');
       binds.add(occurrenceKey);
     }
+    if (linkedScheduleId != null && linkedScheduleId.trim().isNotEmpty) {
+      sql.write(' AND linked_schedule_id = ?');
+      binds.add(linkedScheduleId);
+    }
+    final scheduleIds = [
+      for (final id in linkedScheduleIds ?? const <String>[])
+        if (id.trim().isNotEmpty) id,
+    ];
+    if (scheduleIds.isNotEmpty) {
+      sql.write(
+        ' AND linked_schedule_id IN (${List.filled(scheduleIds.length, '?').join(',')})',
+      );
+      binds.addAll(scheduleIds);
+    }
+    if (lessonType != null && lessonType.trim().isNotEmpty) {
+      sql.write(' AND lesson_type = ?');
+      binds.add(lessonType);
+    }
     sql.write(' ORDER BY scheduled_at ASC');
     final rows = db.select(sql.toString(), binds);
     return [for (final row in rows) _sessionFrom(row)];
+  }
+
+  List<TutoringSession> listSessionsForAgendaRange({
+    required String fromIso,
+    required String toIso,
+    Iterable<String> scheduleIds = const [],
+  }) {
+    final ids = [
+      for (final id in scheduleIds)
+        if (id.trim().isNotEmpty) id,
+    ];
+    final sql = StringBuffer(
+      'SELECT id, class_id, scheduled_at, actual_start, actual_end, status, '
+      'duration_minutes, lesson_type, occurrence_key, notes, linked_schedule_id, '
+      'completion_snapshot, trial_kind FROM tutoring_sessions WHERE '
+      '((scheduled_at >= ? AND scheduled_at <= ?) OR '
+      '(actual_start IS NOT NULL AND actual_start >= ? AND actual_start <= ?)',
+    );
+    final binds = <Object?>[fromIso, toIso, fromIso, toIso];
+    if (ids.isNotEmpty) {
+      sql.write(
+        ' OR (linked_schedule_id IN (${List.filled(ids.length, '?').join(',')}) '
+        "AND status IN ('cancelled', 'rescheduled'))",
+      );
+      binds.addAll(ids);
+    }
+    sql.write(') ORDER BY scheduled_at ASC');
+    final rows = db.select(sql.toString(), binds);
+    return [for (final row in rows) _sessionFrom(row)];
+  }
+
+  List<TutoringSession> listLegacyPayrollSessions() {
+    try {
+      final rows = db.select(
+        'SELECT s.id, s.class_id, s.scheduled_at, s.actual_start, s.actual_end, s.status, '
+        's.duration_minutes, s.lesson_type, s.occurrence_key, s.notes, s.linked_schedule_id, '
+        's.completion_snapshot, s.trial_kind FROM tutoring_sessions s '
+        'LEFT JOIN tutoring_classes c ON c.id = s.class_id '
+        'LEFT JOIN salary_institutions i ON i.id = COALESCE(NULLIF(s.institution_id, \'\'), c.institution_id) '
+        "WHERE i.id IS NULL OR IFNULL(i.calc_mode, '') != 'rules' "
+        'ORDER BY s.scheduled_at ASC',
+      );
+      return [for (final row in rows) _sessionFrom(row)];
+    } on SqliteException {
+      return listSessions();
+    }
   }
 
   TutoringSession? sessionById(String id) {
@@ -260,7 +327,14 @@ class AgendaRepository {
   List<TimeBlock> getTutoringBlocks(
       {required DateTime start, required DateTime end}) {
     final schedules = loadActiveSchedules();
-    final allSessions = listSessions();
+    final scheduleIds = [for (final schedule in schedules) schedule.id];
+    final fromIso = start.toUtc().toIso8601String();
+    final toIso = end.toUtc().toIso8601String();
+    final allSessions = listSessionsForAgendaRange(
+      fromIso: fromIso,
+      toIso: toIso,
+      scheduleIds: scheduleIds,
+    );
     final visible = expandSchedulesInRange(
       schedules,
       start: start,
@@ -1015,8 +1089,9 @@ class AgendaRepository {
     final sessionId =
         (id == null || id.trim().isEmpty) ? _newLocalId() : id.trim();
     final existing = sessionById(sessionId);
-    if (status == TutoringSessionStatus.completed ||
-        existing?.status == TutoringSessionStatus.completed) {
+    if ((status == TutoringSessionStatus.completed ||
+            existing?.status == TutoringSessionStatus.completed) &&
+        legacyCompatibilityEnded?.call() == true) {
       assertLegacyRecordingOpen(db, classId: classId, sessionId: existing?.id);
     }
     final rules = _rulesFramework();
@@ -1200,6 +1275,34 @@ class AgendaRepository {
     return minutes / 60.0;
   }
 
+  bool isLegacyFrozenSalaryRecord(String sessionId) {
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_records)'))
+        row['name'] as String
+    };
+    if (!columns.contains('legacy_frozen')) return false;
+    final rows = db.select(
+      'SELECT legacy_frozen FROM salary_records WHERE session_id = ?',
+      [sessionId],
+    );
+    if (rows.isEmpty) return false;
+    return rows.first.flag('legacy_frozen');
+  }
+
+  bool isManualSalaryRecord(String sessionId) {
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_records)'))
+        row['name'] as String
+    };
+    if (!columns.contains('amount_source')) return false;
+    final rows = db.select(
+      'SELECT amount_source FROM salary_records WHERE session_id = ?',
+      [sessionId],
+    );
+    if (rows.isEmpty) return false;
+    return rows.first['amount_source'] == 'manual';
+  }
+
   void deleteSalaryRecordForSession(String sessionId) {
     assertDatabaseWritable(db);
     final rows = db.select(
@@ -1250,6 +1353,7 @@ class AgendaRepository {
       return;
     }
     if (existing.first.flag('is_settled')) return;
+    if (isLegacyFrozenSalaryRecord(sessionId)) return;
     final columns = {
       for (final row in db.select('PRAGMA table_info(salary_records)'))
         row['name'] as String
@@ -1274,6 +1378,19 @@ class AgendaRepository {
     db.execute(
       'UPDATE salary_records SET calculated_amount = ? WHERE session_id = ? AND is_settled = 0',
       [calculatedAmount, sessionId],
+    );
+  }
+
+  /// 普通课记课成功后，把刚写入的已知金额标为已结算。金额本身不在这里重算。
+  void markCompletedSalarySettled({
+    required String sessionId,
+    required String nowIso,
+  }) {
+    assertDatabaseWritable(db);
+    db.execute(
+      'UPDATE salary_records SET is_settled = 1, settled_at = ? '
+      'WHERE session_id = ? AND is_settled = 0',
+      [nowIso, sessionId],
     );
   }
 
@@ -1754,7 +1871,9 @@ class AgendaRepository {
       final session = sessionById(id);
       if (session != null &&
           session.status == TutoringSessionStatus.completed) {
-        assertLegacyRecordingOpen(db, classId: session.classId, sessionId: id);
+        if (legacyCompatibilityEnded?.call() == true) {
+          assertLegacyRecordingOpen(db, classId: session.classId, sessionId: id);
+        }
         _rulesFramework()?.assertEditable(
             classId: session.classId,
             sessionId: id,

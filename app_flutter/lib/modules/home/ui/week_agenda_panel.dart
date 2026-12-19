@@ -18,6 +18,7 @@ import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/services/agenda_day_stats.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
+import 'package:teacher_time_manager/domain/services/grade_salary.dart';
 import 'package:teacher_time_manager/domain/services/lesson_block_markers.dart';
 import 'package:teacher_time_manager/domain/services/lesson_duration_presets.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
@@ -25,6 +26,7 @@ import 'package:teacher_time_manager/domain/services/tutoring_commands.dart';
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_layout.dart';
 import 'package:teacher_time_manager/domain/services/holiday_display.dart';
+import 'package:teacher_time_manager/modules/home/ui/agenda_interaction.dart';
 import 'package:teacher_time_manager/modules/home/ui/quick_card_style.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
@@ -49,6 +51,7 @@ class WeekAgendaPanel extends StatelessWidget {
     required this.onBatchAction,
     this.institutions = const [],
     this.onSaveBlockTime,
+    this.onSaveSessionSalary,
     this.onDayPicked,
     this.completedFillHex,
     this.completedAccentHex,
@@ -83,6 +86,8 @@ class WeekAgendaPanel extends StatelessWidget {
       onBatchAction;
   final Future<void> Function(
       AgendaBlock block, String startIso, String endIso)? onSaveBlockTime;
+  final Future<void> Function(AgendaBlock block, double amount)?
+      onSaveSessionSalary;
   final ValueChanged<String>? onDayPicked;
   final String? completedFillHex;
   final String? completedAccentHex;
@@ -200,9 +205,11 @@ class WeekAgendaPanel extends StatelessWidget {
     return showAgendaBlockSheet(
       context: context,
       block: block,
+      showSalary: showSalary,
       institutions: institutions,
       onBlockAction: onBlockAction,
       onSaveBlockTime: onSaveBlockTime,
+      onSaveSessionSalary: onSaveSessionSalary,
       studentById: studentById,
       sessionById: sessionById,
       onSaveStudentProfile: onSaveStudentProfile,
@@ -216,9 +223,11 @@ Future<void> showAgendaBlockSheet({
   required BuildContext context,
   required AgendaBlock block,
   required void Function(AgendaBlock block, BlockAction action) onBlockAction,
+  bool showSalary = true,
   List<SalaryInstitution> institutions = const [],
   Future<void> Function(AgendaBlock block, String startIso, String endIso)?
       onSaveBlockTime,
+  Future<void> Function(AgendaBlock block, double amount)? onSaveSessionSalary,
   TutoringClass? Function(String id)? studentById,
   TutoringSession? Function(String id)? sessionById,
   Future<void> Function(String classId, StudentProfileValues profile)?
@@ -233,9 +242,11 @@ Future<void> showAgendaBlockSheet({
     useSafeArea: false,
     builder: (context) => _AgendaBlockPopover(
       block: block,
+      showSalary: showSalary,
       institutions: institutions,
       onBlockAction: onBlockAction,
       onSaveBlockTime: onSaveBlockTime,
+      onSaveSessionSalary: onSaveSessionSalary,
       studentById: studentById,
       sessionById: sessionById,
       onSaveStudentProfile: onSaveStudentProfile,
@@ -250,8 +261,10 @@ class _AgendaBlockPopover extends StatefulWidget {
   const _AgendaBlockPopover({
     required this.block,
     required this.onBlockAction,
+    this.showSalary = true,
     this.institutions = const [],
     this.onSaveBlockTime,
+    this.onSaveSessionSalary,
     this.studentById,
     this.sessionById,
     this.onSaveStudentProfile,
@@ -261,10 +274,13 @@ class _AgendaBlockPopover extends StatefulWidget {
   });
 
   final AgendaBlock block;
+  final bool showSalary;
   final List<SalaryInstitution> institutions;
   final void Function(AgendaBlock block, BlockAction action) onBlockAction;
   final Future<void> Function(
       AgendaBlock block, String startIso, String endIso)? onSaveBlockTime;
+  final Future<void> Function(AgendaBlock block, double amount)?
+      onSaveSessionSalary;
   final TutoringClass? Function(String id)? studentById;
   final TutoringSession? Function(String id)? sessionById;
   final Future<void> Function(String classId, StudentProfileValues profile)?
@@ -286,8 +302,23 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
   var _profileSaving = false;
   late String _trialKind;
   var _trialKindSaving = false;
+  late final TextEditingController _salary;
+  var _salarySaving = false;
+  String? _salaryError;
 
   AgendaBlock get block => widget.block;
+
+  bool get _canEditSessionSalary {
+    if (!widget.showSalary || widget.onSaveSessionSalary == null) return false;
+    if (block.meta?.salarySettled == true) return false;
+    if (block.category == AgendaCategory.custom) {
+      return block.meta?.customTaskId != null;
+    }
+    if (block.category != AgendaCategory.tutoring) return false;
+    final classId = block.meta?.classId;
+    if (classId == null || classId.isEmpty) return false;
+    return hasCustomHourlyRate(widget.studentById?.call(classId)?.customHourlyRate);
+  }
 
   bool get _canEditTime =>
       canEditOccurrenceTime(block) && widget.onSaveBlockTime != null;
@@ -304,7 +335,40 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
   void initState() {
     super.initState();
     _trialKind = normalizeTrialKind(block.meta?.trialKind);
+    final amount = block.meta?.salaryAmount;
+    _salary = TextEditingController(
+      text: amount == null ? '' : amount.toStringAsFixed(2),
+    );
     _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _salary.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveSalary() async {
+    final save = widget.onSaveSessionSalary;
+    if (save == null || _salarySaving) return;
+    final amount = double.tryParse(_salary.text.trim());
+    if (amount == null || amount < 0) {
+      setState(() => _salaryError = '请输入不小于 0 的金额');
+      return;
+    }
+    setState(() {
+      _salarySaving = true;
+      _salaryError = null;
+    });
+    try {
+      await save(block, amount);
+      if (mounted) _close();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _salaryError = userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _salarySaving = false);
+    }
   }
 
   void _loadProfile() {
@@ -615,6 +679,69 @@ class _AgendaBlockPopoverState extends State<_AgendaBlockPopover> {
                     ),
                   ],
                 ),
+                if (_canEditSessionSalary) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 120,
+                        child: TextField(
+                          controller: _salary,
+                          enabled: !_salarySaving,
+                          style: const TextStyle(fontSize: 12),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.]'),
+                            ),
+                          ],
+                          decoration: InputDecoration(
+                            isDense: true,
+                            labelText: block.category == AgendaCategory.custom
+                                ? '任务薪资'
+                                : '本节薪资',
+                            prefixText: '¥',
+                            border: const OutlineInputBorder(),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 8,
+                            ),
+                          ),
+                          onSubmitted: (_) => _saveSalary(),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      TextButton(
+                        onPressed: _salarySaving ? null : _saveSalary,
+                        child: Text(_salarySaving ? '保存中' : '保存'),
+                      ),
+                    ],
+                  ),
+                  if (_salaryError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        _salaryError!,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFB91C1C),
+                        ),
+                      ),
+                    ),
+                ] else if (widget.showSalary &&
+                    blockSalaryLabel(block) != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    blockSalaryLabel(block)!,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
                 if (_canEditTrialKind) ...[
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
@@ -1158,9 +1285,13 @@ class _WeekGrid extends StatefulWidget {
 }
 
 class _WeekGridState extends State<_WeekGrid> {
+  late final AgendaInterruptObserver _interrupt;
+
   @override
   void initState() {
     super.initState();
+    _interrupt = AgendaInterruptObserver(_abortTransientInteraction);
+    WidgetsBinding.instance.addObserver(_interrupt);
     HardwareKeyboard.instance.addHandler(_globalKeyEvent);
   }
 
@@ -1549,7 +1680,6 @@ class _WeekGridState extends State<_WeekGrid> {
   var _dragging = false;
   var _runningBatch = false;
   var _suppressNextClearTap = false;
-  var _ignoreNextBlockTap = false;
   var _selectNonTutoring = false;
   final Set<String> _committedSelectionKeys = {};
   final _scrollController = ScrollController();
@@ -1606,13 +1736,9 @@ class _WeekGridState extends State<_WeekGrid> {
     return blocks;
   }
 
-  bool get _ctrlPressed {
-    final keyboard = HardwareKeyboard.instance;
-    return keyboard.isLogicalKeyPressed(LogicalKeyboardKey.controlLeft) ||
-        keyboard.isLogicalKeyPressed(LogicalKeyboardKey.controlRight);
-  }
+  bool get _ctrlPressed => sampleAgendaPointerModifiers().control;
 
-  bool get _altPressed => HardwareKeyboard.instance.isAltPressed;
+  bool get _altPressed => sampleAgendaPointerModifiers().alt;
 
   void _startSelection(PointerDownEvent event) {
     _keyboardFocus.requestFocus();
@@ -1666,7 +1792,6 @@ class _WeekGridState extends State<_WeekGrid> {
         );
         if (hits.isNotEmpty) {
           _committedSelectionKeys.addAll(hits);
-          _ignoreNextBlockTap = true;
         }
       }
     });
@@ -1681,6 +1806,35 @@ class _WeekGridState extends State<_WeekGrid> {
     });
   }
 
+  void _abortTransientInteraction() {
+    final active = _dragging ||
+        _movingBlock != null ||
+        _selectionRect != null ||
+        _commonDropTemplate != null ||
+        _edgeTimer != null ||
+        _verticalTimer != null;
+    if (!active) return;
+    // 被打断的这次抬起不要顺手清掉已经选好的课程。
+    _suppressNextClearTap = true;
+    if (!mounted) {
+      _stopMove();
+      _dragging = false;
+      _dragStart = null;
+      _selectionRect = null;
+      _commonDropTemplate = null;
+      _commonDropAt = null;
+      return;
+    }
+    setState(() {
+      _stopMove();
+      _dragging = false;
+      _dragStart = null;
+      _selectionRect = null;
+      _commonDropTemplate = null;
+      _commonDropAt = null;
+    });
+  }
+
   void _clearSelectionOnBlankTap() {
     if (_suppressNextClearTap) {
       _suppressNextClearTap = false;
@@ -1692,6 +1846,7 @@ class _WeekGridState extends State<_WeekGrid> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_interrupt);
     HardwareKeyboard.instance.removeHandler(_globalKeyEvent);
     _stopMove();
     _keyboardFocus.dispose();
@@ -1794,6 +1949,11 @@ class _WeekGridState extends State<_WeekGrid> {
                                     '休';
                             final stats =
                                 formatTutoringDayStatsLines(day.blocks);
+                            final outside = blocksOutsideDayGrid(
+                              day,
+                              widget.agenda.gridStartHour,
+                              widget.agenda.gridEndHour,
+                            );
                             final titleStyle = TextStyle(
                               fontSize: titleSize,
                               height: 1.2,
@@ -1922,6 +2082,50 @@ class _WeekGridState extends State<_WeekGrid> {
                                               fontSize: detailSize,
                                               height: 1.2,
                                               color: muted,
+                                            ),
+                                          ),
+                                        if (outside.isNotEmpty)
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              visualDensity: VisualDensity.compact,
+                                              padding: EdgeInsets.zero,
+                                              minimumSize: const Size(0, 24),
+                                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            ),
+                                            onPressed: () {
+                                              showDialog<void>(
+                                                context: context,
+                                                builder: (dialogContext) => AlertDialog(
+                                                  title: Text('${day.label} 范围外课程 ${outside.length} 节'),
+                                                  content: SizedBox(
+                                                    width: 360,
+                                                    child: ListView(
+                                                      shrinkWrap: true,
+                                                      children: [
+                                                        for (final block in outside)
+                                                          ListTile(
+                                                            title: Text(block.title),
+                                                            subtitle: Text('${block.start} – ${block.end}'),
+                                                            onTap: () {
+                                                              Navigator.pop(dialogContext);
+                                                              widget.onBlockTap(block, null);
+                                                            },
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () => Navigator.pop(dialogContext),
+                                                      child: const Text('关闭'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                            },
+                                            child: Text(
+                                              '范围外课程 ${outside.length} 节',
+                                              style: TextStyle(fontSize: detailSize, height: 1.2),
                                             ),
                                           ),
                                       ],
@@ -2054,7 +2258,8 @@ class _WeekGridState extends State<_WeekGrid> {
                                       gridHeight: gridHeight,
                                       gridMinutes: gridMinutes,
                                     ),
-                                    onPointerCancel: (_) => _cancelSelection(),
+                                    onPointerCancel: (_) =>
+                                        _abortTransientInteraction(),
                                     child: GestureDetector(
                                       key: _gridKey,
                                       onLongPressStart: _beginMove,
@@ -2062,9 +2267,7 @@ class _WeekGridState extends State<_WeekGrid> {
                                           _updateMove(details.globalPosition),
                                       onLongPressEnd: (_) =>
                                           unawaited(_finishMove()),
-                                      onLongPressCancel: () {
-                                        if (mounted) setState(_stopMove);
-                                      },
+                                      onLongPressCancel: _abortTransientInteraction,
                                       behavior: HitTestBehavior.translucent,
                                       onTap: _clearSelectionOnBlankTap,
                                       child: Builder(
@@ -2156,11 +2359,6 @@ class _WeekGridState extends State<_WeekGrid> {
                                                               .onTogglePrep,
                                                           onBlockTap:
                                                               (block, anchor) {
-                                                            if (_ignoreNextBlockTap) {
-                                                              _ignoreNextBlockTap =
-                                                                  false;
-                                                              return;
-                                                            }
                                                             if (_ctrlPressed ||
                                                                 _altPressed) {
                                                               if (_altPressed
@@ -2663,6 +2861,7 @@ class _EventBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final completed = block.meta?.completionStatus == 'completed';
+    final processing = block.meta?.completionStatus == 'processing';
     Color bg;
     Color border;
     if (block.category == AgendaCategory.school) {
@@ -2693,6 +2892,10 @@ class _EventBlock extends StatelessWidget {
     } else {
       bg = completed ? const Color(0xFFD1FAE5) : const Color(0xFFECFDF3);
       border = const Color(0xFF10B981);
+    }
+    if (processing) {
+      bg = const Color(0xFFE2E8F0);
+      border = const Color(0xFF64748B);
     }
     const titleColor = Color(0xFF0F172A);
     const mutedColor = Color(0xFF334155);
@@ -2782,20 +2985,15 @@ class _EventBlock extends StatelessWidget {
                               if (showSalary &&
                                   blockSalaryLabel(block) != null) ...[
                                 SizedBox(width: type.shortGap),
-                                Flexible(
-                                  flex: 2,
-                                  child: Text(
-                                    blockSalaryLabel(block)!,
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.right,
-                                    style: TextStyle(
-                                      color: mutedColor,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: type.detailSize,
-                                      height: type.lineHeight,
-                                    ),
+                                Text(
+                                  blockSalaryLabel(block)!,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    color: mutedColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: type.detailSize,
+                                    height: type.lineHeight,
                                   ),
                                 ),
                               ],

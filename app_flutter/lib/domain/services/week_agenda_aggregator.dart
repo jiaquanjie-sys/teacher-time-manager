@@ -19,6 +19,18 @@ const _activeTutoringStatuses = {
   TutoringSessionStatus.rescheduled,
 };
 
+class TrialLessonDetail {
+  const TrialLessonDetail({
+    required this.sessionId,
+    required this.institutionId,
+    required this.gradeLevel,
+  });
+
+  final String sessionId;
+  final String? institutionId;
+  final String gradeLevel;
+}
+
 class WeekAgendaSnapshot {
   const WeekAgendaSnapshot({
     required this.semester,
@@ -33,6 +45,7 @@ class WeekAgendaSnapshot {
     required this.customTasks,
     this.customCompletedFill,
     this.customCompletedAccent,
+    this.trialLessons = const [],
   });
 
   final Semester? semester;
@@ -47,6 +60,7 @@ class WeekAgendaSnapshot {
   final List<CustomTask> customTasks;
   final String? customCompletedFill;
   final String? customCompletedAccent;
+  final List<TrialLessonDetail> trialLessons;
 }
 
 AgendaBlockMeta institutionGradeMeta(
@@ -78,7 +92,16 @@ double? salaryForSession({
   required List<SalaryInstitution> institutions,
   SalaryRecord? salaryRecord,
   double priorCompletedHours = 0,
+  String? institutionId,
+  String? gradeLevel,
 }) {
+  if (session.status != TutoringSessionStatus.completed &&
+      salaryRecord?.adjustedAmount != null) {
+    return effectiveRecordAmount(
+      salaryRecord!.calculatedAmount,
+      salaryRecord.adjustedAmount,
+    );
+  }
   if (session.status == TutoringSessionStatus.completed &&
       salaryRecord != null) {
     return effectiveRecordAmount(
@@ -86,7 +109,19 @@ double? salaryForSession({
       salaryRecord.adjustedAmount,
     );
   }
-  if (tutoringClass == null || tutoringClass.gradeLevel.isEmpty) {
+  final level = (tutoringClass != null && tutoringClass.gradeLevel.isNotEmpty)
+      ? tutoringClass.gradeLevel
+      : (gradeLevel ?? '').trim();
+  final instId = (tutoringClass?.institutionId ?? '').trim().isNotEmpty
+      ? tutoringClass!.institutionId
+      : institutionId?.trim();
+  final customRate = hasCustomHourlyRate(tutoringClass?.customHourlyRate);
+  // 自定义时薪（含合法的 0）本身即可计价。没有自定义时薪时仍要求年级和机构，
+  // 缺条件返回 null，由界面显示「待核算」，不用年级默认价或 0 顶上。
+  if (!customRate && (level.isEmpty || instId == null || instId.isEmpty)) {
+    return null;
+  }
+  if (tutoringClass == null && session.lessonType != LessonType.trial) {
     return null;
   }
   final isReward = isConversionRewardSession(
@@ -98,31 +133,30 @@ double? salaryForSession({
     return null;
   }
   final institutionHourlyRate =
-      hasCustomHourlyRate(tutoringClass.customHourlyRate)
+      hasCustomHourlyRate(tutoringClass?.customHourlyRate)
           ? null
           : resolveInstitutionHourlyRate(
-              tutoringClass.gradeLevel,
-              tutoringClass.institutionId,
+              level,
+              instId,
               lookup,
             );
   if (isReward) {
     return null;
   }
   final institutionTrialRate =
-      hasCustomHourlyRate(tutoringClass.customHourlyRate)
+      hasCustomHourlyRate(tutoringClass?.customHourlyRate)
           ? null
           : resolveInstitutionTrialRate(
-              tutoringClass.gradeLevel,
-              tutoringClass.institutionId,
+              level,
+              instId,
               trialLookup,
             );
-  final institution =
-      institutionById(institutions)[tutoringClass.institutionId];
+  final institution = institutionById(institutions)[instId];
   return calculateSessionSalary(
-    gradeLevel: tutoringClass.gradeLevel,
+    gradeLevel: level,
     lessonType: lessonTypeToSql(session.lessonType),
     durationMinutes: session.durationMinutes ?? 0,
-    customHourlyRate: tutoringClass.customHourlyRate,
+    customHourlyRate: tutoringClass?.customHourlyRate,
     institutionHourlyRate: institutionHourlyRate,
     institutionTrialRate: institutionTrialRate,
     studentHourBonusRule: institution?.studentHourBonusRule,
@@ -411,6 +445,9 @@ WeekAgenda buildWeekAgenda({
       if (durationMinutes <= 0) durationMinutes = 60;
     }
     double? salaryAmount;
+    final pendingManual = occurrenceSession == null
+        ? null
+        : recordBySessionId[occurrenceSession.id];
     if (completedSession != null) {
       salaryAmount = salaryForSession(
         session: completedSession,
@@ -424,9 +461,15 @@ WeekAgenda buildWeekAgenda({
           current: completedSession,
         ),
       );
+    } else if (pendingManual?.adjustedAmount != null) {
+      salaryAmount = effectiveRecordAmount(
+        pendingManual!.calculatedAmount,
+        pendingManual.adjustedAmount,
+      );
     } else if (tutoringClass != null &&
-        tutoringClass.gradeLevel.isNotEmpty &&
-        durationMinutes > 0) {
+        durationMinutes > 0 &&
+        (tutoringClass.gradeLevel.isNotEmpty ||
+            hasCustomHourlyRate(tutoringClass.customHourlyRate))) {
       final institutionHourlyRate =
           hasCustomHourlyRate(tutoringClass.customHourlyRate)
               ? null
@@ -535,6 +578,13 @@ WeekAgenda buildWeekAgenda({
     final dayIndex = dayIndexByDate[toLocalDateString(start)];
     if (dayIndex == null) continue;
     final tutoringClass = classById[session.classId];
+    TrialLessonDetail? trialDetail;
+    for (final item in snapshot.trialLessons) {
+      if (item.sessionId == session.id) {
+        trialDetail = item;
+        break;
+      }
+    }
     final completionStatus = session.status == TutoringSessionStatus.completed
         ? 'completed'
         : 'pending';
@@ -562,9 +612,9 @@ WeekAgenda buildWeekAgenda({
       lookup: lookup,
       trialLookup: trialLookup,
       institutions: snapshot.institutions,
-      salaryRecord: session.status == TutoringSessionStatus.completed
-          ? recordBySessionId[session.id]
-          : null,
+      institutionId: trialDetail?.institutionId,
+      gradeLevel: trialDetail?.gradeLevel,
+      salaryRecord: recordBySessionId[session.id],
       priorCompletedHours: priorCompletedRegularHoursFromList(
         sessions: snapshot.allSessions,
         current: session,
@@ -691,8 +741,7 @@ WeekAgenda buildWeekAgenda({
               completionStatus: task.status == CustomTaskStatus.done
                   ? 'completed'
                   : 'pending',
-              salaryAmount:
-                  task.payableSalary > 0 ? task.payableSalary : null,
+              salaryAmount: task.payableSalary > 0 ? task.payableSalary : null,
               className: task.notes.isEmpty ? null : task.notes,
               toggleable: true,
             ),
@@ -792,8 +841,7 @@ void _appendTutoringSessionBlock({
     lookup: lookup,
     trialLookup: trialLookup,
     institutions: institutions,
-    salaryRecord:
-        completionStatus == 'completed' ? recordBySessionId[session.id] : null,
+    salaryRecord: recordBySessionId[session.id],
     priorCompletedHours: priorCompletedRegularHoursFromList(
       sessions: allSessions,
       current: session,

@@ -63,6 +63,13 @@ void main() {
     expect(jsonDecode(syncSchemaContractJson), jsonDecode(server));
   });
 
+  test('schema 52 hides trial and reward tables that schema 59 accepts', () {
+    expect(SyncSchemaView(52).knowsTable('trial_lessons'), isFalse);
+    expect(SyncSchemaView(52).knowsTable('salary_rewards'), isFalse);
+    expect(SyncSchemaView(59).knowsTable('trial_lessons'), isTrue);
+    expect(SyncSchemaView(59).knowsTable('salary_rewards'), isTrue);
+  });
+
   test('against an old server that declares no columns, framework tables and columns are never captured', () {
     final store = RecordSyncStore(db)..install(oldServerKeys());
     store.initialize({'generation': 'g', 'cursor': 0, 'records': []});

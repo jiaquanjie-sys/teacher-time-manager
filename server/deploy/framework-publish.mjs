@@ -47,9 +47,10 @@ try{
      if(r.complete)break;if(r.offset===pos)throw Error('Upload stalled');pos=r.offset;
     }while(pos<f.size);
    }
-   await call('updates/policy',{build:releaseBuild,forceInstall,minimumSyncVersion:null});
    await call('updates/publish',{build:releaseBuild});
   }
+  // Always apply the requested policy, including re-runs after the build is already public.
+  await call('updates/policy',{build:releaseBuild,forceInstall,minimumSyncVersion:null});
   console.log('Client published: '+releaseVersion+' build '+releaseBuild+', forceInstall='+forceInstall+', minimumSyncVersion=null');
  }
  if(mode==='policy'){

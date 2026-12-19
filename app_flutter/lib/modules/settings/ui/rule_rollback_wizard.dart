@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:sqlite3/sqlite3.dart' show Database;
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration_api.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_rollback.dart';
@@ -145,9 +146,10 @@ class _RuleRollbackWizardState extends State<RuleRollbackWizard> {
         await host.applyReceipt(receipt);
         local.pendingCommit = null;
         local.session = null;
+        if (store.payrollPrimary) ClientPayroll.run(host.db);
         try {
           await host.syncNow();
-        } catch (_) {/* 服务器复算的冲销稍后随正常同步拉取。 */}
+        } catch (_) {/* 主设备账本稍后随正常同步上传。 */}
         final uploaded = await _upload(_report());
         final r = result!;
         doneMessage = r.partial

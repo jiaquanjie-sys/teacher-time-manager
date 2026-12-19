@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teacher_time_manager/domain/models/agenda.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
+import 'package:teacher_time_manager/domain/services/pending_rules_salary.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_layout.dart';
 
 void main() {
@@ -31,8 +32,34 @@ void main() {
       );
       expect(blockBadge(pending), '待上·游离');
       expect(blockBadge(completed), '已上·游离 ¥120.00');
-      expect(blockSalaryLabel(pending), isNull);
+      expect(blockSalaryLabel(pending), '待核算');
       expect(blockSalaryLabel(completed), '¥120.00');
+    });
+
+    test('a rules estimate that is not ready does not keep a legacy zero', () {
+      final days = [
+        [
+          AgendaBlock(
+            id: 'tutoring:lesson',
+            category: AgendaCategory.tutoring,
+            title: '待上学生',
+            start: '2026-11-20T04:00:00.000Z',
+            end: '2026-11-20T06:00:00.000Z',
+            meta: const AgendaBlockMeta(
+              completionStatus: 'pending',
+              sessionId: 'lesson',
+              salaryAmount: 0,
+            ),
+          ),
+        ],
+      ];
+      hideUncomputedRuleEstimates(days, [
+        {'id': 'lesson'},
+      ]);
+      expect(days.single.single.meta?.salaryAmount, isNull);
+      expect(blockSalaryLabel(days.single.single), '待核算');
+      paintPendingSalaryAmounts(days, const {});
+      expect(blockSalaryLabel(days.single.single), '待核算');
     });
   });
 
@@ -139,7 +166,8 @@ void main() {
   group('agendaBlockTypography', () {
     test('full-hour block keeps default type; 40-minute block compacts', () {
       const hour = kAgendaDesignHourHeight;
-      final hourBlock = agendaBlockTypography(blockHeight: hour, hourHeight: hour);
+      final hourBlock =
+          agendaBlockTypography(blockHeight: hour, hourHeight: hour);
       final short40 = agendaBlockTypography(
         blockHeight: hour * (40 / 60),
         hourHeight: hour,
@@ -165,5 +193,54 @@ void main() {
       expect(tiny.showDetail, isFalse);
       expect(tiny.titleSize, lessThan(12));
     });
+  });
+
+  test('courses outside the day grid stay discoverable once each', () {
+    String iso(int day, int hour, int minute) =>
+        DateTime(2026, 12, day, hour, minute).toUtc().toIso8601String();
+    AgendaBlock block(String id, String start, String end) => AgendaBlock(
+          id: id,
+          category: AgendaCategory.tutoring,
+          title: id,
+          start: start,
+          end: end,
+        );
+    final early = block('early', iso(12, 6, 0), iso(12, 6, 40));
+    final inside = block('inside', iso(12, 8, 0), iso(12, 8, 40));
+    final late = block('late', iso(12, 23, 0), iso(12, 23, 40));
+    final midnight = block('midnight', iso(12, 23, 50), iso(13, 0, 30));
+    final day = WeekAgendaDay(
+      date: '2026-12-12',
+      label: '12日',
+      dayOfWeek: 6,
+      expectedDayOfWeek: 6,
+      weekdayMismatch: false,
+      blocks: [early, inside, late, midnight, early],
+    );
+    final outside = blocksOutsideDayGrid(day, 8, 24);
+    expect(outside.map((item) => item.id).toList(), ['early']);
+    final laid = layoutDayBlocks(day, 8, 24);
+    expect(laid.map((item) => item.block.id).toList(),
+        ['inside', 'late', 'midnight']);
+    expect(blocksOutsideDayGrid(day, 8, 23).map((item) => item.id).toList(),
+        ['early', 'late', 'midnight']);
+    expect(
+      outsideGridReason(
+        startLocal: DateTime(2026, 12, 12, 23, 0),
+        durationMinutes: 40,
+        gridStartHour: 8,
+        gridEndHour: 23,
+      ),
+      contains('范围外课程'),
+    );
+    expect(
+      outsideGridReason(
+        startLocal: DateTime(2026, 12, 12, 23, 50),
+        durationMinutes: 40,
+        gridStartHour: 8,
+        gridEndHour: 24,
+      ),
+      isNull,
+    );
   });
 }

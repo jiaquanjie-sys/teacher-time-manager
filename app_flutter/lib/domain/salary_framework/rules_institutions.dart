@@ -241,11 +241,15 @@ class RulesInstitutionService {
 
   static bool get frameworkSupported => rulesFrameworkProbe?.call() ?? false;
 
-  /// 选择机构的界面使用的列表。服务器支持规则框架时不列隐藏的内置种子（D25）；
-  /// 不支持时按原有旧算法流程列出全部机构，隐藏种子也可选（选用后由触发器自动取消隐藏），
-  /// 保证旧服务器上的新账号仍有可用机构。
-  static List<SalaryInstitution> pickableInstitutions(AgendaRepository repo) =>
-      repo.listSalaryInstitutions(visibleOnly: frameworkSupported);
+  /// 选择机构的界面只列出规则机构。旧机构不再作为新增入口。
+  /// 服务器不支持规则框架时返回空列表，由调用方提示限制，不回退旧机构。
+  static List<SalaryInstitution> pickableInstitutions(AgendaRepository repo) {
+    if (!frameworkSupported) return const [];
+    return [
+      for (final item in repo.listSalaryInstitutions(visibleOnly: true))
+        if (item.rulesMode) item,
+    ];
+  }
 
   /// 可以挂新学生的机构：已显示、规则模式，且当前修订的规则包能读到。
   /// 服务器未声明规则框架时返回空列表，调用方不得改用旧机构。
@@ -655,13 +659,10 @@ class RulesInstitutionService {
     _transaction(() {
       final now = _nowIso;
       final assigned = id?.trim() ?? '';
-      final code = publicCode?.trim() ?? '';
-      if (assigned.isEmpty && code.isNotEmpty) {
+      if (assigned.isEmpty) {
         throw const AppException('请登录并联网后再新建机构，机构编号由服务器分配');
       }
-      institutionId = assigned.isNotEmpty
-          ? assigned
-          : 'inst-${_now().millisecondsSinceEpoch}-${_hex(3)}';
+      institutionId = assigned;
       if (db.select('SELECT 1 FROM salary_institutions WHERE id = ?', [institutionId]).isNotEmpty) {
         throw const AppException('该机构已存在，不能重复建立');
       }
@@ -868,6 +869,6 @@ String institutionRulesReadOnlyMessage({
   }
   if (membershipMissing) return '尚未开通会员，资料只读：请兑换授权码后再修改机构规则';
   if (membershipExpired) return '会员已到期，资料只读：不能修改机构规则或应用升级，$kept';
-  if (offlineGraceExpired) return '离线授权已到期，资料只读：请联网验证后再修改机构规则';
+  if (offlineGraceExpired) return '离线编辑宽限已结束，资料只读：请联网验证后再修改机构规则。已有修改仍保留';
   return '资料只读：不能修改机构规则或应用升级，$kept';
 }

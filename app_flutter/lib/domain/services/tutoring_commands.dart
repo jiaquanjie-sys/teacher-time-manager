@@ -23,11 +23,39 @@ class TutoringCommands {
 
   String get _nowIso => clock.now().toUtc().toIso8601String();
 
+  List<TutoringSession> _sessionsForSchedule(
+    String scheduleId, {
+    String? occurrenceKey,
+  }) {
+    final byId = <String, TutoringSession>{};
+    if (scheduleId.trim().isNotEmpty) {
+      for (final session in repo.listSessions(linkedScheduleId: scheduleId)) {
+        byId[session.id] = session;
+      }
+    }
+    if (occurrenceKey != null && occurrenceKey.trim().isNotEmpty) {
+      for (final session in repo.listSessions(occurrenceKey: occurrenceKey)) {
+        byId[session.id] = session;
+      }
+    }
+    return byId.values.toList();
+  }
+
+  bool? _institutionRulesMode(String? institutionId) {
+    final id = institutionId?.trim() ?? '';
+    if (id.isEmpty) return null;
+    for (final item in repo.listSalaryInstitutions()) {
+      if (item.id == id) return item.rulesMode;
+    }
+    return false;
+  }
+
   void _assertSessionUnsettled(String sessionId, String message) {
-    final settled = repo.listSalaryRecords().any(
-          (item) => item.sessionId == sessionId && item.isSettled,
-        );
-    if (settled) throw AppException(message);
+    final settled = repo.db.select(
+      'SELECT 1 FROM salary_records WHERE session_id = ? AND is_settled = 1 LIMIT 1',
+      [sessionId],
+    );
+    if (settled.isNotEmpty) throw AppException(message);
   }
 
   TutoringSession? _findCompletedOccurrence(
@@ -35,7 +63,7 @@ class TutoringCommands {
     String scheduleId,
     String occurrenceDate,
   ) {
-    final sessions = repo.listSessions();
+    final sessions = repo.listSessions(occurrenceKey: occurrenceKey);
     return resolveCompletedSession(
       sessions,
       occurrenceKey,
@@ -98,10 +126,10 @@ class TutoringCommands {
       if (tutoringClass == null) {
         throw const AppException('班级不存在，无法记课');
       }
-      final institution = tutoringClass.institutionId?.trim() ?? '';
-      if (institution.isEmpty) {
-        throw const AppException('未归属机构的学生不能排课或记课');
-      }
+      requireLessonStudentReady(
+        tutoringClass,
+        institutionRulesMode: _institutionRulesMode(tutoringClass.institutionId),
+      );
       final durationMinutes = durationMinutesFromRange(startIso, endIso);
       TutoringSession? pending;
       final preferredId = sessionId?.trim();
@@ -118,7 +146,7 @@ class TutoringCommands {
       }
       pending ??= _findScheduledOccurrence(displayKey);
       pending ??= findPendingSessionOnDisplayDate(
-        repo.listSessions(),
+        _sessionsForSchedule(scheduleId, occurrenceKey: displayKey),
         scheduleId,
         occurrenceDate,
       );
@@ -178,7 +206,10 @@ class TutoringCommands {
     required String occurrenceKey,
     required String keepSessionId,
   }) {
-    for (final session in repo.listSessions()) {
+    for (final session in _sessionsForSchedule(
+      scheduleId,
+      occurrenceKey: occurrenceKey,
+    )) {
       if (session.id == keepSessionId) continue;
       if (session.status != TutoringSessionStatus.scheduled &&
           session.status != TutoringSessionStatus.rescheduled) {
@@ -236,7 +267,6 @@ class TutoringCommands {
         );
       }
       if (existing == null) return null;
-      _assertSessionUnsettled(existing.id, '该课时薪资已结算，无法取消记课');
 
       final templateDate = occurrenceKeyTemplateDate(existing.occurrenceKey);
       final actualDate = sessionActualDate(existing);
@@ -269,10 +299,9 @@ class TutoringCommands {
       if (session == null) {
         throw const AppException('试听课不存在');
       }
-      final scope = RulesScope.of(repo.db);
       if (noShow &&
-          !scope.classIds.contains(session.classId) &&
-          !scope.sessionIds.contains(session.id)) {
+          !RulesScope.classUsesRules(repo.db, session.classId) &&
+          !RulesScope.sessionUsesRules(repo.db, session.id)) {
         throw const AppException('只有正式课可以记为鸽子课');
       }
       final tutoringClass = repo.classById(session.classId) ?? _trialPricingClass(session.id);
@@ -352,7 +381,6 @@ class TutoringCommands {
       if (session == null) {
         throw const AppException('试听课不存在');
       }
-      _assertSessionUnsettled(session.id, '该课时薪资已结算，无法取消记课');
       final restored = repo.upsertSession(
         id: session.id,
         classId: session.classId,
@@ -386,9 +414,14 @@ class TutoringCommands {
       }
       if (existing.classId != classId) throw const AppException('课次与学生不匹配');
       if (existing.status == TutoringSessionStatus.completed) return existing;
+      final student = repo.classById(classId);
+      requireLessonStudentReady(
+        student,
+        institutionRulesMode: _institutionRulesMode(student?.institutionId),
+      );
       if (noShow &&
           existing.lessonType != LessonType.regular &&
-          !RulesScope.of(repo.db).classIds.contains(classId))
+          !RulesScope.classUsesRules(repo.db, classId))
         throw const AppException('只有正式课可以记为鸽子课');
       _assertSessionUnsettled(sessionId, '该课时薪资已结算，无法修改课时参数');
       final tutoringClass = repo.classById(classId);
@@ -436,7 +469,6 @@ class TutoringCommands {
       if (existing == null) {
         throw const AppException('课时记录不存在');
       }
-      _assertSessionUnsettled(existing.id, '该课时薪资已结算，无法取消记课');
       final restored = repo.upsertSession(
         id: existing.id,
         classId: existing.classId,
@@ -560,13 +592,13 @@ class TutoringCommands {
       var lookupDate = occurrenceKeyTemplateDate(keyToStore) ?? occurrenceDate;
 
       existing ??= resolveOccurrenceSession(
-        repo.listSessions(),
+        _sessionsForSchedule(scheduleId, occurrenceKey: keyToStore),
         keyToStore,
         scheduleId,
         lookupDate,
       );
       existing ??= findPendingSessionOnDisplayDate(
-        repo.listSessions(),
+        _sessionsForSchedule(scheduleId, occurrenceKey: keyToStore),
         scheduleId,
         occurrenceDate,
       );
@@ -646,6 +678,94 @@ class TutoringCommands {
         nowIso: _nowIso,
       );
     });
+  }
+
+  /// 只改这一节的金额，不改学生时薪，也不把未完成课记成已上。
+  String setLessonSalary(AgendaBlock block, double amount) {
+    if (amount.isNaN || amount.isInfinite || amount < 0) {
+      throw const AppException('金额不能为负数');
+    }
+    final money = roundMoney(amount);
+    return withSalaryConsistency(repo, _nowIso, () {
+      final session = _sessionForSalaryEdit(block);
+      if (session.status == TutoringSessionStatus.cancelled) {
+        throw const AppException('已取消的课不能改薪资');
+      }
+      _assertSessionUnsettled(session.id, '该课时薪资已结算，不能改金额');
+      repo.setManualSalaryAmount(
+        sessionId: session.id,
+        amount: money,
+        nowIso: _nowIso,
+      );
+      return session.id;
+    });
+  }
+
+  void clearManualLessonSalary(String sessionId) {
+    withSalaryConsistency(repo, _nowIso, () {
+      if (!repo.isManualSalaryRecord(sessionId)) return;
+      _assertSessionUnsettled(sessionId, '该课时薪资已结算，不能改金额');
+      repo.deleteSalaryRecordForSession(sessionId);
+    });
+  }
+
+  TutoringSession _sessionForSalaryEdit(AgendaBlock block) {
+    final classId = block.meta?.classId?.trim() ?? '';
+    if (classId.isEmpty) throw const AppException('找不到这节课的学生');
+    final student = repo.classById(classId);
+    if (student == null || !hasCustomHourlyRate(student.customHourlyRate)) {
+      throw const AppException('只有自定义时薪的课程可以改本节金额');
+    }
+    final preferredId = block.meta?.sessionId?.trim();
+    if (preferredId != null && preferredId.isNotEmpty) {
+      final existing = repo.sessionById(preferredId);
+      if (existing != null) return existing;
+    }
+    final scheduleId = block.meta?.scheduleId?.trim() ?? '';
+    final occurrenceDate = block.meta?.occurrenceDate?.trim() ?? '';
+    if (scheduleId.isEmpty || occurrenceDate.isEmpty) {
+      throw const AppException('这节课还没有课次，不能单独改金额');
+    }
+    final schedules = repo.listSchedules().where((item) => item.id == scheduleId);
+    if (schedules.isEmpty) throw const AppException('排课不存在');
+    final keyToStore = resolveOccurrenceKeyToStore(
+      scheduleId: scheduleId,
+      displayDate: occurrenceDate,
+      preferredKey: block.meta?.occurrenceKey,
+    );
+    final lookupDate = occurrenceKeyTemplateDate(keyToStore) ?? occurrenceDate;
+    final existing = resolveOccurrenceSession(
+          _sessionsForSchedule(scheduleId, occurrenceKey: keyToStore),
+          keyToStore,
+          scheduleId,
+          lookupDate,
+        ) ??
+        findPendingSessionOnDisplayDate(
+          _sessionsForSchedule(scheduleId, occurrenceKey: keyToStore),
+          scheduleId,
+          occurrenceDate,
+        );
+    if (existing != null) return existing;
+    final start = DateTime.tryParse(block.start);
+    final end = DateTime.tryParse(block.end);
+    if (start == null || end == null || !end.isAfter(start)) {
+      throw const AppException('这节课的时间无效');
+    }
+    return repo.upsertSession(
+      classId: schedules.first.classId,
+      scheduledAt: block.start,
+      actualStart: null,
+      actualEnd: null,
+      status: TutoringSessionStatus.scheduled,
+      durationMinutes: durationMinutesFromRange(block.start, block.end),
+      lessonType: block.meta?.lessonType == 'trial'
+          ? LessonType.trial
+          : LessonType.regular,
+      occurrenceKey: keyToStore,
+      linkedScheduleId: scheduleId,
+      notes: '',
+      nowIso: _nowIso,
+    );
   }
 
   TutoringSession updateTrialKind({
@@ -809,7 +929,10 @@ class TutoringCommands {
     if (schedules.isEmpty) {
       throw const AppException('排课不存在');
     }
-    final sessions = repo.listSessions();
+    final sessions = _sessionsForSchedule(
+      scheduleId,
+      occurrenceKey: keyToStore,
+    );
     if (isOccurrenceSkipped(sessions, keyToStore, scheduleId, templateDate) ||
         isOccurrenceSkipped(
           sessions,
@@ -1046,7 +1169,6 @@ bool canCancelComplete(AgendaBlock block) {
     return false;
   }
   if (block.meta?.completionStatus != 'completed') return false;
-  if (block.meta?.salarySettled == true) return false;
   if (block.meta?.lessonType == 'trial') return block.meta?.sessionId != null;
   if (block.meta?.scheduleId != null &&
       block.meta?.occurrenceDate != null &&

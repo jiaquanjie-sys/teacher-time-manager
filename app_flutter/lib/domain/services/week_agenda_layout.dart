@@ -112,6 +112,73 @@ int minutesFromGridStart(String iso, int gridStartHour) {
   return local.hour * 60 + local.minute - gridStartHour * 60;
 }
 
+/// End offset on the start date's grid. A lesson that passes midnight keeps
+/// its duration instead of looking like it ended the previous evening.
+int spanEndMinutes(String startIso, String endIso, int gridStartHour) {
+  final startMin = minutesFromGridStart(startIso, gridStartHour);
+  var endMin = minutesFromGridStart(endIso, gridStartHour);
+  final start = DateTime.tryParse(startIso);
+  final end = DateTime.tryParse(endIso);
+  if (start != null && end != null) {
+    final s = start.isUtc ? start.toLocal() : start;
+    final e = end.isUtc ? end.toLocal() : end;
+    final days = DateTime(e.year, e.month, e.day)
+        .difference(DateTime(s.year, s.month, s.day))
+        .inDays;
+    if (days > 0) endMin += days * 24 * 60;
+  } else if (endMin < startMin) {
+    endMin += 24 * 60;
+  }
+  return endMin;
+}
+
+bool blockOutsideDayGrid(
+  String startIso,
+  String endIso,
+  int gridStartHour,
+  int gridEndHour,
+) {
+  final gridMinutes = (gridEndHour - gridStartHour) * 60;
+  final startMin = minutesFromGridStart(startIso, gridStartHour);
+  final endMin = spanEndMinutes(startIso, endIso, gridStartHour);
+  return endMin <= 0 || startMin >= gridMinutes;
+}
+
+List<AgendaBlock> blocksOutsideDayGrid(
+  WeekAgendaDay day,
+  int gridStartHour,
+  int gridEndHour,
+) {
+  final seen = <String>{};
+  return [
+    for (final block in day.blocks)
+      if (blockOutsideDayGrid(
+              block.start, block.end, gridStartHour, gridEndHour) &&
+          seen.add(block.id))
+        block,
+  ];
+}
+
+String? outsideGridReason({
+  required DateTime startLocal,
+  required int durationMinutes,
+  required int gridStartHour,
+  required int gridEndHour,
+}) {
+  final end = startLocal.add(Duration(minutes: durationMinutes));
+  if (!blockOutsideDayGrid(
+    startLocal.toUtc().toIso8601String(),
+    end.toUtc().toIso8601String(),
+    gridStartHour,
+    gridEndHour,
+  )) {
+    return null;
+  }
+  final startLabel = '${gridStartHour.toString().padLeft(2, '0')}:00';
+  final endLabel = '${gridEndHour.toString().padLeft(2, '0')}:00';
+  return '这节课在作息时段 $startLabel–$endLabel 之外，日期栏会显示「范围外课程」';
+}
+
 List<LaidOutAgendaBlock> layoutDayBlocks(
   WeekAgendaDay day,
   int gridStartHour,
@@ -125,7 +192,7 @@ List<LaidOutAgendaBlock> layoutDayBlocks(
 
   for (final block in sorted) {
     final startMin = minutesFromGridStart(block.start, gridStartHour);
-    final endMin = minutesFromGridStart(block.end, gridStartHour);
+    final endMin = spanEndMinutes(block.start, block.end, gridStartHour);
     if (endMin <= 0 || startMin >= gridMinutes) continue;
 
     final startMs = (startMin < 0 ? 0 : startMin) * 60000;
@@ -218,16 +285,31 @@ String? blockBadge(AgendaBlock block) {
   return '待上';
 }
 
-/// 课块上与学生名同行的薪资，不含状态前缀。
+/// 课块上与学生名同行的薪资，只保留金额，避免文字把数字挤掉。
+/// 算不出时写「待核算」，不把缺条件显示成 ¥0。
 String? blockSalaryLabel(AgendaBlock block) {
   final amount = block.meta?.salaryAmount;
-  if (amount == null || amount <= 0) {
-    return block.category == AgendaCategory.custom ? null : (amount == null ? null : '¥${amount.toStringAsFixed(2)}');
-  }
   if (block.category == AgendaCategory.custom) {
-    return '任务薪资 ¥${amount.toStringAsFixed(2)}';
+    if (amount == null || amount <= 0) return null;
+    return '¥${amount.toStringAsFixed(2)}';
   }
-  return '¥${amount.toStringAsFixed(2)}';
+  if (block.category != AgendaCategory.tutoring) {
+    if (amount == null) return null;
+    return '¥${amount.toStringAsFixed(2)}';
+  }
+  final pending = block.meta?.completionStatus == 'pending';
+  final display = block.meta?.salaryDisplay;
+  if (display == 'missingRules') return '缺规则';
+  if (display == 'ledgerPending' || display == 'missing') {
+    if (amount != null) return '¥${amount.toStringAsFixed(2)}';
+    return pending ? '待核算' : '—';
+  }
+  if (amount == null) return pending ? '待核算' : '—';
+  final money = '¥${amount.toStringAsFixed(2)}';
+  if (display == 'updating') return '$money 更新中';
+  if (display == 'stale') return '上次估算 $money';
+  if (display == 'error') return pending ? '预估失败' : money;
+  return money;
 }
 
 /// 周视图学生筛选（对照 WeekAgendaPanel.vue `blockMatchesStudentFilter`）。

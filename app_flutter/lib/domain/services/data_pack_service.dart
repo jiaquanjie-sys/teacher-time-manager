@@ -10,6 +10,7 @@ import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/db/write_access.dart';
 import 'package:teacher_time_manager/domain/models/data_pack.dart';
 import 'package:teacher_time_manager/domain/models/llm_settings.dart';
+import 'package:teacher_time_manager/domain/salary_framework/payroll_incremental.dart';
 import 'package:teacher_time_manager/domain/services/data_integrity_cleaner.dart';
 import 'package:teacher_time_manager/domain/services/salary_write_guard.dart';
 
@@ -100,8 +101,13 @@ class DataPackService {
       final rows = db
           .select('SELECT COALESCE(MAX(version), 0) AS v FROM schema_version');
       schemaVersion = rows.isEmpty ? 0 : (rows.first['v'] as int? ?? 0);
-      // 053/054 only change local visibility triggers; data layout remains 52.
-      if (schemaVersion == 53 || schemaVersion == 54) schemaVersion = 52;
+      // Local migration numbers and the sync contract diverged after 52.
+      // 053/054 only change visibility. Trial and reward rows ship as sync schema 53.
+      if (schemaVersion >= 59) {
+        schemaVersion = 63;
+      } else if (schemaVersion > 52) {
+        schemaVersion = 52;
+      }
     } catch (_) {}
     final pack = {
       'format': dataPackFormat,
@@ -252,6 +258,7 @@ class DataPackService {
             mergeSessions:
                 resolvedMode != 'replace' || preserveCompletedTutoring,
             sessionAliases: sessionAliases,
+            packSchema: schema is int ? schema : 0,
           );
         }
         if (legacyFramework) {
@@ -279,6 +286,7 @@ class DataPackService {
             '数据包缺少关联资料，已取消导入并保留原数据。\n${_describeMissingRelations(missingRelations)}',
             code: 'DP-001');
       }
+      rebuildPayrollRelationCache(db);
       if (files.isNotEmpty && _resourceDir == null) {
         throw const AppException('无法确定资料保存目录', code: 'DP-001');
       }
@@ -340,7 +348,9 @@ class DataPackService {
         'institution_staff_reviews',
         'salary_rules',
         'tutoring_sessions',
+        'trial_lessons',
         'salary_records',
+        'salary_rewards',
         'lesson_feedback_templates',
         'lesson_feedback_vocab',
         'lesson_feedback_records',
@@ -462,7 +472,9 @@ ON CONFLICT(scope_type,scope_id) DO UPDATE SET
     'tutoring_schedule_dates',
     'salary_rules',
     'tutoring_sessions',
+    'trial_lessons',
     'salary_records',
+    'salary_rewards',
     'salary_obligations',
     'salary_obligation_events',
     'salary_ledger_entries',
@@ -563,6 +575,7 @@ ON CONFLICT(scope_type,scope_id) DO UPDATE SET
     bool keepExisting = false,
     bool mergeSessions = false,
     Map<String, String>? sessionAliases,
+    int packSchema = 0,
   }) {
     if (rows.isEmpty) return 0;
     final columns = _tableColumns(table).toSet();
@@ -587,19 +600,54 @@ ON CONFLICT(scope_type,scope_id) DO UPDATE SET
           (legacyFramework || !row.containsKey('calc_mode'))) {
         row['calc_mode'] = 'legacy';
       }
-      if (table == 'salary_institutions' &&
-          columns.contains('deletion_state') &&
-          row['id'] is String) {
-        final current = db.select(
-            'SELECT deletion_state FROM salary_institutions WHERE id = ?',
-            [row['id']]);
-        if (current.isNotEmpty && current.first['deletion_state'] == 'completed') {
-          continue;
+      if (table == 'salary_institutions' && row['id'] is String) {
+        final fields = [
+          if (columns.contains('calc_mode')) 'calc_mode',
+          if (columns.contains('deletion_state')) 'deletion_state',
+        ];
+        if (fields.isNotEmpty) {
+          final current = db.select(
+              'SELECT ${fields.join(', ')} FROM salary_institutions WHERE id = ?',
+              [row['id']]);
+          if (current.isNotEmpty &&
+              columns.contains('deletion_state') &&
+              current.first['deletion_state'] == 'completed') {
+            continue;
+          }
+          // 旧包或旧设备不能把已经转成规则模式的机构改回旧算法。
+          if (current.isNotEmpty &&
+              columns.contains('calc_mode') &&
+              '${current.first['calc_mode']}' == 'rules') {
+            row['calc_mode'] = 'rules';
+          }
         }
       }
       if (table == 'salary_records' || table == 'lesson_feedback_records') {
         final mapped = sessionAliases?[row['session_id']];
         if (mapped != null) row['session_id'] = mapped;
+      }
+      if (table == 'salary_records' &&
+          columns.contains('legacy_frozen') &&
+          row['session_id'] is String) {
+        final frozen = db.select(
+            'SELECT calculated_amount, adjusted_amount, is_settled, settled_at, legacy_frozen FROM salary_records WHERE session_id = ?',
+            [row['session_id']]);
+        if (frozen.isNotEmpty && (frozen.first['legacy_frozen'] as int? ?? 0) == 1) {
+          continue;
+        }
+      }
+      if (table == 'tutoring_sessions' &&
+          columns.contains('status') &&
+          (!row.containsKey('status') ||
+              row['status'] == null ||
+              '${row['status']}'.trim().isEmpty)) {
+        // 060 之前课时 status 有默认值 scheduled。只有旧包格式能确定这一点时才补值。
+        if (legacy || (packSchema > 0 && packSchema < 60)) {
+          row['status'] = 'scheduled';
+        } else {
+          throw const AppException('课时缺少状态，无法判断是否已完成，已取消导入',
+              code: 'DP-001');
+        }
       }
       if (preserveCompletedTutoring &&
           _wouldOverwriteCompletedTutoringData(table, row)) {

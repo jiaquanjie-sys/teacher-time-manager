@@ -1,4 +1,5 @@
 import { ProtocolError } from './protocol-session.mjs';
+import { retainInstitutionCode } from './institution-codes.mjs';
 
 const blocking = new Set(['locked', 'verifying', 'converting', 'completed']);
 
@@ -78,7 +79,11 @@ export function startInstitutionDeletion(db, userId, input, now) {
     ).run(userId, institutionId, 'locked', now);
     freezeKnownOccurrences(db, userId, institutionId);
   }
-  return { institutionId, state: existing?.state ?? 'locked' };
+  return {
+    institutionId,
+    state: existing?.state ?? 'locked',
+    blockers: deletionBlockers(db, userId, institutionId),
+  };
 }
 
 export function cancelInstitutionDeletion(db, userId, input, now) {
@@ -142,12 +147,14 @@ function patchSyncRow(db, userId, table, key, mutate) {
   const stored = db.prepare(
     'SELECT version, payload FROM sync_records WHERE user_id = ? AND table_name = ? AND record_key = ?',
   ).get(userId, table, key);
-  if (!stored?.payload) return;
+  if (!stored?.payload) return null;
   const row = JSON.parse(stored.payload);
   mutate(row);
+  const version = stored.version + 1;
   db.prepare(
     'UPDATE sync_records SET version = ?, payload = ? WHERE user_id = ? AND table_name = ? AND record_key = ?',
-  ).run(stored.version + 1, JSON.stringify(row), userId, table, key);
+  ).run(version, JSON.stringify(row), userId, table, key);
+  return { table, key, version, row };
 }
 
 function upsertSyncRow(db, userId, table, key, row) {
@@ -158,6 +165,21 @@ function upsertSyncRow(db, userId, table, key, row) {
   db.prepare(`INSERT INTO sync_records(user_id,table_name,record_key,version,payload) VALUES(?,?,?,?,?)
     ON CONFLICT(user_id,table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload`)
     .run(userId, table, key, version, JSON.stringify(row));
+  return { table, key, version, row };
+}
+
+function publishDeletionChanges(db, userId, records, operationId) {
+  const ready = records.filter(Boolean);
+  if (!ready.length) return;
+  const account = db.prepare('SELECT cursor FROM sync_accounts WHERE user_id=?').get(userId);
+  if (!account) return;
+  const cursor = account.cursor + 1;
+  db.prepare('UPDATE sync_accounts SET cursor=? WHERE user_id=?').run(cursor, userId);
+  db.prepare('INSERT INTO sync_changes(user_id,cursor,payload) VALUES(?,?,?)').run(
+    userId,
+    cursor,
+    JSON.stringify({ records: ready, operationId }),
+  );
 }
 
 function patchSnapshotTable(db, userId, table, mutateRows) {
@@ -173,6 +195,7 @@ function patchSnapshotTable(db, userId, table, mutateRows) {
 
 function convertDeletedInstitution(db, userId, institutionId, now) {
   const stamp = new Date(now).toISOString();
+  const records = [];
   const obligations = db.prepare(
     `SELECT record_key, payload FROM sync_records
      WHERE user_id = ? AND table_name = 'salary_obligations' AND payload IS NOT NULL`,
@@ -180,17 +203,18 @@ function convertDeletedInstitution(db, userId, institutionId, now) {
   for (const item of obligations) {
     const row = JSON.parse(item.payload);
     if (row.institution_id !== institutionId || row.status !== 'active') continue;
-    patchSyncRow(db, userId, 'salary_obligations', item.record_key, next => {
+    records.push(patchSyncRow(db, userId, 'salary_obligations', item.record_key, next => {
       next.status = 'cancelled';
-    });
+    }));
     const event = {
       id: `${row.id}:cancelled:deletion`,
       obligation_id: row.id,
       event_type: 'cancelled',
       created_at: stamp,
     };
-    upsertSyncRow(db, userId, 'salary_obligation_events', JSON.stringify([event.id]), event);
+    records.push(upsertSyncRow(db, userId, 'salary_obligation_events', JSON.stringify([event.id]), event));
   }
+  publishDeletionChanges(db, userId, records, `institution-deletion:${institutionId}:convert`);
   patchSnapshotTable(db, userId, 'salary_obligations', rows => rows.map(row => (
     row.institution_id === institutionId && row.status === 'active'
       ? { ...row, status: 'cancelled' }
@@ -201,24 +225,30 @@ function convertDeletedInstitution(db, userId, institutionId, now) {
 function hideDeletedInstitution(db, userId, institutionId, now) {
   const stamp = new Date(now).toISOString();
   const key = JSON.stringify([institutionId]);
-  patchSyncRow(db, userId, 'salary_institutions', key, row => {
+  const current = db.prepare(
+    'SELECT payload FROM sync_records WHERE user_id = ? AND table_name = ? AND record_key = ?',
+  ).get(userId, 'salary_institutions', key);
+  const previousCode = current?.payload ? JSON.parse(current.payload).public_code : null;
+  retainInstitutionCode(db, userId, institutionId, previousCode, now);
+  const records = [patchSyncRow(db, userId, 'salary_institutions', key, row => {
     row.name = '已删除机构';
     row.public_code = null;
     row.deletion_state = 'completed';
     row.user_visible = 0;
     row.updated_at = stamp;
-  });
+  })];
   const classes = db.prepare(
     `SELECT record_key, payload FROM sync_records
      WHERE user_id = ? AND table_name = 'tutoring_classes' AND payload IS NOT NULL
        AND json_extract(payload, '$.institution_id') = ?`,
   ).all(userId, institutionId);
   for (const item of classes) {
-    patchSyncRow(db, userId, 'tutoring_classes', item.record_key, row => {
+    records.push(patchSyncRow(db, userId, 'tutoring_classes', item.record_key, row => {
       row.institution_id = null;
       row.updated_at = stamp;
-    });
+    }));
   }
+  publishDeletionChanges(db, userId, records, `institution-deletion:${institutionId}:hide`);
   patchSnapshotTable(db, userId, 'salary_institutions', rows => rows.map(row => (
     row.id === institutionId
       ? { ...row, name: '已删除机构', public_code: null, deletion_state: 'completed', user_visible: 0, updated_at: stamp }
@@ -239,43 +269,72 @@ function institutionClassIds(db, userId, institutionId) {
   ).all(userId, institutionId).map(row => row.id).filter(id => typeof id === 'string' && id));
 }
 
-function assertCanFinishDeletion(db, userId, institutionId) {
+export function deletionBlockers(db, userId, institutionId) {
+  const reasons = [];
   const classIds = institutionClassIds(db, userId, institutionId);
   const sessions = db.prepare(
     `SELECT payload FROM sync_records
      WHERE user_id = ? AND table_name = 'tutoring_sessions' AND payload IS NOT NULL`,
   ).all(userId);
+  let openLesson = false;
+  let badTrial = false;
   for (const item of sessions) {
     const row = JSON.parse(item.payload);
     const belongs = row.institution_id === institutionId || classIds.has(row.class_id);
     if (!belongs) continue;
-    if (row.status === 'scheduled' || row.status === 'rescheduled') {
-      throw new ProtocolError(409, '还有未记课的课程，不能完成删除', 'E_DELETION_BLOCKED');
+    if (!openLesson && (row.status === 'scheduled' || row.status === 'rescheduled')) {
+      reasons.push('还有未记课的课程，不能完成删除');
+      openLesson = true;
     }
-    if (row.lesson_type !== 'trial') continue;
+    if (badTrial || row.lesson_type !== 'trial') continue;
     const notes = typeof row.notes === 'string' ? row.notes : '';
     const converted = notes.match(/转化→([^｜]*)/);
     if (notes.includes('转化→') && !(converted?.[1] ?? '').trim()) {
-      throw new ProtocolError(409, '试听备注无法识别，不能完成删除', 'E_DELETION_BLOCKED');
-    }
-    if (notes.includes('奖励待:')) {
+      reasons.push('试听备注无法识别，不能完成删除');
+      badTrial = true;
+    } else if (notes.includes('奖励待:')) {
       const hours = Number(notes.match(/奖励待:([\d.]+)/)?.[1]);
       if (!Number.isFinite(hours) || hours <= 0) {
-        throw new ProtocolError(409, '试听奖励备注无法识别，不能完成删除', 'E_DELETION_BLOCKED');
-      }
-      if (!notes.includes('奖励已发')) {
-        throw new ProtocolError(409, '还有未确定的奖励，不能完成删除', 'E_DELETION_BLOCKED');
+        reasons.push('试听奖励备注无法识别，不能完成删除');
+        badTrial = true;
+      } else if (!notes.includes('奖励已发')) {
+        reasons.push('还有未确定的奖励，不能完成删除');
+        badTrial = true;
       }
     }
-    if (typeof row.completion_snapshot === 'string' && row.completion_snapshot.trim()) {
+    if (!badTrial && typeof row.completion_snapshot === 'string' && row.completion_snapshot.trim()) {
       try {
         const decoded = JSON.parse(row.completion_snapshot);
         if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error('bad');
       } catch {
-        throw new ProtocolError(409, '试听快照无法识别，不能完成删除', 'E_DELETION_BLOCKED');
+        reasons.push('试听快照无法识别，不能完成删除');
+        badTrial = true;
       }
     }
   }
+  const schedules = db.prepare(
+    `SELECT payload FROM sync_records
+     WHERE user_id = ? AND table_name = 'tutoring_schedules' AND payload IS NOT NULL`,
+  ).all(userId);
+  if (schedules.some(item => classIds.has(JSON.parse(item.payload).class_id))) {
+    reasons.push('还有排课模板，不能完成删除');
+  }
+  const periods = db.prepare(
+    `SELECT payload FROM sync_records
+     WHERE user_id = ? AND table_name = 'salary_period_records' AND payload IS NOT NULL`,
+  ).all(userId);
+  if (periods.some(item => {
+    const row = JSON.parse(item.payload);
+    return row.status === 'preview' && row.scope_id === institutionId;
+  })) {
+    reasons.push('还有未结算的奖金周期，不能完成删除');
+  }
+  return reasons;
+}
+
+function assertCanFinishDeletion(db, userId, institutionId) {
+  const reasons = deletionBlockers(db, userId, institutionId);
+  if (reasons.length) throw new ProtocolError(409, reasons[0], 'E_DELETION_BLOCKED');
 }
 
 function freezeKnownOccurrences(db, userId, institutionId) {
@@ -322,6 +381,14 @@ function classInstitution(db, userId, classId) {
 }
 
 export function assertInstitutionWrite(db, userId, table, row, isNew, previous = null) {
+  if (table === 'salary_institutions' && row) {
+    if (previous?.calc_mode === 'rules' && row.calc_mode && row.calc_mode !== 'rules') {
+      throw new ProtocolError(409, '已经转成规则模式的机构不能改回旧算法', 'E_LEGACY_INSTITUTION');
+    }
+    if (previous?.deletion_state === 'completed' && row.deletion_state !== 'completed') {
+      throw new ProtocolError(409, '已退出的旧机构不能重新启用', 'E_LEGACY_INSTITUTION');
+    }
+  }
   if (!enabled(db) || !row) return;
   if (table !== 'tutoring_sessions' && table !== 'tutoring_schedules' && table !== 'tutoring_classes') return;
   const institutionId = (typeof row.institution_id === 'string' && row.institution_id)

@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/domain/salary_framework/official_rule_cache.dart';
@@ -7,6 +9,7 @@ import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.
 import 'package:teacher_time_manager/domain/services/builtin_institutions.dart';
 
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
+import 'package:teacher_time_manager/domain/services/institution_deletion.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary_rule_kind.dart';
 import 'package:teacher_time_manager/domain/services/lesson_duration_presets.dart';
@@ -298,33 +301,93 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
     }
   }
 
+  Future<Map<String, dynamic>> _finishInstitutionDeletion(
+      CloudClient client, String institutionId) async {
+    var result = await client.request('POST', '/v1/institution-deletions', {
+      'institutionId': institutionId,
+    });
+    for (var step = 0; step < 6; step++) {
+      final state = result['state'];
+      if (state == 'completed' || state == 'cancelled' || state == 'failed') {
+        return result;
+      }
+      result = await client.request('POST', '/v1/institution-deletions', {
+        'action': 'advance',
+        'institutionId': institutionId,
+      });
+    }
+    return result;
+  }
+
+  String _deletionStateLabel(String state) => switch (state) {
+        'locked' => '已锁定',
+        'verifying' => '核对中',
+        'converting' => '转换中',
+        'completed' => '已完成',
+        'cancelled' => '已取消',
+        'pending' => '待处理',
+        _ => state,
+      };
+
   Future<void> _delete(SalaryInstitution institution) async {
+    final code = institution.publicCode.trim().isEmpty
+        ? '尚未分配编号'
+        : institution.publicCode.trim();
+    final blockers = InstitutionDeletion.blockers(widget.service.repo.db, institution.id);
+    final blockerText = blockers.isEmpty ? '' : '\n\n待办：\n${blockers.join('\n')}';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除机构'),
-        content: Text(isBuiltinInstitution(institution.id)
-            ? '确认删除「${institution.name}」？删除后不再显示在机构列表中，历史课次、薪资与规则修订会保留；仍有关联学生时请先改绑。'
-            : '确认删除「${institution.name}」？该机构的人员评价也将一并删除。'),
+        content: Text(
+          '编号 $code\n名称 ${institution.name}\n实例 ${institution.id}\n\n'
+          '删除只作用于这个实例，同名机构和其他账号不受影响。'
+          '完成后历史课程和未结算薪资仍保留，显示为「已删除机构」。'
+          '自由备注保持原样。\n\n'
+          '将向服务器提交并做到完成。没有未处理事项时，这个机构会显示为「已删除机构」。'
+          '$blockerText',
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
+              child: const Text('关闭')),
           FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('删除')),
+              child: const Text('提交删除')),
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    final client = CloudAccountScope.clientOf(context);
+    if (client == null || client.token == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请登录并联网后再提交删除任务')),
+      );
+      return;
+    }
     try {
-      widget.service.deleteInstitution(institution.id);
+      final result = await _finishInstitutionDeletion(client, institution.id);
+      if (!mounted) return;
+      final refresh = CloudAccountScope.syncNowOf(context);
+      if (refresh != null) {
+        try {
+          await refresh();
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      final state = result['state'] as String? ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(state == 'completed'
+              ? '这个机构已删除。历史课程和未结算薪资仍保留，显示为「已删除机构」。'
+              : '删除尚未完成，状态：${_deletionStateLabel(state)}'),
+        ),
+      );
       widget.onChanged();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(userErrorMessage(error))),
+        SnackBar(content: Text(userErrorMessage(error))),
       );
     }
   }
@@ -482,14 +545,10 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                       icon: const Icon(Icons.swap_horiz),
                       label: const Text('学生归类'),
                     ),
-                    // 旧算法新建入口留给已有旧算法机构的账号，以及云端不支持规则框架时的全部账号；
-                    // 云端支持规则框架的新账号按规则包建机构。
-                    if (!rulesSupported ||
-                        widget.institutions.any((item) => !item.rulesMode))
-                      FilledButton.tonalIcon(
-                        onPressed: widget.writable ? _beginCreate : null,
-                        icon: const Icon(Icons.add),
-                        label: const Text('新建机构'),
+                    if (!rulesSupported)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(rulesUnsupportedReason),
                       ),
                   ],
                 ),
@@ -521,24 +580,19 @@ class _InstitutionSalaryPanelState extends State<InstitutionSalaryPanel> {
                 trailing: Wrap(
                   spacing: 4,
                   children: [
-                    if (institution.rulesMode)
+                    if (institution.rulesMode) ...[
                       TextButton(
                           onPressed: widget.writable
                               ? () => _openRules(institution)
                               : null,
-                          child: const Text('规则设置'))
-                    else
-                      TextButton(
-                          onPressed: widget.writable
-                              ? () => _beginEdit(institution)
-                              : null,
-                          child: const Text('编辑')),
+                          child: const Text('规则设置')),
                       TextButton(
                         onPressed: widget.writable
                             ? () => _delete(institution)
                             : null,
                         child: const Text('删除'),
                       ),
+                    ],
                   ],
                 ),
               ),

@@ -71,6 +71,9 @@ class RecordSyncStore {
     if (!db.select('PRAGMA table_info(sync_meta)').any((row) => row['name'] == 'writer_id')) {
       db.execute('ALTER TABLE sync_meta ADD COLUMN writer_id TEXT');
     }
+    if (!db.select('PRAGMA table_info(sync_meta)').any((row) => row['name'] == 'payroll_primary')) {
+      db.execute('ALTER TABLE sync_meta ADD COLUMN payroll_primary INTEGER NOT NULL DEFAULT 0');
+    }
     if (!db.select('PRAGMA table_info(sync_journal)').any((row) => row['name'] == 'edited_at')) {
       db.execute('ALTER TABLE sync_journal ADD COLUMN edited_at INTEGER');
     }
@@ -119,6 +122,14 @@ class RecordSyncStore {
   }
   String? get generation => db.select('SELECT generation FROM sync_meta WHERE id=1').first['generation'] as String?;
   int get cursor => db.select('SELECT cursor FROM sync_meta WHERE id=1').first['cursor'] as int;
+  String get writerId => _writerId();
+  bool get payrollPrimary {
+    final rows = db.select('SELECT payroll_primary FROM sync_meta WHERE id=1');
+    return rows.isNotEmpty && rows.first['payroll_primary'] == 1;
+  }
+  void setPayrollPrimary(bool value) {
+    db.execute('UPDATE sync_meta SET payroll_primary=? WHERE id=1', [value ? 1 : 0]);
+  }
   int get pendingCount => db.select('SELECT count(*) n FROM sync_journal').first['n'] as int;
   List<Map<String,dynamic>> get conflicts => db.select('SELECT * FROM sync_conflicts').map((r)=>Map<String,dynamic>.from(r)).toList();
 
@@ -368,7 +379,15 @@ class RecordSyncStore {
     if(existing!=null && existing.isNotEmpty) return existing;
     final random=Random.secure();
     final id=List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
-    db.execute('UPDATE sync_meta SET writer_id=? WHERE id=1',[id]);
+    // Device identity is not a user edit. A read-only membership must still
+    // be able to record it without leaving business tables writable.
+    final locked=db.select('PRAGMA query_only').first.values.first==1;
+    if(locked) db.execute('PRAGMA query_only=OFF');
+    try {
+      db.execute('UPDATE sync_meta SET writer_id=? WHERE id=1',[id]);
+    } finally {
+      if(locked) db.execute('PRAGMA query_only=ON');
+    }
     return id;
   }
   bool _matchesBase(String table,String key,String? payload) {

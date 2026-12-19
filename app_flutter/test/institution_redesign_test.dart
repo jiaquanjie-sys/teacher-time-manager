@@ -61,7 +61,7 @@ void main() {
     expect(db.select('SELECT student_name FROM trial_lessons').single['student_name'], '试听生');
   });
 
-  test('a custom rate does not let an unassigned student be scheduled', () {
+  test('a custom rate lets an unassigned student be scheduled', () {
     final student = tutoring.upsertStudent(
       name: '议价生',
       subject: '数学',
@@ -69,18 +69,15 @@ void main() {
       customHourlyRate: 80,
     );
     expect(student.institutionId, isNull);
-    expect(
-      () => tutoring.upsertSchedule(
-        classId: student.id,
-        startTime: '10:00',
-        endTime: '11:00',
-        effectiveFrom: '2026-03-02',
-        recurrence: TutoringRecurrence.weekly,
-        skipSchoolCheck: true,
-      ),
-      throwsA(isA<AppException>().having(
-          (error) => error.message, 'message', '未归属机构的学生不能排课或记课')),
+    final schedule = tutoring.upsertSchedule(
+      classId: student.id,
+      startTime: '10:00',
+      endTime: '11:00',
+      effectiveFrom: '2026-03-02',
+      recurrence: TutoringRecurrence.weekly,
+      skipSchoolCheck: true,
     );
+    expect(schedule.classId, student.id);
   });
 
   test('deletion and automatic cleanup stay off', () {

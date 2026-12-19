@@ -92,6 +92,7 @@ void main() {
     final own = mineA.importUserPackage(userText, channel: 'file');
     final decls = ruleParamDecls(own.text);
     mineA.createInstitution(
+        id: 'inst-server',
         name: '我的机构',
         target: RuleTarget(
             packageId: own.packageId, version: own.version, source: 'user', contentHash: own.contentHash, text: own.text,
@@ -127,6 +128,7 @@ void main() {
     expect(imported.action, 'new');
     await b.confirmImport(shared.code, shared.version);
     final institution = serviceB1.institutions.createInstitution(
+        id: 'inst-server',
         name: '分享来的机构',
         target: RuleTarget(
             packageId: imported.target.packageId, version: imported.target.version, source: 'user',

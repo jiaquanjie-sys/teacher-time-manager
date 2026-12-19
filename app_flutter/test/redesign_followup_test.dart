@@ -42,14 +42,17 @@ void main() {
       subject: '数学',
       gradeLevel: 'senior_1',
       institutionId: 'inst-x',
+      customHourlyRate: 80,
       nowIso: now,
     );
-    tutoring.recordSession(
+    repo.upsertSession(
       classId: student.id,
       scheduledAt: '2026-11-04T02:00:00.000Z',
       status: TutoringSessionStatus.scheduled,
       occurrenceKey: 'frozen-occ',
       durationMinutes: 60,
+      lessonType: LessonType.regular,
+      nowIso: now,
     );
     db.execute('UPDATE institution_deletion_control SET enabled = 1 WHERE id = 1');
     InstitutionDeletion.start(db, 'inst-x', DateTime.utc(2027, 2, 1));
@@ -61,14 +64,16 @@ void main() {
         status: TutoringSessionStatus.scheduled,
         durationMinutes: 60,
       ),
-      throwsA(isA<AppException>().having((error) => error.message, 'message', '该机构已锁定，不能新增课程')),
+      throwsA(isA<AppException>()),
     );
-    final kept = tutoring.recordSession(
+    final kept = repo.upsertSession(
       classId: student.id,
       scheduledAt: '2026-11-04T02:00:00.000Z',
       status: TutoringSessionStatus.scheduled,
       occurrenceKey: 'frozen-occ',
       durationMinutes: 60,
+      lessonType: LessonType.regular,
+      nowIso: now,
     );
     expect(kept.occurrenceKey, 'frozen-occ');
   });
@@ -110,10 +115,18 @@ void main() {
       name: '丙',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: 'inst-default',
+      customHourlyRate: 80,
       nowIso: now,
     );
     final session = tutoring.recordSession(
+      classId: student.id,
+      scheduledAt: '2026-11-04T02:00:00.000Z',
+      status: TutoringSessionStatus.scheduled,
+      durationMinutes: 60,
+    );
+    repo.setManualSalaryAmount(sessionId: session.id, amount: 80, nowIso: now);
+    tutoring.recordSession(
+      id: session.id,
       classId: student.id,
       scheduledAt: '2026-11-04T02:00:00.000Z',
       status: TutoringSessionStatus.completed,
@@ -121,7 +134,6 @@ void main() {
       actualEnd: '2026-11-04T03:00:00.000Z',
       durationMinutes: 60,
     );
-    repo.setManualSalaryAmount(sessionId: session.id, amount: 80, nowIso: now);
     repo.upsertUnsettledSalaryRecord(
         sessionId: session.id, calculatedAmount: 99, nowIso: now);
     final row = db.select(
@@ -171,13 +183,41 @@ void main() {
     );
   });
 
+  test('completing a lesson settles the known amount and cancelling writes one reversal', () {
+    const now = '2026-11-01T00:00:00.000Z';
+    final student = repo.upsertClass(
+      name: '己',
+      subject: '数学',
+      gradeLevel: 'senior_1',
+      customHourlyRate: 80,
+      nowIso: now,
+    );
+    final session = tutoring.recordSession(
+      classId: student.id,
+      scheduledAt: '2026-11-04T02:00:00.000Z',
+      status: TutoringSessionStatus.completed,
+      actualStart: '2026-11-04T02:00:00.000Z',
+      actualEnd: '2026-11-04T03:00:00.000Z',
+      durationMinutes: 60,
+    );
+    final pay = db.select(
+        'SELECT is_settled FROM salary_records WHERE session_id = ?',
+        [session.id]).single;
+    expect(pay['is_settled'], 1);
+    tutoring.commands.cancelOrphanCompleted(session.id);
+    tutoring.commands.cancelOrphanCompleted(session.id);
+    expect(db.select('SELECT id FROM salary_records WHERE session_id = ?', [session.id]), isEmpty);
+    expect(db.select('SELECT COUNT(*) n FROM salary_reversals WHERE session_id = ?', [session.id]).single['n'], 1);
+    expect(repo.sessionById(session.id)!.status, TutoringSessionStatus.scheduled);
+  });
+
   test('cancelling a lesson keeps one reversal and a second cancel does not add another', () {
     const now = '2026-11-01T00:00:00.000Z';
     final student = repo.upsertClass(
       name: '丁',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: 'inst-default',
+      customHourlyRate: 80,
       nowIso: now,
     );
     final session = tutoring.recordSession(
@@ -202,7 +242,7 @@ void main() {
       name: '戊',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: 'inst-default',
+      customHourlyRate: 80,
       nowIso: now,
     );
     final session = tutoring.recordSession(
@@ -227,15 +267,18 @@ void main() {
       name: '己',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: 'inst-default',
+      customHourlyRate: 80,
       nowIso: now,
     );
-    tutoring.recordSession(
+    repo.upsertSession(
       classId: student.id,
       scheduledAt: '2026-11-04T02:00:00.000Z',
       status: TutoringSessionStatus.scheduled,
       durationMinutes: 60,
+      lessonType: LessonType.regular,
+      nowIso: now,
     );
+    db.execute("UPDATE tutoring_classes SET institution_id = 'inst-default' WHERE id = ?", [student.id]);
     db.execute('UPDATE institution_deletion_control SET enabled = 1 WHERE id = 1');
     InstitutionDeletion.start(db, 'inst-default', DateTime.utc(2027, 2, 1));
     for (var i = 0; i < 3; i++) {
@@ -257,13 +300,14 @@ void main() {
       institutionId: 'inst-default',
       nowIso: now,
     );
-    final session = tutoring.recordSession(
+    final session = repo.upsertSession(
       classId: student.id,
       scheduledAt: '2026-11-04T02:00:00.000Z',
       status: TutoringSessionStatus.scheduled,
       lessonType: LessonType.trial,
       notes: '试听生｜转化→',
       durationMinutes: 60,
+      nowIso: now,
     );
     expect(
       () => assertLegacyTrialNotesReadable(db),

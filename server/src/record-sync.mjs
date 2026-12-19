@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { validatePack } from './data-transfers.mjs';
+import { assertTrialRewardLinks } from './data-transfers.mjs';
+import { installPayrollDevices, isPayrollPrimary } from './payroll-device.mjs';
 import { compareField, ProtocolError } from './protocol-session.mjs';
 import { groupDecisionDate } from './salary-ledger-core.mjs';
 import { assertInstitutionWrite } from './institution-deletion.mjs';
@@ -10,6 +11,7 @@ import { installSalaryLedger, recomputeSalary, salaryDue, serverOwnedTables, dia
   salaryLedgerState, openSuggestions } from './salary-ledger.mjs';
 
 const contract = JSON.parse(readFileSync(new URL('./data-pack-tables.json', import.meta.url)));
+const packRelations = JSON.parse(readFileSync(new URL('./data-pack-relations.json', import.meta.url)));
 const localPreferences = new Set(['llm_settings_json','network_clock_offset_ms','network_clock_synced_at','holiday_calendar_checked_date','holiday_calendar_synced_at','home_sidebar_collapsed']);
 const probe = new DatabaseSync(':memory:');
 probe.exec(readFileSync(new URL('./data-pack-schema.sql', import.meta.url), 'utf8'));
@@ -61,11 +63,13 @@ export function installRecordSync(db) {
   const recordColumns = db.prepare('PRAGMA table_info(sync_records)').all().map(column => column.name);
   if (!recordColumns.includes('field_stamps')) db.exec('ALTER TABLE sync_records ADD COLUMN field_stamps TEXT');
   installSalaryLedger(db);
+  installPayrollDevices(db);
 }
 // Salary recomputation options per database: tests inject a clock or limiter, or turn it off.
 const salaryOptions = new WeakMap();
 export function configureSalaryLedger(db, options) { salaryOptions.set(db, {...(salaryOptions.get(db) ?? {}), ...options}); }
-const salaryConfig = db => ({enabled: true, clock: Date.now, ...(salaryOptions.get(db) ?? {})});
+const salaryConfig = db => ({enabled: true, authority: 'client', clock: Date.now, ...(salaryOptions.get(db) ?? {})});
+const serverCalculates = db => salaryConfig(db).authority === 'server';
 const transaction = (db, action) => {
   db.exec('BEGIN IMMEDIATE');
   try { const result = action(); db.exec('COMMIT'); return result; }
@@ -115,7 +119,7 @@ export function pullSync(db,id,input,view=current) {
   if (!Number.isSafeInteger(input.cursor) || input.cursor < 0 || input.cursor > state.cursor) throw failure('同步游标无效，需要恢复基准',409);
   // Deferred recomputation and due period locks run lazily when a device next syncs.
   const config = salaryConfig(db);
-  if (config.enabled) {
+  if (config.enabled && serverCalculates(db)) {
     const now = config.clock();
     try {
       if (salaryDue(db,id,now)) {
@@ -137,7 +141,7 @@ export function pullSync(db,id,input,view=current) {
     columns:Object.fromEntries(Object.entries(syncColumns).filter(([t]) => view.knows(t)).map(([t,cs]) => [t, view.visibleColumns(t,cs)])),
     changes:rows.map(r=>{const change=JSON.parse(r.payload);return {cursor:r.cursor,...change,records:visible(view,change.records)};})};
 }
-export function completeLesson(db,id,input,now,deviceClass=null,view=current,writerId=null) {
+export function completeLesson(db,id,input,now,deviceClass=null,view=current,writerId=null,deviceId=null) {
   if (typeof input?.operationId !== 'string' || !/^[a-zA-Z0-9_-]{16,100}$/.test(input.operationId)
       || input.record?.table !== 'tutoring_sessions' || input.record?.row?.status !== 'completed') {
     throw failure('记课操作格式无效');
@@ -150,10 +154,10 @@ export function completeLesson(db,id,input,now,deviceClass=null,view=current,wri
       if (receipt.digest !== digest) throw failure('重复操作内容不一致',409);
       return reply(view,JSON.parse(receipt.result));
     }
-    const {conflicts, accepted} = acceptRecords(db,id,[input.record],view,deviceClass,writerId);
+    const {conflicts, accepted} = acceptRecords(db,id,[input.record],view,deviceClass,writerId,deviceId);
     if (conflicts.length) throw new ProtocolError(409, '云端资料已变化，本次记课没有保存', 'E_LESSON_CONFLICT');
     const {cursor,revision} = writeChange(db,id,state,accepted,input.operationId,now,view.schema);
-    const salary = afterAccepted(db,id,now,accepted);
+    const salary = afterAccepted(db,id,now,accepted,{settleCompleted:true});
     if (salary?.status === 'deferred') throw new ProtocolError(409, '记课金额暂时无法确认，本次记课没有保存', 'E_LESSON_UNPRICED');
     const result = {generation:state.generation,cursor,revision,records:accepted,operationId:input.operationId};
     if (salary) result.salary = salary;
@@ -162,7 +166,7 @@ export function completeLesson(db,id,input,now,deviceClass=null,view=current,wri
     return reply(view,result);
   });
 }
-export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=null) {
+export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=null,deviceId=null) {
   if (typeof input.operationId !== 'string' || !/^[a-zA-Z0-9_-]{16,100}$/.test(input.operationId)
       || !Array.isArray(input.records) || !input.records.length || input.records.length > 10000) throw failure('同步操作格式无效');
   return transaction(db, () => {
@@ -173,11 +177,20 @@ export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=
       if (receipt.digest !== digest) throw failure('重复操作内容不一致',409);
       return reply(view,JSON.parse(receipt.result));
     }
-    const {conflicts, accepted, derived} = acceptRecords(db,id,input.records,view,deviceClass,writerId);
+    const {conflicts, accepted, derived, skipped} = acceptRecords(db,id,input.records,view,deviceClass,writerId,deviceId);
     if (conflicts.length) return reply(view,{conflicts,generation:state.generation});
     if (derived.length) diagnose(db,id,'client_derived_rows',{operationId:input.operationId,records:derived},now);
+    if (skipped.length) diagnose(db,id,'payroll_skipped',{operationId:input.operationId,records:skipped},now);
+    if (!accepted.length) {
+      const current = db.prepare('SELECT revision FROM snapshots WHERE user_id=?').get(id)?.revision ?? 0;
+      const result = {generation:state.generation,cursor:state.cursor,revision:current,records:[],operationId:input.operationId,salary:{status:'pending_primary'}};
+      if (skipped.length) result.payrollSkipped = skipped;
+      db.prepare('INSERT INTO sync_receipts VALUES(?,?,?,?)').run(id,input.operationId,digest,JSON.stringify(result));
+      return reply(view,result);
+    }
     const {cursor,revision} = writeChange(db,id,state,accepted,input.operationId,now,view.schema);
     const result = {generation:state.generation,cursor,revision,records:accepted,operationId:input.operationId};
+    if (skipped.length) result.payrollSkipped = skipped;
     const salary = afterAccepted(db,id,now,accepted);
     if (salary) result.salary = salary;
     db.prepare('INSERT INTO sync_receipts VALUES(?,?,?,?)').run(id,input.operationId,digest,JSON.stringify(result));
@@ -269,9 +282,10 @@ function closedGroupWrite(table, incoming, old) {
   }
   return false;
 }
-function acceptRecords(db,id,records,view,deviceClass=null,writerId=null) {
+function acceptRecords(db,id,records,view,deviceClass=null,writerId=null,deviceId=null) {
     if (!Array.isArray(records) || !records.length || records.length > 10000) throw failure('同步操作格式无效');
-    const seen = new Set(), conflicts = [], accepted = [], derived = [];
+    const seen = new Set(), conflicts = [], accepted = [], derived = [], skipped = [];
+    const batchSessions = new Set(records.filter(item => item?.table === 'tutoring_sessions' && item.row?.id).map(item => item.row.id));
     for (const item of records) {
       if (!syncTables.includes(item.table) || typeof item.key !== 'string' || !Number.isSafeInteger(item.baseVersion) || item.baseVersion < 0
           || (item.row !== null && (typeof item.row !== 'object' || Array.isArray(item.row) || recordKey(item.table,item.row) !== item.key))) throw failure('同步记录格式无效');
@@ -279,7 +293,11 @@ function acceptRecords(db,id,records,view,deviceClass=null,writerId=null) {
       // and columns outside its view; they are dropped, never rejected or stored.
       if (!view.knows(item.table)) continue;
       // Salary amounts are derived on the server (D33); what a client sends is kept for diagnosis only.
-      if (serverOwnedTables.has(item.table)) { derived.push({table:item.table,key:item.key}); continue; }
+      if (serverOwnedTables.has(item.table) && !isPayrollPrimary(db,id,deviceId)) {
+        derived.push({table:item.table,key:item.key});
+        skipped.push({table:item.table,key:item.key,reason:'not_primary'});
+        continue;
+      }
       const sent = view.row(item.table,item.row);
       if(sent && encode(sharedRow(item.table,sent))!==encode(sent)) throw failure('本机设置不能通过资料同步提交');
       if(item.table==='sync_resources' && (item.key!=='["lesson-feedback-curriculum.json"]' || (sent && typeof sent.content!=='string'))) throw failure('附件同步格式无效');
@@ -320,21 +338,52 @@ function acceptRecords(db,id,records,view,deviceClass=null,writerId=null) {
         conflicts.push({table:item.table,key:item.key,version,row,code:'E_GROUP_CLOSED'});
       }
       else {
+        const payrollReason = payrollWriteReason(db, id, item, incoming, row, batchSessions);
+        if (payrollReason) {
+          skipped.push({table:item.table,key:item.key,reason:payrollReason});
+          continue;
+        }
         assertInstitutionWrite(db, id, item.table, incoming, !old || old.payload == null, row);
         accepted.push({table:item.table,key:item.key,version:encode(row)===encode(incoming)?version:version+1,row:incoming,stamps,changes});
       }
     }
-    return {conflicts, accepted, derived};
+    return {conflicts, accepted, derived, skipped};
+}
+function payrollWriteReason(db, userId, item, incoming, stored, batchSessions) {
+  if (!serverOwnedTables.has(item.table)) return null;
+  if (incoming == null) return 'append_only';
+  if (item.table === 'salary_ledger_entries') {
+    if (!Number.isSafeInteger(incoming.amount_fen)) return 'amount';
+    if (typeof incoming.source_id !== 'string' || incoming.source_id.trim() === '') return 'source';
+    if (incoming.source_type === 'session' && !batchSessions.has(incoming.source_id) && !sessionStored(db, userId, incoming.source_id)) return 'source';
+    if (stored && stored.status === 'settled' && (stored.amount_fen !== incoming.amount_fen || stored.id !== incoming.id)) return 'sealed';
+    if (incoming.period_key && periodSealed(db, userId, incoming.scope_id, incoming.period_key) && (!stored || stored.amount_fen !== incoming.amount_fen)) return 'sealed';
+  }
+  if (item.table === 'salary_period_records' && stored && (stored.status === 'locked' || stored.status === 'settled')
+      && (stored.amount_fen !== incoming.amount_fen || stored.status !== incoming.status)) return 'sealed';
+  return null;
+}
+function sessionStored(db, userId, sessionId) {
+  return !!db.prepare(`SELECT 1 FROM sync_records WHERE user_id=? AND table_name='tutoring_sessions' AND payload IS NOT NULL AND json_extract(payload,'$.id')=?`).get(userId, sessionId);
+}
+function periodSealed(db, userId, scopeId, periodKey) {
+  return !!db.prepare(`SELECT 1 FROM sync_records WHERE user_id=? AND table_name='salary_period_records' AND payload IS NOT NULL
+    AND json_extract(payload,'$.scope_id')=? AND json_extract(payload,'$.period_key')=?
+    AND json_extract(payload,'$.status') IN ('locked','settled')`).get(userId, scopeId, periodKey);
 }
 // Recompute rules-mode salary after accepted source data, inside the push
 // transaction. A failure never rejects the source data: it is rolled back to
 // the savepoint, recorded, and retried on the next sync.
-function afterAccepted(db,id,now,accepted=[]) {
+function afterAccepted(db,id,now,accepted=[],{settleCompleted=false}={}) {
   const config = salaryConfig(db);
   if (!config.enabled) return null;
+  if (!serverCalculates(db)) return {status:'pending_primary'};
   db.exec('SAVEPOINT salary_recompute');
   try {
-    const done = recomputeSalary(db,id,{now,commit:serverCommit(db,id,now),limiter:config.limiter});
+    const settleSessionIds = settleCompleted
+      ? new Set(accepted.filter(item => item.table === 'tutoring_sessions' && item.row?.status === 'completed').map(item => item.row.id))
+      : new Set();
+    const done = recomputeSalary(db,id,{now,commit:serverCommit(db,id,now),limiter:config.limiter,settleSessionIds});
     const completed = accepted.filter(item => item.table === 'tutoring_sessions' && item.row?.status === 'completed');
     if (done?.deferred && completed.length) {
       throw new ProtocolError(409, '记课金额暂时无法确认，本次记课没有保存', 'E_LESSON_UNPRICED');
@@ -403,8 +452,9 @@ function writeChange(db,id,state,accepted,operationId,now,schema,extra={}) {
     if (!(pack.schemaVersion >= schema)) pack.schemaVersion = schema;
     // Incremental writes must not silently remove unresolved relationships.
     delete pack.cleanup;
-    const normalized = JSON.parse(validatePack(pack));
-    if (normalized.cleanup) throw failure('关联资料不完整，操作已保留，请先处理依赖资料',422);
+    assertChangedRows(pack, accepted);
+    assertChangeRelations(pack, accepted);
+    const normalized = pack;
     const revision=(oldSnapshot?.revision ?? 0)+1;
     const cursor = db.prepare('SELECT cursor FROM sync_accounts WHERE user_id=?').get(id).cursor+1;
     for (const item of accepted) db.prepare(`INSERT INTO sync_records(user_id,table_name,record_key,version,payload,field_stamps) VALUES(?,?,?,?,?,?)
@@ -428,19 +478,67 @@ function writeChange(db,id,state,accepted,operationId,now,schema,extra={}) {
     db.prepare('INSERT INTO sync_changes VALUES(?,?,?)').run(id,cursor,JSON.stringify({records:accepted,operationId,...extra}));
     return {cursor,revision};
 }
+function assertChangedRows(pack, accepted) {
+  for (const item of accepted) {
+    if (item.table === 'sync_resources') continue;
+    const allowed = syncColumns[item.table];
+    if (!allowed) throw failure('数据包包含不支持的数据表');
+    if (item.row == null) continue;
+    if (Object.keys(item.row).some(key => !allowed.includes(key))) throw failure('数据包包含不支持的字段');
+  }
+  if (accepted.some(item => item.table === 'trial_lessons' || item.table === 'salary_rewards' || item.table === 'tutoring_sessions')) {
+    assertTrialRewardLinks(pack);
+  }
+}
+function assertChangeRelations(pack, accepted) {
+  const deleted = new Map();
+  for (const item of accepted) {
+    if (item.row != null) continue;
+    let key;
+    try { key = JSON.parse(item.key); } catch { continue; }
+    if (!Array.isArray(key) || key.length !== 1) continue;
+    const ids = deleted.get(item.table) ?? new Set();
+    ids.add(key[0]);
+    deleted.set(item.table, ids);
+  }
+  const links = [...packRelations.required, ...packRelations.optional];
+  for (const [child, column, parent] of links) {
+    const gone = deleted.get(parent);
+    if (!gone?.size) continue;
+    for (const row of pack.tables[child] ?? []) {
+      const value = row?.[column];
+      if (value != null && value !== '' && gone.has(value)) {
+        throw failure('关联资料不完整，操作已保留，请先处理依赖资料', 422);
+      }
+    }
+  }
+  for (const item of accepted) {
+    if (item.row == null) continue;
+    for (const [child, column, parent] of links) {
+      if (child !== item.table) continue;
+      const value = item.row[column];
+      if (value == null || value === '') continue;
+      const parents = pack.tables[parent] ?? [];
+      if (!parents.some(row => row?.id === value)) throw failure('关联资料不完整，操作已保留，请先处理依赖资料', 422);
+    }
+  }
+}
 
 // Salary settlement and correction requests (routes are wired in server.mjs).
 // The server recomputes from authoritative data; a client never submits an amount.
 export function settleSalaryRecord(db,id,input,now) {
+  if (!serverCalculates(db)) throw failure('请在计薪主设备上确认发放', 409);
   return transaction(db, () => settleSalary(db,id,input,{now,commit:serverCommit(db,id,now)}));
 }
 export function confirmSalaryAdjustment(db,id,input,now) {
+  if (!serverCalculates(db)) throw failure('请在计薪主设备上确认发放', 409);
   return transaction(db, () => confirmSalaryCorrection(db,id,input,{now,commit:serverCommit(db,id,now)}));
 }
 // Optional periodic sweep: applies due period locks and deferred recomputation for
 // every account. Lazy execution on push and pull already guarantees that no device
 // sees or edits a period after its lock date before the lock is applied.
 export function runDueSalaryWork(db,now) {
+  if (!serverCalculates(db)) return 0;
   let done = 0;
   for (const {user_id:id} of db.prepare('SELECT user_id FROM salary_ledger_state WHERE pending=1 OR next_lock_due IS NOT NULL').all()) {
     try {

@@ -5,9 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:salary_rules/salary_rules.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
+import 'package:teacher_time_manager/app/cloud_gate.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
 import 'package:teacher_time_manager/data/db/migration_source.dart';
+import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/salary_framework/official_rule_cache.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rule_params.dart';
@@ -60,6 +62,7 @@ void main() {
   }
 
   String join() => RulesInstitutionService(db).createInstitution(
+      id: 'inst-server',
       name: '文小星',
       officialInstitutionId: 'wenxiaoxing',
       target: target(),
@@ -169,7 +172,7 @@ void main() {
     expect(await ensureRulesOnboarding(ctx, db), isTrue, reason: '已有机构时不再提示');
   });
 
-  testWidgets('legacy institutions keep the legacy editor; rules institutions show their source', (tester) async {
+  testWidgets('legacy institutions cannot be edited; rules institutions show their source', (tester) async {
     final repo = AgendaRepository(db);
     final service = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
     final id = join();
@@ -194,8 +197,84 @@ void main() {
                 service: service,
                 institutions: repo.listSalaryInstitutions(visibleOnly: true),
                 onChanged: () {})));
-    expect(find.text('编辑'), findsOneWidget);
-    expect(find.text('新建机构'), findsOneWidget);
-    expect(id, 'inst-default');
+    expect(find.text('编辑'), findsNothing);
+    expect(find.text('新建机构'), findsNothing);
+    expect(id, 'inst-server', reason: '新建机构使用服务器分配的实例编号，不复用隐藏的旧预置机构');
   });
+
+  Future<void> pumpPanel(WidgetTester tester, CloudClient? client) async {
+    final repo = AgendaRepository(db);
+    final service = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(CloudAccountScope(
+      panel: const SizedBox.shrink(),
+      client: client,
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: InstitutionSalaryPanel(
+              service: service,
+              institutions: repo.listSalaryInstitutions(visibleOnly: true),
+              onChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('deletion asks the server to finish even when the local switch is off', (tester) async {
+    join();
+    final client = _DeletionClient(steps: const [
+      {'state': 'locked'},
+      {'state': 'verifying'},
+      {'state': 'converting'},
+      {'state': 'completed'},
+    ]);
+    await pumpPanel(tester, client);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('提交删除'), findsOneWidget);
+    await tester.tap(find.text('提交删除'));
+    await tester.pumpAndSettle();
+    final deletions = client.calls.where((call) => call.$2 == '/v1/institution-deletions').toList();
+    expect(deletions.map((call) => call.$3?['action']).toList(), [null, 'advance', 'advance', 'advance']);
+    expect(deletions.every((call) => call.$3?['institutionId'] == 'inst-server'), isTrue);
+    expect(find.textContaining('这个机构已删除'), findsOneWidget);
+    expect(db.select('SELECT 1 FROM institution_deletion_jobs'), isEmpty);
+  });
+
+  testWidgets('deletion does not call the server when nobody is logged in', (tester) async {
+    join();
+    await pumpPanel(tester, null);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('提交删除'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请登录并联网后再提交删除任务'), findsOneWidget);
+    expect(db.select('SELECT 1 FROM institution_deletion_jobs'), isEmpty);
+  });
+}
+
+class _DeletionClient extends CloudClient {
+  _DeletionClient({this.steps = const []}) : super('https://example.com') {
+    token = 'test-token';
+  }
+
+  final List<Map<String, dynamic>> steps;
+  var index = 0;
+  final calls = <(String, String, Map<String, dynamic>?)>[];
+
+  @override
+  Future<Map<String, dynamic>> request(String method, String path,
+      [Map<String, dynamic>? payload]) async {
+    calls.add((method, path, payload));
+    if (path != '/v1/institution-deletions') return {};
+    final result = steps[index < steps.length ? index : steps.length - 1];
+    index++;
+    return result;
+  }
 }

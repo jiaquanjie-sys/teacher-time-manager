@@ -997,7 +997,8 @@ SalaryState computeSalaryState(Map<String, Object?> state,
       continue;
     }
     final target = students[c['toClassId']];
-    if (target == null || !isRules(target['institution_id'])) continue;
+    // 旧机构试听即使学生后来转到规则机构，也不能按新规则重算转化奖励。
+    if (!l.rules || target == null || !isRules(target['institution_id'])) continue;
     // 奖励是这节试听之后的第一节正式课。排序用试听课上课时间，不用后来补记转化、
     // 重建学生时写下的时间，否则已经上完的那节正式课会排到转化之前，奖励发不出来。
     final utc = l.occurrence.key.utc;

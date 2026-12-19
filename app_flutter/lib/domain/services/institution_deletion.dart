@@ -148,7 +148,45 @@ class InstitutionDeletion {
     return state;
   }
 
+  /// 完成前必须先处理的事项。开关关闭时也只读列出，不改数据。
+  static List<String> blockers(Database db, String institutionId) {
+    final reasons = <String>[];
+    final classes = db.select(
+        'SELECT id FROM tutoring_classes WHERE institution_id = ?',
+        [institutionId]);
+    final classIds = {for (final row in classes) row['id'] as String};
+    final sessions = db.select(
+        'SELECT class_id, institution_id, status, lesson_type, notes, completion_snapshot FROM tutoring_sessions');
+    var openLesson = false;
+    for (final row in sessions) {
+      final classId = row['class_id'] as String?;
+      final belongs = row['institution_id'] == institutionId ||
+          (classId != null && classIds.contains(classId));
+      if (!belongs || openLesson) continue;
+      final status = row['status'] as String?;
+      if (status == 'scheduled' || status == 'rescheduled') {
+        reasons.add('还有未记课的课程，不能完成删除');
+        openLesson = true;
+      }
+    }
+    if (db.select(
+        'SELECT 1 FROM tutoring_schedules WHERE class_id IN (SELECT id FROM tutoring_classes WHERE institution_id = ?) LIMIT 1',
+        [institutionId]).isNotEmpty) {
+      reasons.add('还有排课模板，不能完成删除');
+    }
+    final periodTable = _table(db, 'salary_period_records');
+    if (periodTable &&
+        db.select(
+            "SELECT 1 FROM salary_period_records WHERE scope_id = ? AND status = 'preview' LIMIT 1",
+            [institutionId]).isNotEmpty) {
+      reasons.add('还有未结算的奖金周期，不能完成删除');
+    }
+    return reasons;
+  }
+
   static void _assertCanFinish(Database db, String institutionId) {
+    final reasons = blockers(db, institutionId);
+    if (reasons.isNotEmpty) throw AppException(reasons.first);
     final rows = db.select(
       'SELECT s.status, s.lesson_type, s.notes, s.completion_snapshot '
       'FROM tutoring_sessions s LEFT JOIN tutoring_classes c ON c.id = s.class_id '

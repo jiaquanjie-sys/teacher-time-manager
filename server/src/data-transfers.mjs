@@ -5,6 +5,37 @@ import {cleanRelations} from './data-integrity.mjs';
 const schema=readFileSync(new URL('./data-pack-schema.sql',import.meta.url),'utf8');
 const contract=JSON.parse(readFileSync(new URL('./data-pack-tables.json',import.meta.url),'utf8'));
 const fail = (message, status=400) => Object.assign(new Error(message), {status});
+const blank = value => value == null || String(value).trim() === '';
+
+/** Block half-written trial and reward rows. Never match them by name, time, or amount. */
+export function assertTrialRewardLinks(pack) {
+  const sessions = pack.tables?.tutoring_sessions ?? [];
+  const trials = pack.tables?.trial_lessons ?? [];
+  const rewards = pack.tables?.salary_rewards ?? [];
+  const sessionIds = new Set(sessions.map(row => row.id));
+  const linked = new Set();
+  for (const row of trials) {
+    if (blank(row.session_id) || !sessionIds.has(row.session_id)) {
+      throw fail('试听明细无法按课次来源关联', 422);
+    }
+    if (linked.has(row.session_id)) throw fail('同一课次存在重复试听明细', 422);
+    linked.add(row.session_id);
+  }
+  const rewardSources = new Set();
+  for (const row of rewards) {
+    if (blank(row.source_session_id)) continue;
+    if (!sessionIds.has(row.source_session_id)) throw fail('奖励明细无法按课次来源关联', 422);
+    if (rewardSources.has(row.source_session_id)) throw fail('同一课次存在重复奖励明细', 422);
+    rewardSources.add(row.source_session_id);
+  }
+  if (Number.isInteger(pack.schemaVersion) && pack.schemaVersion >= 53) {
+    for (const session of sessions) {
+      if (session.lesson_type === 'trial' && blank(session.class_id) && !linked.has(session.id)) {
+        throw fail('无班级试听缺少明细，不能只同步课次', 422);
+      }
+    }
+  }
+}
 export function installTransfers(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS data_requests(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),kind TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',reason TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,reviewed INTEGER,revision INTEGER,payload TEXT);
     CREATE TABLE IF NOT EXISTS legacy_migrations(source TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),revision INTEGER NOT NULL,created INTEGER NOT NULL,original_payload TEXT NOT NULL);
@@ -15,6 +46,7 @@ export function validatePack(pack) {
   if (pack?.format !== 'teacher-time-manager-datapack' || pack.version !== 2 || !pack.tables || typeof pack.tables !== 'object' || Array.isArray(pack.tables) || !pack.files || typeof pack.files !== 'object' || Array.isArray(pack.files)) throw fail('资料格式不正确');
   for(const rows of Object.values(pack.tables)) if(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row))) throw fail('资料记录格式不正确');
   if(pack.schemaVersion!=null && (!Number.isInteger(pack.schemaVersion)||pack.schemaVersion>contract.schemaVersion)) throw fail('数据包需要更新的软件版本');
+  assertTrialRewardLinks(pack);
   const probe=new DatabaseSync(':memory:');
   const normalized=structuredClone(pack);
   const positions=new Map(),removed=new Map();

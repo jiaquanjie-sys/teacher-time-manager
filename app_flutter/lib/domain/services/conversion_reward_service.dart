@@ -18,12 +18,14 @@ bool grantOnePendingConversionReward({
   required String anchorAt,
   String? trialSessionId,
 }) {
+  // 待定转化奖励尚未形成确定金额，退出旧机构前不自动发放。
+  return false;
   return inTransaction(repo.db, () {
     // 规则模式学生的转化奖励是结构化延迟权益，由规则框架兑现。
-    if (RulesScope.of(repo.db).classIds.contains(classId)) return false;
+    if (RulesScope.classUsesRules(repo.db, classId)) return false;
     reconcileExpandConversionRewards(
         repo, clock.now().toUtc().toIso8601String());
-    final trials = repo.listSessions().where(
+    final trials = repo.listLegacyPayrollSessions().where(
           (item) =>
               item.lessonType == LessonType.trial &&
               (trialSessionId == null || item.id == trialSessionId) &&
@@ -105,9 +107,25 @@ bool grantOnePendingConversionReward({
 void dropUnsettledConversionRewardsWithoutCourses(AgendaRepository repo) {
   if (repo.db.select('PRAGMA query_only').first.values.first == 1) return;
   final classes = {for (final item in repo.listClasses()) item.id: item};
+  final inactiveIds = [
+    for (final item in classes.values)
+      if (!item.isActive) item.id,
+  ];
+  final orphanClassIds = [
+    for (final row in repo.db.select(
+      'SELECT DISTINCT class_id FROM tutoring_sessions WHERE class_id IS NOT NULL AND class_id NOT IN (SELECT id FROM tutoring_classes)',
+    ))
+      if (row['class_id'] is String) row['class_id'] as String,
+  ];
+  if (inactiveIds.isEmpty && orphanClassIds.isEmpty) return;
   final byClass = <String, List<TutoringSession>>{};
-  for (final session in repo.listSessions()) {
-    byClass.putIfAbsent(session.classId, () => []).add(session);
+  for (final classId in {
+    ...inactiveIds,
+    ...orphanClassIds,
+  }) {
+    for (final session in repo.listSessions(classId: classId)) {
+      byClass.putIfAbsent(session.classId, () => []).add(session);
+    }
   }
   final settled = {
     for (final record in repo.listSalaryRecords())
@@ -144,26 +162,31 @@ void dropUnsettledConversionRewardsWithoutCourses(AgendaRepository repo) {
 /// Normal pending rewards retain the one-per-completion behavior.
 void repairMissingConversionRewards(AgendaRepository repo, String nowIso) {
   if (repo.db.select('PRAGMA query_only').first.values.first == 1) return;
+  if (!RulesScope.hasLegacyPayroll(repo.db)) return;
   inTransaction(repo.db, () {
     dropUnsettledConversionRewardsWithoutCourses(repo);
     reconcileExpandConversionRewards(repo, nowIso);
     final institutions = repo.listSalaryInstitutions();
     final rules = RulesScope.of(repo.db);
-    for (final trial in repo.listSessions()) {
+    final all = repo.listLegacyPayrollSessions();
+    final byClass = <String, List<TutoringSession>>{};
+    for (final session in all) {
+      byClass.putIfAbsent(session.classId, () => []).add(session);
+    }
+    for (final trial in all) {
       final classId = extractConvertedClassId(trial.notes);
       if (trial.lessonType != LessonType.trial ||
           classId == null ||
-          rules.sessionIds.contains(trial.id) ||
           rules.classIds.contains(classId) ||
           trial.status == TutoringSessionStatus.cancelled ||
           normalizeTrialKind(trial.trialKind) != trialKindNewSign ||
           trial.notes.contains('｜奖励禁用') ||
           isTrialConversionRewardPending(trial.notes) ||
           isTrialConversionRewardGranted(trial.notes)) continue;
-      final sessions = repo.listSessions(classId: classId);
+      final sessions = byClass[classId] ?? const <TutoringSession>[];
       // Legacy rewards lack a source trial ID. Do not guess ownership where
       // several trials point at one student, or issue another financial record.
-      final sources = repo.listSessions().where((s) =>
+      final sources = all.where((s) =>
           s.lessonType == LessonType.trial &&
           extractConvertedClassId(s.notes) == classId);
       if (sources.length != 1) continue;
@@ -179,13 +202,8 @@ void repairMissingConversionRewards(AgendaRepository repo, String nowIso) {
       }
       final student = repo.classById(classId);
       if (student == null) continue;
-      final hours = resolveConversionRewardHours(
-          student.institutionId, student.gradeLevel, institutions);
-      if (!hours.isFinite || hours <= 0) continue;
-      repo.updateSessionNotes(
-          id: trial.id,
-          notes: '${trial.notes}｜${trialRewardPendingPrefix}$hours',
-          nowIso: nowIso);
+      // 未标记的转化奖励保持原样，不自动补待发课时。
+      continue;
     }
   });
 }
@@ -193,26 +211,19 @@ void repairMissingConversionRewards(AgendaRepository repo, String nowIso) {
 /// Remove unearned pending rewards and revoke unpaid rewards for classes
 /// whose conversion sources are exclusively expansion trials.
 void reconcileExpandConversionRewards(AgendaRepository repo, String nowIso) {
+  if (!RulesScope.hasLegacyPayroll(repo.db)) return;
   final rules = RulesScope.of(repo.db);
-  final sessions = rules.isEmpty
-      ? repo.listSessions()
-      : [
-          for (final s in repo.listSessions())
-            if (!rules.sessionIds.contains(s.id)) s
-        ];
+  final sessions = repo.listLegacyPayrollSessions();
   final sources = <String, List<TutoringSession>>{};
   for (final trial in sessions) {
     if (trial.lessonType != LessonType.trial) continue;
     final classId = extractConvertedClassId(trial.notes);
     if (classId == null || rules.classIds.contains(classId)) continue;
     sources.putIfAbsent(classId, () => []).add(trial);
-    if (normalizeTrialKind(trial.trialKind) == trialKindExpand &&
-        isTrialConversionRewardPending(trial.notes)) {
-      repo.updateSessionNotes(
-          id: trial.id,
-          notes: trial.notes.replaceAll(RegExp(r'｜奖励待:[^｜]*'), ''),
-          nowIso: nowIso);
-    }
+      if (normalizeTrialKind(trial.trialKind) == trialKindExpand &&
+          isTrialConversionRewardPending(trial.notes)) {
+        // 待定奖励留给用户决定，不自动清零。
+      }
   }
   final settled = {
     for (final r in repo.listSalaryRecords())

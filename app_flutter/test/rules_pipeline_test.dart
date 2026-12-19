@@ -14,6 +14,7 @@ import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
+import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_settlement.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_ledger_core.dart';
 import 'package:teacher_time_manager/domain/services/session_salary_sync.dart';
@@ -46,8 +47,12 @@ void main() {
     service = TutoringService(repo, clock: clock);
     commands = TutoringCommands(repo, clock: clock);
     rules = RulesFramework(db);
+    rulesFrameworkProbe = () => true;
   });
-  tearDown(() => db.dispose());
+  tearDown(() {
+    rulesFrameworkProbe = null;
+    db.dispose();
+  });
 
   String hashOf(String text) =>
       (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
@@ -168,7 +173,12 @@ void main() {
     lesson(s.id, '2026-11-29T17:30:00.000Z', 60, id: a.id);
     expect(row(a.id)['occurrence_local_time'], '02:00');
     // 旧算法机构的课次不写这些列。
-    final legacy = student('乙', institutionId: 'inst-default');
+    final legacy = repo.upsertClass(
+        name: '乙',
+        subject: '数学',
+        gradeLevel: 'senior_1',
+        institutionId: 'inst-default',
+        nowIso: clock.now().toIso8601String());
     final c = lesson(legacy.id, '2026-11-02T02:00:00.000Z', 60);
     expect(row(c.id).values.every((v) => v == null), isTrue);
   });
@@ -256,14 +266,14 @@ void main() {
     expect([shown.status, shown.displayFen], ['blocked', 9000]);
   }, skip: false);
 
-  test('any lesson type may be a no-show under rules; legacy institutions keep the regular-only restriction', () {
-    final legacyTrial = service.recordTrialSession(
-        studentName: '旧试听',
-        gradeLevel: 'senior_1',
-        scheduledAt: '2026-11-04T02:00:00.000Z',
-        institutionId: 'inst-default');
-    expect(() => commands.markTrialCompleted(legacyTrial.id, noShow: true),
-        throwsA(isA<AppException>().having((e) => e.message, 'message', '只有正式课可以记为鸽子课')));
+  test('any lesson type may be a no-show under rules; legacy institutions cannot start new trials', () {
+    expect(
+        () => service.recordTrialSession(
+            studentName: '旧试听',
+            gradeLevel: 'senior_1',
+            scheduledAt: '2026-11-04T02:00:00.000Z',
+            institutionId: 'inst-default'),
+        throwsA(isA<AppException>()));
     rulesInstitution();
     final trial = service.recordTrialSession(
         studentName: '新试听', gradeLevel: 'senior_1', scheduledAt: '2026-11-04T02:00:00.000Z', institutionId: 'inst-r');

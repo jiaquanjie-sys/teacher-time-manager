@@ -144,6 +144,23 @@ void main() {
       ),
     );
     expect(canCancelComplete(settled), isFalse);
+    final settledOccurrence = AgendaBlock(
+      id: 'settled-occurrence',
+      title: '小明',
+      start: '2026-03-02T10:00:00Z',
+      end: '2026-03-02T11:00:00Z',
+      category: AgendaCategory.tutoring,
+      meta: AgendaBlockMeta(
+        toggleable: true,
+        completionStatus: 'completed',
+        sessionId: 'done',
+        scheduleId: 'sch1',
+        occurrenceDate: '2026-03-02',
+        salarySettled: true,
+      ),
+    );
+    expect(canCancelComplete(settledOccurrence), isTrue);
+    expect(canDeleteLesson(settledOccurrence), isFalse);
 
     const missing = AgendaBlock(
       id: 'missing',
@@ -191,7 +208,6 @@ void main() {
         subject: '数学',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
-        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,
@@ -233,7 +249,6 @@ void main() {
         subject: '数学',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
-        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,
@@ -271,13 +286,12 @@ void main() {
       expect(rows.single.notes, contains(occurrenceSkipNote));
     });
 
-    test('settled completed lesson rejects cancellation and keeps salary', () {
+    test('a completed lesson is settled and cancelling it reverses that salary', () {
       final student = service.upsertStudent(
         name: '已结算学生',
         subject: '数学',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
-        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,
@@ -298,22 +312,25 @@ void main() {
       final salary = repo
           .listSalaryRecords()
           .singleWhere((item) => item.sessionId == completed.id);
-      service.settleSalary(salary.id);
+      expect(salary.isSettled, isTrue);
+      expect(salary.calculatedAmount, 80);
 
-      expect(
-        () => commands.cancelOccurrenceCompleted(
-          scheduleId: schedule.id,
-          occurrenceDate: '2026-03-02',
-          sessionId: completed.id,
-          occurrenceKey: completed.occurrenceKey,
-        ),
-        throwsA(isA<AppException>()),
+      final restored = commands.cancelOccurrenceCompleted(
+        scheduleId: schedule.id,
+        occurrenceDate: '2026-03-02',
+        sessionId: completed.id,
+        occurrenceKey: completed.occurrenceKey,
       );
-      expect(repo.sessionById(completed.id)?.status,
-          TutoringSessionStatus.completed);
+      expect(restored?.status, isNot(TutoringSessionStatus.completed));
       expect(
         repo.listSalaryRecords().any((item) => item.sessionId == completed.id),
-        isTrue,
+        isFalse,
+      );
+      expect(
+        repo.db.select(
+            'SELECT amount FROM salary_reversals WHERE session_id = ?',
+            [completed.id]),
+        hasLength(1),
       );
     });
 
@@ -323,7 +340,6 @@ void main() {
         subject: '英语',
         gradeLevel: 'senior_1',
         customHourlyRate: 80,
-        institutionId: 'inst-default',
       );
       final schedule = service.upsertSchedule(
         classId: student.id,

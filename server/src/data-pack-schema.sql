@@ -1472,6 +1472,42 @@ END;
 
 ALTER TABLE salary_institutions ADD COLUMN public_code TEXT;
 ALTER TABLE salary_institutions ADD COLUMN deletion_state TEXT;
+ALTER TABLE user_preferences ADD COLUMN custom_completed_fill_color TEXT;
+ALTER TABLE user_preferences ADD COLUMN custom_completed_accent_color TEXT;
+ALTER TABLE custom_tasks ADD COLUMN salary_amount REAL;
+ALTER TABLE salary_records ADD COLUMN amount_source TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS trial_lessons (
+  id TEXT PRIMARY KEY,
+  student_name TEXT NOT NULL,
+  grade_level TEXT NOT NULL,
+  scheduled_at TEXT NOT NULL,
+  institution_id TEXT,
+  session_id TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trial_lessons_session
+  ON trial_lessons(session_id)
+  WHERE session_id IS NOT NULL AND TRIM(session_id) <> '';
+
+CREATE TABLE IF NOT EXISTS salary_rewards (
+  id TEXT PRIMARY KEY,
+  institution_id TEXT,
+  student_name TEXT NOT NULL,
+  amount REAL NOT NULL,
+  hours REAL NOT NULL,
+  source_session_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_salary_rewards_source_session
+  ON salary_rewards(source_session_id)
+  WHERE source_session_id IS NOT NULL AND TRIM(source_session_id) <> '';
 
 CREATE TRIGGER IF NOT EXISTS tutoring_sessions_trial_institution_update
 BEFORE UPDATE OF institution_id, lesson_type, class_id ON tutoring_sessions

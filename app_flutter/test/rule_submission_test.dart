@@ -273,6 +273,7 @@ void main() {
 
   /// 一个用投稿规则包计薪的非官方规则机构。
   String bindInstitution(String name) => RulesInstitutionService(db).createInstitution(
+      id: 'inst-$name',
       name: name,
       target: RuleTarget(
           packageId: good['id'] as String,

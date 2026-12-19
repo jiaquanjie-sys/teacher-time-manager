@@ -27,6 +27,10 @@ class _FakeShareClient extends RuleShareClient {
   @override
   Future<List<RuleShareRemoteStatus>> status(List<String> codes) async => const [];
   @override
+  Future<Map<String, dynamic>> assignInstitutionCode(
+          {required String requestId, required String name}) async =>
+      {'instanceId': 'inst-share-1', 'code': 'S001'};
+  @override
   Future<RuleShareSummary> create(String content, RuleShareExpiry expiry) async {
     created.add(content);
     return RuleShareSummary(

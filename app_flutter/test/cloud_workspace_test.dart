@@ -17,6 +17,7 @@ import 'package:teacher_time_manager/data/db/migration_source.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/domain/models/data_pack.dart';
 import 'package:teacher_time_manager/domain/services/data_pack_service.dart';
+import 'package:teacher_time_manager/domain/services/local_snapshot_replace.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
 import 'package:teacher_time_manager/domain/services/agenda_shortcuts.dart';
 import 'package:teacher_time_manager/data/repositories/user_settings_repository.dart';
@@ -89,6 +90,8 @@ class MemoryCloud extends CloudClient {
   int migrationAttempts = 0;
   CloudFailure? snapshotFailure;
   CloudFailure? pushFailure;
+  CloudFailure? membershipFailure;
+  int membershipRequests = 0;
   CloudFailure? pullFailure;
   CloudFailure? bootstrapFailure;
   Completer<void>? pullGate;
@@ -416,6 +419,8 @@ class MemoryCloud extends CloudClient {
         'email': emailBound ? 'bound@example.com' : ''
       };
     if (path == '/v1/membership') {
+      membershipRequests++;
+      if (membershipFailure != null) throw membershipFailure!;
       return {
         'serverTime': 1000,
         'expiresAt': paid ? 9999999999999 : null,
@@ -436,6 +441,8 @@ void main() {
   late BootstrapSuccess bootstrap;
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('cloud-workspace-');
+    File('${directory.path}/${LocalSnapshotReplace.acceptedName}')
+        .writeAsStringSync(LocalSnapshotReplace.generation);
     db = sqlite3.openInMemory();
     const MigrationRunner()
         .run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
@@ -451,6 +458,14 @@ void main() {
   });
   tearDown(() async {
     db.dispose();
+    for (var attempt = 0; attempt < 8; attempt++) {
+      try {
+        await directory.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+    }
     await directory.delete(recursive: true);
   });
   testWidgets('settings navigation and scroll survive cloud subtree refresh',
@@ -530,7 +545,7 @@ void main() {
                               CloudAccountScope.panelOf(context),
                             const Text('工作台'),
                             TextButton(
-                                onPressed: member.refresh,
+                                onPressed: member.refreshManually,
                                 child: const Text('刷新会员'))
                           ])))));
   testWidgets(
@@ -628,17 +643,22 @@ void main() {
     await tester.tap(find.text('立即保存'));
     await tester.pumpAndSettle();
     final savedRevision = api.revision;
-    expect(db.select('PRAGMA query_only').first.values.first, 1);
-    await tester.tap(find.text('查看连接'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('关闭窗口'));
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    expect(
+        db.select('SELECT wake_time FROM user_preferences').single['wake_time'],
+        '07:15');
+    await tester.tap(find.text('立即保存'));
     await tester.pumpAndSettle();
     expect(find.textContaining('同步已暂停'), findsNothing);
     expect(db.select('PRAGMA query_only').first.values.first, 0);
     expect(api.revision, savedRevision);
-    await tester.pump(const Duration(seconds: 15));
-    await tester.pumpAndSettle();
-    expect(api.revision, savedRevision);
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'], 0);
+    expect(
+        ((api.pack!['tables'] as Map)['user_preferences'] as List)
+            .single['wake_time'],
+        '07:15');
     await tester.pumpWidget(const SizedBox());
   });
   for (final message in [
@@ -822,34 +842,108 @@ void main() {
   });
 
   testWidgets(
-      'closing reconnect progress keeps reconciliation running and preserves edits',
+      'a dropped save stays local and uploads once after the network returns',
       (tester) async {
     final api = MemoryCloud();
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
+    final revision = api.revision;
     db.execute("UPDATE user_preferences SET wake_time='07:19'");
-    api.pushFailure = CloudFailure('断网');
+    api.pushFailure = CloudFailure('无法连接云端，请检查网络后重试');
     await tester.tap(find.text('立即保存'));
     await tester.pumpAndSettle();
-    expect(db.select('PRAGMA query_only').first.values.first, 1);
-    api.pushFailure = null;
-    api.pullGate = Completer<void>();
-    await tester.tap(find.text('查看连接'));
-    await tester.pump();
-    await tester.tap(find.text('关闭窗口'));
-    await tester.pump();
-    expect(find.text('正在重新连接'), findsNothing);
-    expect(db.select('PRAGMA query_only').first.values.first, 1);
-    api.pullGate!.complete();
-    await tester.pumpAndSettle();
     expect(db.select('PRAGMA query_only').first.values.first, 0);
+    expect(api.revision, revision);
+    expect(find.textContaining('购买授权'), findsNothing);
+    expect(find.textContaining('免费会员'), findsNothing);
     expect(
         db.select('SELECT wake_time FROM user_preferences').single['wake_time'],
         '07:19');
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    api.pushFailure = null;
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
+    expect(api.revision, revision + 1);
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'], 0);
     expect(
         ((api.pack!['tables'] as Map)['user_preferences'] as List)
             .single['wake_time'],
         '07:19');
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    expect(api.revision, revision + 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+      'membership network failure keeps local edits and clears after refresh',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    final revision = api.revision;
+    api.membershipFailure = CloudFailure('云端连接超时，请检查网络后重试');
+    api.pushFailure = CloudFailure('云端连接超时，请检查网络后重试');
+    await tester.tap(find.text('刷新会员'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('修改已保存在本机'), findsOneWidget);
+    expect(find.textContaining('购买授权'), findsNothing);
+    expect(find.textContaining('免费会员'), findsNothing);
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
+    db.execute(
+        "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('offline-s','离线记下','2026-01-01','2026-06-01',20,'2026-01-01',0)");
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    expect(api.revision, revision);
+    api.membershipFailure = null;
+    api.pushFailure = null;
+    await tester.tap(find.text('刷新会员').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('修改已保存在本机'), findsNothing);
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
+    expect(api.revision, revision + 1);
+    expect(db.select("SELECT name FROM semesters WHERE id='offline-s'").single['name'],
+        '离线记下');
+    final remote = ((api.pack!['tables'] as Map)['semesters'] as List)
+        .cast<Map>()
+        .where((row) => row['id'] == 'offline-s');
+    expect(remote, hasLength(1));
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'], 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('login expiry stays read-only and does not offer a purchase',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    api.membershipFailure = CloudFailure('登录已过期，请重新登录', 401);
+    await tester.tap(find.text('刷新会员'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('登录已失效'), findsOneWidget);
+    expect(find.textContaining('购买授权'), findsNothing);
+    expect(db.select('PRAGMA query_only').first.values.first, 1);
+    expect(() => db.execute("DELETE FROM semesters"), throwsException);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('foreground resume retries a failed membership check',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    api.membershipFailure = CloudFailure('无法连接云端，请检查网络后重试');
+    await tester.tap(find.text('刷新会员'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('修改已保存在本机'), findsOneWidget);
+    final before = api.membershipRequests;
+    api.membershipFailure = null;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(api.membershipRequests, greaterThan(before));
+    expect(find.textContaining('修改已保存在本机'), findsNothing);
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(

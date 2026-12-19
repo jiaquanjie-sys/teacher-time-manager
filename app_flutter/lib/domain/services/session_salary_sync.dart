@@ -68,6 +68,7 @@ void _recalculateBonusPricing(AgendaRepository repo, String nowIso) {
   for (final session in sessions) {
     if (session.isNoShow || session.status != TutoringSessionStatus.completed)
       continue;
+    if (repo.isLegacyFrozenSalaryRecord(session.id)) continue;
     final pricing =
         parseCompletionSnapshot(session.completionSnapshot)?['salaryPricing'];
     if (pricing is! Map) continue;
@@ -93,11 +94,8 @@ void _recalculateBonusPricing(AgendaRepository repo, String nowIso) {
 
 /// 规则模式机构的课次由规则框架计价（生效日前的课冻结为旧金额），旧算法不再改写它们。
 List<TutoringSession> _legacySessions(AgendaRepository repo) {
-  final managed = RulesScope.of(repo.db).sessionIds;
-  final sessions = repo.listSessions();
-  return managed.isEmpty
-      ? sessions
-      : [for (final s in sessions) if (!managed.contains(s.id)) s];
+  if (!RulesScope.hasLegacyPayroll(repo.db)) return const [];
+  return repo.listLegacyPayrollSessions();
 }
 
 /// Compute lifetime hours once, including ties without counting simultaneous
@@ -141,11 +139,14 @@ Map<String, double> _pricingPriorHours(List<TutoringSession> sessions) {
 T withSalaryConsistency<T>(
     AgendaRepository repo, String nowIso, T Function() action) {
   return inTransaction(repo.db, () {
-    _captureBonusPricing(repo);
+    final legacy = RulesScope.hasLegacyPayroll(repo.db);
+    if (legacy) _captureBonusPricing(repo);
     final result = action();
-    reconcileExpandConversionRewards(repo, nowIso);
-    repairMissingConversionRewards(repo, nowIso);
-    _recalculateBonusPricing(repo, nowIso);
+    if (legacy) {
+      reconcileExpandConversionRewards(repo, nowIso);
+      repairMissingConversionRewards(repo, nowIso);
+      _recalculateBonusPricing(repo, nowIso);
+    }
     return result;
   });
 }
@@ -227,9 +228,12 @@ void syncSessionSalaryRecord({
   required TutoringClass tutoringClass,
   required String nowIso,
 }) {
-  if (RulesScope.of(repo.db).sessionIds.contains(session.id)) return;
+  if (RulesScope.sessionUsesRules(repo.db, session.id)) return;
+  if (repo.isLegacyFrozenSalaryRecord(session.id)) return;
   if (session.status != TutoringSessionStatus.completed) {
-    repo.deleteSalaryRecordForSession(session.id);
+    if (!repo.isManualSalaryRecord(session.id)) {
+      repo.deleteSalaryRecordForSession(session.id);
+    }
     return;
   }
   if (isConversionRewardSession(
@@ -257,4 +261,5 @@ void syncSessionSalaryRecord({
     calculatedAmount: amount,
     nowIso: nowIso,
   );
+  repo.markCompletedSalarySettled(sessionId: session.id, nowIso: nowIso);
 }

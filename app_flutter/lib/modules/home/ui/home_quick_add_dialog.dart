@@ -13,7 +13,10 @@ import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/services/agenda_conflict_policy.dart';
 import 'package:teacher_time_manager/domain/services/custom_task_service.dart';
+import 'package:teacher_time_manager/domain/models/user_preferences.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
+import 'package:teacher_time_manager/domain/services/grade_salary.dart';
+import 'package:teacher_time_manager/domain/services/week_agenda_layout.dart';
 import 'package:teacher_time_manager/domain/services/home_undo_stack.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary.dart';
 import 'package:teacher_time_manager/domain/services/lesson_duration_presets.dart';
@@ -132,10 +135,13 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
     if (!mounted) return;
     if (_tab == 0) {
       final editor = _tutorKey.currentState;
-      final allowed = editor != null && editor.createsNewStudent
-          ? await ensureCanAddStudent(context, widget.tutoring.repo.db)
-          : await ensureRulesOnboarding(context, widget.tutoring.repo.db);
-      if (!allowed || !mounted) return;
+      // 试听仍要先有机构。正式课可以给已有的自定义时薪学生排课，
+      // 零机构时也可以直接新建自定义时薪学生，不再先弹出加入机构。
+      if (editor != null && editor.lessonKind == 'trial') {
+        final allowed =
+            await ensureRulesOnboarding(context, widget.tutoring.repo.db);
+        if (!allowed || !mounted) return;
+      }
     }
     setState(() {
       _error = null;
@@ -195,8 +201,11 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
       }
       if (!mounted) return;
       widget.onSaved();
+      final trialNotice = _tab == 0 && _tutorKey.currentState?.lessonKind == 'trial'
+          ? _tutorKey.currentState!.trialSavedMessage(widget.tutoring)
+          : null;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_tab == 0 ? '排课已保存，可继续添加' : '任务已保存，可继续添加')),
+        SnackBar(content: Text(trialNotice ?? (_tab == 0 ? '排课已保存，可继续添加' : '任务已保存，可继续添加'))),
       );
     } catch (error) {
       if (!mounted) return;
@@ -461,6 +470,7 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
   String? _existingClassId;
   late final TextEditingController _studentName;
   late final TextEditingController _subject;
+  late final TextEditingController _customRate;
   var _gradeLevel = 'senior_1';
   var _institutionId = defaultInstitutionId;
   var _recurrence = TutoringRecurrence.once;
@@ -480,6 +490,34 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
   List<SalaryInstitution> get _newStudentInstitutions =>
       RulesInstitutionService.usableForNewStudents(widget.tutoring.repo);
   bool get createsNewStudent => _lessonKind != 'trial' && _mode == 'new';
+  String get lessonKind => _lessonKind;
+
+  String trialSavedMessage(TutoringService tutoring) {
+    var startHour = defaultAgendaGridStartHour;
+    var endHour = defaultAgendaGridEndHour;
+    try {
+      final rows = tutoring.repo.db.select(
+        'SELECT agenda_grid_start_hour, agenda_grid_end_hour FROM user_preferences LIMIT 1',
+      );
+      if (rows.isNotEmpty) {
+        startHour = (rows.first['agenda_grid_start_hour'] as int?) ?? startHour;
+        endHour = (rows.first['agenda_grid_end_hour'] as int?) ?? endHour;
+      }
+    } catch (_) {}
+    final date = _trialDate.text.trim();
+    final time = _trialTime.text.trim();
+    final parsed = DateTime.tryParse(combineLocalDateAndTime(date, time));
+    final reason = parsed == null
+        ? null
+        : outsideGridReason(
+            startLocal: parsed.toLocal(),
+            durationMinutes: trialDurationMinutes,
+            gridStartHour: startHour,
+            gridEndHour: endHour,
+          );
+    final when = '$date $time';
+    return reason == null ? '试听已保存：$when' : '试听已保存：$when。$reason';
+  }
 
   @override
   void initState() {
@@ -493,6 +531,7 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
     _existingClassId = memory?.existingClassId;
     _studentName = TextEditingController(text: memory?.studentName ?? '');
     _subject = TextEditingController(text: memory?.subject ?? '');
+    _customRate = TextEditingController();
     _gradeLevel = memory?.gradeLevel ?? 'senior_1';
     _institutionId = memory?.institutionId ?? defaultInstitutionId;
     _recurrence = memory?.recurrence ?? TutoringRecurrence.once;
@@ -576,6 +615,7 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
     _persistDraft();
     _studentName.dispose();
     _subject.dispose();
+    _customRate.dispose();
     _trialNotes.dispose();
     _startTime.dispose();
     _effectiveFrom.dispose();
@@ -663,25 +703,37 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
     var createdStudentId = false;
     if (_mode == 'new') {
       final usable = _newStudentInstitutions;
-      var institutionId = _institutionId;
-      if (!usable.any((item) => item.id == institutionId)) {
-        if (usable.length == 1) {
-          institutionId = usable.single.id;
-        } else if (usable.isEmpty) {
-          throw const AppException(newStudentNeedsRulesInstitutionMessage);
-        } else {
-          throw const AppException(newStudentChooseRulesInstitutionMessage);
+      if (usable.isEmpty) {
+        final parsed = parseCustomHourlyRateText(_customRate.text);
+        if (parsed.error != null) throw AppException(parsed.error!);
+        classId = tutoring
+            .upsertStudent(
+              name: _studentName.text.trim(),
+              subject: _subject.text.trim(),
+              gradeLevel: _gradeLevel,
+              customHourlyRate: parsed.value,
+              defaultDurationMinutes: _durationMinutes,
+            )
+            .id;
+      } else {
+        var institutionId = _institutionId;
+        if (!usable.any((item) => item.id == institutionId)) {
+          if (usable.length == 1) {
+            institutionId = usable.single.id;
+          } else {
+            throw const AppException(newStudentChooseRulesInstitutionMessage);
+          }
         }
+        classId = tutoring
+            .upsertStudent(
+              name: _studentName.text.trim(),
+              subject: _subject.text.trim(),
+              gradeLevel: _gradeLevel,
+              institutionId: institutionId,
+              defaultDurationMinutes: _durationMinutes,
+            )
+            .id;
       }
-      classId = tutoring
-          .upsertStudent(
-            name: _studentName.text.trim(),
-            subject: _subject.text.trim(),
-            gradeLevel: _gradeLevel,
-            institutionId: institutionId,
-            defaultDurationMinutes: _durationMinutes,
-          )
-          .id;
       createdStudentId = true;
       _existingClassId = classId;
       _mode = 'existing';
@@ -827,7 +879,20 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
     return [
       _studentModeRow(palette),
       gap,
-      _pair(wide, name, _labeled(palette, icon: Icons.apartment_outlined, label: '机构', child: _institutionDropdown(palette))),
+      _pair(
+        wide,
+        name,
+        _labeled(
+          palette,
+          icon: createsNewStudent && _newStudentInstitutions.isEmpty
+              ? Icons.payments_outlined
+              : Icons.apartment_outlined,
+          label: createsNewStudent && _newStudentInstitutions.isEmpty
+              ? '自定义时薪'
+              : '机构',
+          child: _institutionDropdown(palette),
+        ),
+      ),
       gap,
       _pair(
         wide,
@@ -1245,10 +1310,20 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
 
   Widget _institutionDropdown(QuickPalette palette) {
     final choices = createsNewStudent ? _newStudentInstitutions : _institutions;
-    if (createsNewStudent && choices.isEmpty) {
-      return Text(
-        newStudentNeedsRulesInstitutionMessage,
-        style: TextStyle(fontSize: 12, color: palette.muted),
+    if (choices.isEmpty) {
+      if (!createsNewStudent) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Text('按学生档案计薪', style: TextStyle(fontSize: 13, color: palette.ink)),
+        );
+      }
+      return TextField(
+        controller: _customRate,
+        style: TextStyle(fontSize: 13, color: palette.ink),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          hintText: '自定义时薪（元/时），可不加入机构',
+        ),
       );
     }
     return DropdownButtonFormField<String>(
@@ -1280,6 +1355,20 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
 
   Widget _gradeDropdown(QuickPalette palette) {
     final grades = gradeOptionsForInstitution(_institutionId, _institutions);
+    if (grades.isEmpty) {
+      return DropdownButtonFormField<String>(
+        isExpanded: true,
+        isDense: true,
+        value: gradeLevelLabels.containsKey(_gradeLevel) ? _gradeLevel : 'senior_1',
+        decoration: const InputDecoration(),
+        style: TextStyle(fontSize: 13, color: palette.ink),
+        items: [
+          for (final entry in gradeLevelLabels.entries)
+            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: (value) => setState(() => _gradeLevel = value ?? _gradeLevel),
+      );
+    }
     return DropdownButtonFormField<String>(
       isExpanded: true,
       isDense: true,

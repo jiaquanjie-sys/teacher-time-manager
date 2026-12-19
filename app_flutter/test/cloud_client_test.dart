@@ -69,6 +69,59 @@ void main() {
         throwsA(isA<CloudFailure>()));
     expect(CloudClient('https://example.com').base.host, 'example.com');
   });
+  test('a timed out request finishes and the next request can succeed', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var hits = 0;
+    final listener = server.listen((request) async {
+      hits++;
+      if (hits == 1) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        try {
+          request.response.write(jsonEncode({'late': true}));
+          await request.response.close();
+        } catch (_) {}
+        return;
+      }
+      request.response.headers.set('X-TTM-Server-Now', '1000');
+      request.response.write(jsonEncode({'ok': true}));
+      await request.response.close();
+    });
+    final client = CloudClient('http://127.0.0.1:${server.port}')
+      ..requestTimeout = const Duration(milliseconds: 200);
+    try {
+      await expectLater(client.request('GET', '/v1/membership'),
+          throwsA(isA<CloudFailure>().having((e) => e.message, 'message', contains('超时'))));
+      final body = await client.request('GET', '/health');
+      expect(body['ok'], true);
+      expect(hits, greaterThanOrEqualTo(2));
+    } finally {
+      await listener.cancel();
+      await server.close(force: true);
+    }
+  });
+  test('a write refreshes a stale server clock before the mutation', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final paths = <String>[];
+    final listener = server.listen((request) async {
+      paths.add(request.uri.path);
+      await utf8.decoder.bind(request).join();
+      request.response.headers.set('X-TTM-Server-Now', '1700000000000');
+      request.response.write(jsonEncode({'ok': true}));
+      await request.response.close();
+    });
+    final client = CloudClient('http://127.0.0.1:${server.port}')
+      ..token = 'session'
+      ..serverSeenFreshness = Duration.zero;
+    try {
+      await client.request('GET', '/v1/membership');
+      paths.clear();
+      await client.request('POST', '/v2/sync/push', {'operationId': 'abcdefghijklmnop'});
+      expect(paths, ['/health', '/v2/sync/push']);
+    } finally {
+      await listener.cancel();
+      await server.close(force: true);
+    }
+  });
   test('cloud client declares app and schema versions only when configured',
       () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -101,6 +154,12 @@ void main() {
       () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final listener = server.listen((request) async {
+      if (request.uri.path == '/health') {
+        request.response.headers.set('X-TTM-Server-Now', '1000');
+        request.response.write(jsonEncode({'ok': true}));
+        await request.response.close();
+        return;
+      }
       expect(request.headers.value('Authorization'), 'Bearer test-token');
       final payload = jsonDecode(await utf8.decoder.bind(request).join());
       expect(payload['revision'], 3);

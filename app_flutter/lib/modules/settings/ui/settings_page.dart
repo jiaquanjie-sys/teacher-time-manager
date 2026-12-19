@@ -1,5 +1,6 @@
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:teacher_time_manager/domain/services/editor_drafts.dart';
@@ -57,13 +58,11 @@ class SettingsPage extends StatefulWidget {
     super.key,
     required this.database,
     this.clock = const SystemAppClock(),
-    this.onActiveSemesterChanged,
     this.onPreferencesSaved,
   });
 
   final Database database;
   final AppClock clock;
-  final ValueChanged<String?>? onActiveSemesterChanged;
   final VoidCallback? onPreferencesSaved;
 
   @override
@@ -234,11 +233,6 @@ class _SettingsPageState extends State<SettingsPage> {
         _lastDraft=jsonEncode(_draft());
         _loadedOnce=true;
         _loading = false;
-      });
-      final activeName = _service.activeSemester?.name;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        widget.onActiveSemesterChanged?.call(activeName);
       });
     } catch (error) {
       if (!mounted) return;
@@ -723,6 +717,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     _SectionCard(title:'数据导入与备份',child:CloudAccountScope.transfersOf(context)),
                     const SizedBox(height:16),
                     _SectionCard(title:'计薪规则迁移',child:CloudAccountScope.migrationOf(context)),
+                    const SizedBox(height:16),
+                    _LocalDatabaseCard(database: widget.database),
                   ]),
                   _group(_SettingsCategory.about,[
                     _SectionCard(title:'软件更新',child:CloudAccountScope.updatesOf(context)),
@@ -734,6 +730,90 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+class _LocalDatabaseCard extends StatelessWidget {
+  const _LocalDatabaseCard({required this.database});
+
+  final Database database;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _readLocalDatabaseInfo(database);
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return _SectionCard(
+      title: '本机数据库',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('数据库位置', style: muted),
+          const SizedBox(height: 4),
+          SelectableText(info.path.isEmpty ? '未能读取' : info.path),
+          TextButton(
+            onPressed: info.path.isEmpty
+                ? null
+                : () async {
+                    await Clipboard.setData(ClipboardData(text: info.path));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已复制数据库位置')),
+                    );
+                  },
+            child: const Text('复制路径'),
+          ),
+          Text('活动学期：${info.semester ?? '尚未设置'}'),
+          const SizedBox(height: 4),
+          Text('已应用迁移：${info.migrations ?? '未能读取'}'),
+        ],
+      ),
+    );
+  }
+}
+
+class _LocalDatabaseInfo {
+  const _LocalDatabaseInfo({
+    required this.path,
+    required this.semester,
+    required this.migrations,
+  });
+
+  final String path;
+  final String? semester;
+  final String? migrations;
+}
+
+_LocalDatabaseInfo _readLocalDatabaseInfo(Database database) {
+  var path = '';
+  String? semester;
+  String? migrations;
+  try {
+    for (final row in database.select('PRAGMA database_list')) {
+      if (row['name'] == 'main') {
+        path = '${row['file'] ?? ''}';
+        break;
+      }
+    }
+  } catch (_) {}
+  try {
+    final rows = database.select(
+      'SELECT name FROM semesters WHERE is_active = 1 LIMIT 1',
+    );
+    if (rows.isNotEmpty) semester = '${rows.first['name']}';
+  } catch (_) {}
+  try {
+    final rows = database.select(
+      'SELECT COUNT(*) AS n FROM schema_version',
+    );
+    if (rows.isNotEmpty) migrations = '${rows.first['n']}';
+  } catch (_) {}
+  return _LocalDatabaseInfo(
+    path: path,
+    semester: semester,
+    migrations: migrations,
+  );
 }
 
 class _SectionCard extends StatefulWidget {
@@ -786,6 +866,7 @@ class _SectionCardState extends State<_SectionCard> {
       '软件授权':'授权状态与激活信息',
       '数据导入与备份':'导入资料、导出数据包与备份',
       '计薪规则迁移':'规则切换、迁移对账与回退',
+      '本机数据库':'数据库文件位置、活动学期与已应用迁移',
       '软件更新':'当前版本、检查更新与安装',
     };
     return Card(

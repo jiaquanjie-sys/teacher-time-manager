@@ -65,6 +65,7 @@ void main() {
     final service = RulesInstitutionService(db, now: () => now);
     final params = ruleParamsWithDefaults(decls, const {});
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星', officialInstitutionId: 'wenxiaoxing',
         target: RuleTarget(packageId: v1.entry.id, version: '1.0.0', source: 'official',
             contentHash: v1.entry.contentHash, text: v1.content, params: params),

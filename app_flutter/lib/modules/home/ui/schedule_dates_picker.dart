@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
+import 'package:teacher_time_manager/modules/home/ui/agenda_interaction.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
 
 const _weekdayLabels = ['一', '二', '三', '四', '五', '六', '日'];
@@ -27,6 +28,7 @@ class ScheduleDatesPicker extends StatefulWidget {
 }
 
 class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
+  late final AgendaInterruptObserver _interrupt;
   late DateTime _viewMonth;
   late String _rangeFrom;
   late String _rangeTo;
@@ -39,6 +41,8 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
   @override
   void initState() {
     super.initState();
+    _interrupt = AgendaInterruptObserver(_cancelDrag);
+    WidgetsBinding.instance.addObserver(_interrupt);
     final today = DateTime.now();
     _viewMonth = widget.value.isNotEmpty
         ? DateTime(
@@ -49,6 +53,12 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
     _rangeFrom = toLocalDateString(today);
     _rangeTo = _rangeFrom;
     _reloadHolidays();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(_interrupt);
+    super.dispose();
   }
 
   void _reloadHolidays() {
@@ -83,6 +93,23 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
     setState(() {
       _hover = date;
       if (date != _anchor) _didDrag = true;
+    });
+  }
+
+  void _cancelDrag() {
+    if (!_dragging && _anchor == null) return;
+    if (!mounted) {
+      _dragging = false;
+      _didDrag = false;
+      _anchor = null;
+      _hover = null;
+      return;
+    }
+    setState(() {
+      _dragging = false;
+      _didDrag = false;
+      _anchor = null;
+      _hover = null;
     });
   }
 
@@ -148,7 +175,7 @@ class _ScheduleDatesPickerState extends State<ScheduleDatesPicker> {
     final preview = _preview;
     return Listener(
       onPointerUp: (_) => _finishDrag(),
-      onPointerCancel: (_) => _finishDrag(),
+      onPointerCancel: (_) => _cancelDrag(),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: const Color(0xFFFAFBFC),
@@ -603,55 +630,116 @@ class _AppDateFieldState extends State<AppDateField> {
           ),
         Row(
           children: [
-            _ScrollPickBox(
-              controller: _year,
-              focusNode: _yearFocus,
-              nextFocus: _monthFocus,
-              options: _yearOptions,
-              maxLength: 4,
-              hint: '年',
-              semanticLabel: '年',
-              width: compact ? 64 : 88,
-              dense: compact,
-              onChanged: (_) {
-                setState(() {});
-                _emit();
-              },
-            ),
+            if (compact)
+              Expanded(
+                flex: 5,
+                child: _ScrollPickBox(
+                  controller: _year,
+                  focusNode: _yearFocus,
+                  nextFocus: _monthFocus,
+                  options: _yearOptions,
+                  maxLength: 4,
+                  hint: '年',
+                  semanticLabel: '年',
+                  width: 64,
+                  dense: true,
+                  expand: true,
+                  onChanged: (_) {
+                    setState(() {});
+                    _emit();
+                  },
+                ),
+              )
+            else
+              _ScrollPickBox(
+                controller: _year,
+                focusNode: _yearFocus,
+                nextFocus: _monthFocus,
+                options: _yearOptions,
+                maxLength: 4,
+                hint: '年',
+                semanticLabel: '年',
+                width: 88,
+                onChanged: (_) {
+                  setState(() {});
+                  _emit();
+                },
+              ),
             const SizedBox(width: 6),
-            _ScrollPickBox(
-              controller: _month,
-              focusNode: _monthFocus,
-              prevFocus: _yearFocus,
-              nextFocus: _dayFocus,
-              options: _monthOptions,
-              maxLength: 2,
-              hint: '月',
-              semanticLabel: '月',
-              width: compact ? 52 : 68,
-              dense: compact,
-              padOnSelect: true,
-              onChanged: (_) {
-                setState(() {});
-                _emit();
-              },
-            ),
+            if (compact)
+              Expanded(
+                flex: 4,
+                child: _ScrollPickBox(
+                  controller: _month,
+                  focusNode: _monthFocus,
+                  prevFocus: _yearFocus,
+                  nextFocus: _dayFocus,
+                  options: _monthOptions,
+                  maxLength: 2,
+                  hint: '月',
+                  semanticLabel: '月',
+                  width: 52,
+                  dense: true,
+                  expand: true,
+                  padOnSelect: true,
+                  onChanged: (_) {
+                    setState(() {});
+                    _emit();
+                  },
+                ),
+              )
+            else
+              _ScrollPickBox(
+                controller: _month,
+                focusNode: _monthFocus,
+                prevFocus: _yearFocus,
+                nextFocus: _dayFocus,
+                options: _monthOptions,
+                maxLength: 2,
+                hint: '月',
+                semanticLabel: '月',
+                width: 68,
+                padOnSelect: true,
+                onChanged: (_) {
+                  setState(() {});
+                  _emit();
+                },
+              ),
             const SizedBox(width: 6),
-            _ScrollPickBox(
-              controller: _day,
-              focusNode: _dayFocus,
-              prevFocus: _monthFocus,
-              options: _dayOptions,
-              maxLength: 2,
-              hint: '日',
-              semanticLabel: '日',
-              width: compact ? 52 : 68,
-              dense: compact,
-              padOnSelect: true,
-              onChanged: (_) => _emit(),
-              onSubmitted: widget.onSubmitted,
-            ),
-            const Spacer(),
+            if (compact)
+              Expanded(
+                flex: 4,
+                child: _ScrollPickBox(
+                  controller: _day,
+                  focusNode: _dayFocus,
+                  prevFocus: _monthFocus,
+                  options: _dayOptions,
+                  maxLength: 2,
+                  hint: '日',
+                  semanticLabel: '日',
+                  width: 52,
+                  dense: true,
+                  expand: true,
+                  padOnSelect: true,
+                  onChanged: (_) => _emit(),
+                  onSubmitted: widget.onSubmitted,
+                ),
+              )
+            else
+              _ScrollPickBox(
+                controller: _day,
+                focusNode: _dayFocus,
+                prevFocus: _monthFocus,
+                options: _dayOptions,
+                maxLength: 2,
+                hint: '日',
+                semanticLabel: '日',
+                width: 68,
+                padOnSelect: true,
+                onChanged: (_) => _emit(),
+                onSubmitted: widget.onSubmitted,
+              ),
+            if (!compact) const Spacer(),
             if (widget.allowEmpty && !empty)
               IconButton(
                 tooltip: '清空',
@@ -691,19 +779,36 @@ class _AppDateFieldState extends State<AppDateField> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: scheme.outlineVariant),
             ),
-            child: CalendarDatePicker(
-              key: ValueKey(empty ? 'empty' : widget.value),
-              initialDate: _initial,
-              firstDate: DateTime(2020),
-              lastDate: DateTime(2100),
-              onDateChanged: (picked) {
-                final next = toLocalDateString(picked);
-                final parts = _split(next);
-                _year.text = parts.$1;
-                _month.text = parts.$2;
-                _day.text = parts.$3;
-                widget.onChanged(next);
-                setState(() => _open = false);
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : 268.0;
+                return SizedBox(
+                  width: width,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      width: width < 280 ? 280 : width,
+                      child: CalendarDatePicker(
+                        key: ValueKey(empty ? 'empty' : widget.value),
+                        initialDate: _initial,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2100),
+                        onDateChanged: (picked) {
+                          final next = toLocalDateString(picked);
+                          final parts = _split(next);
+                          _year.text = parts.$1;
+                          _month.text = parts.$2;
+                          _day.text = parts.$3;
+                          widget.onChanged(next);
+                          setState(() => _open = false);
+                        },
+                      ),
+                    ),
+                  ),
+                );
               },
             ),
           ),
@@ -899,6 +1004,7 @@ class _ScrollPickBox extends StatefulWidget {
     this.width = 68,
     this.dense = false,
     this.padOnSelect = false,
+    this.expand = false,
   });
 
   final TextEditingController controller;
@@ -914,6 +1020,7 @@ class _ScrollPickBox extends StatefulWidget {
   final double width;
   final bool dense;
   final bool padOnSelect;
+  final bool expand;
 
   @override
   State<_ScrollPickBox> createState() => _ScrollPickBoxState();
@@ -924,10 +1031,13 @@ class _ScrollPickBoxState extends State<_ScrollPickBox> {
   OverlayEntry? _entry;
   ScrollController? _menuScroll;
   var _menuOpen = false;
+  late final AgendaInterruptObserver _interrupt;
 
   @override
   void initState() {
     super.initState();
+    _interrupt = AgendaInterruptObserver(_closeMenu);
+    WidgetsBinding.instance.addObserver(_interrupt);
     widget.focusNode.addListener(_selectAllIfFocused);
   }
 
@@ -941,14 +1051,26 @@ class _ScrollPickBoxState extends State<_ScrollPickBox> {
   }
 
   @override
+  void deactivate() {
+    _detachMenu();
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
-    _entry?.remove();
+    WidgetsBinding.instance.removeObserver(_interrupt);
+    _detachMenu();
+    widget.focusNode.removeListener(_selectAllIfFocused);
+    super.dispose();
+  }
+
+  void _detachMenu() {
+    final entry = _entry;
     _entry = null;
+    entry?.remove();
     _menuScroll?.dispose();
     _menuScroll = null;
     _menuOpen = false;
-    widget.focusNode.removeListener(_selectAllIfFocused);
-    super.dispose();
   }
 
   void _selectAllIfFocused() {
@@ -1096,15 +1218,9 @@ class _ScrollPickBoxState extends State<_ScrollPickBox> {
   }
 
   void _closeMenu() {
-    _entry?.remove();
-    _entry = null;
-    _menuScroll?.dispose();
-    _menuScroll = null;
-    if (_menuOpen && mounted) {
-      setState(() => _menuOpen = false);
-    } else {
-      _menuOpen = false;
-    }
+    if (_entry == null && !_menuOpen) return;
+    _detachMenu();
+    if (mounted) setState(() {});
   }
 
   void _pick(String option) {
@@ -1133,7 +1249,7 @@ class _ScrollPickBoxState extends State<_ScrollPickBox> {
         label: widget.semanticLabel,
         textField: true,
         child: SizedBox(
-          width: widget.width,
+          width: widget.expand ? double.infinity : widget.width,
           child: Material(
             color: scheme.surface,
             borderRadius: radius,

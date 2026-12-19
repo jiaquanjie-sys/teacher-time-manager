@@ -131,30 +131,36 @@ class TutoringService {
     }
     double? rate;
     if (customHourlyRate != null) {
-      if (customHourlyRate.isNaN || customHourlyRate.isInfinite) {
-        throw const AppException('自定义单价须为有效数字');
+      if (!hasCustomHourlyRate(customHourlyRate)) {
+        throw const AppException(invalidCustomHourlyRateMessage);
       }
       rate = customHourlyRate;
     }
     final previous = id == null ? null : repo.listClasses().where((c) => c.id == id).firstOrNull;
-    // 账号壳会安装规则框架探测。未安装时沿用原有写入，避免把历史测试和迁移前数据误判成新学生。
-    // 安装之后，新学生（含自定义单价）只能挂已绑定规则的机构，不能回退到旧机构。
+    // 新学生必须走规则机构，或仅凭有效自定义时薪不选机构。
+    // 探测未安装或不支持规则框架时明确拒绝，不回退旧机构，也不把空归属改挂到默认机构。
     final String? resolvedInstitution;
-    if (previous == null && rulesFrameworkProbe != null) {
-      resolvedInstitution =
-          RulesInstitutionService.requireForNewStudent(repo, institutionId);
-    } else if (previous == null) {
+    if (previous == null) {
       final requested = institutionId?.trim() ?? '';
-      resolvedInstitution = requested.isEmpty ? null : requested;
-    } else if (rulesFrameworkProbe != null) {
+      resolvedInstitution = requested.isEmpty && hasCustomHourlyRate(rate)
+          ? null
+          : RulesInstitutionService.requireForNewStudent(repo, institutionId);
+    } else {
       final requested = institutionId?.trim();
       resolvedInstitution = (requested == null || requested.isEmpty)
           ? previous.institutionId
           : requested;
-    } else {
-      final requested = institutionId?.trim() ?? '';
-      resolvedInstitution =
-          requested.isEmpty ? previous.institutionId : requested;
+      if (resolvedInstitution != null &&
+          resolvedInstitution.isNotEmpty &&
+          resolvedInstitution != previous.institutionId) {
+        final target = repo
+            .listSalaryInstitutions()
+            .where((item) => item.id == resolvedInstitution)
+            .firstOrNull;
+        if (target == null || !target.rulesMode) {
+          throw const AppException('不能把学生改挂到旧机构');
+        }
+      }
     }
     if (resolvedInstitution != null && (previous == null ||
         previous.institutionId != resolvedInstitution || previous.gradeLevel != gradeLevel)) {
@@ -192,12 +198,15 @@ class TutoringService {
       repo.classById(classId)?.institutionId;
 
   void _requireAssignedInstitution(String classId) {
-    final tutoringClass = repo.classById(classId);
-    if (tutoringClass == null) return;
-    final institution = tutoringClass.institutionId?.trim() ?? '';
-    if (institution.isEmpty) {
-      throw const AppException('未归属机构的学生不能排课或记课');
-    }
+    final student = repo.classById(classId);
+    final institutionId = student?.institutionId?.trim() ?? '';
+    final institution = institutionId.isEmpty
+        ? null
+        : repo.listSalaryInstitutions().where((item) => item.id == institutionId).firstOrNull;
+    requireLessonStudentReady(
+      student,
+      institutionRulesMode: institution?.rulesMode,
+    );
   }
 
   TutoringSchedule upsertSchedule({
@@ -424,6 +433,13 @@ class TutoringService {
     // 试听是独立课次，不创建隐藏班级。
     final institution = institutionId?.trim() ?? '';
     if (institution.isEmpty) throw const AppException('试听必须选择机构');
+    final assigned = repo
+        .listSalaryInstitutions()
+        .where((item) => item.id == institution)
+        .firstOrNull;
+    if (assigned != null && !assigned.rulesMode) {
+      throw const AppException(legacyInstitutionLessonMessage);
+    }
     final session = repo.upsertSession(
       classId: '',
       institutionId: institution,
@@ -676,6 +692,7 @@ class TutoringService {
     if (trimmed.isEmpty) {
       throw const AppException('机构名称不能为空');
     }
+    throw const AppException('旧机构已停止新增和配置修改，请使用规则机构');
     final sanitized = sanitizeInstitutionSalaryPayload(
       ruleKind: salaryRuleKind,
       overtimeBonusEnabled: overtimeBonusEnabled,
@@ -985,6 +1002,8 @@ class TutoringService {
     final lookup = buildInstitutionRateLookup(institutions);
     final trialLookup = buildInstitutionTrialRateLookup(institutions);
     var projected = earned;
+    var unpricedTrials = 0;
+    final pendingRules = <Map<String, Object?>>[];
 
     final blocks = repo.getTutoringBlocks(start: start, end: end);
     for (final block in blocks) {
@@ -1022,8 +1041,20 @@ class TutoringService {
       }
       final tutoringClass = classById[schedule.first.classId];
       if (tutoringClass == null) continue;
-      // 规则模式学生的未上课预估由规则包计算，这里不用旧算法估价。
-      if (rulesScope.classIds.contains(tutoringClass.id)) continue;
+      // 规则模式待上正式课不走旧算法，改由规则投影计入预计，不计入已得。
+      if (rulesScope.classIds.contains(tutoringClass.id)) {
+        final minutes = durationMinutesFromRange(block.start, block.end);
+        pendingRules.add({
+          'id': occurrenceKey,
+          'class_id': tutoringClass.id,
+          'scheduled_at': block.start,
+          'duration_minutes': minutes <= 0 ? 60 : minutes,
+          'lesson_type': 'regular',
+          'status': 'scheduled',
+          'institution_id': tutoringClass.institutionId,
+        });
+        continue;
+      }
       final minutes = durationMinutesFromRange(block.start, block.end);
       final durationMinutes = minutes <= 0 ? 60 : minutes;
       final institution =
@@ -1079,7 +1110,38 @@ class TutoringService {
       if (session.status == TutoringSessionStatus.cancelled) continue;
       if (session.status == TutoringSessionStatus.completed) continue;
       final tutoringClass = classById[session.classId];
-      if (tutoringClass == null) continue;
+      if (tutoringClass == null) {
+        final rows = repo.db.select(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trial_lessons'",
+        );
+        if (rows.isEmpty) {
+          unpricedTrials += 1;
+          continue;
+        }
+        final detail = repo.db.select(
+          'SELECT institution_id, grade_level FROM trial_lessons WHERE session_id = ?',
+          [session.id],
+        );
+        final grade = detail.isEmpty ? '' : (detail.first['grade_level'] as String? ?? '').trim();
+        final instId = detail.isEmpty ? null : detail.first['institution_id'] as String?;
+        if (grade.isEmpty || instId == null || instId.trim().isEmpty) {
+          unpricedTrials += 1;
+          continue;
+        }
+        final institution = institutionById(institutions)[instId];
+        projected += calculateSessionSalary(
+          gradeLevel: grade,
+          lessonType: 'trial',
+          durationMinutes: session.durationMinutes ?? trialDurationMinutes,
+          customHourlyRate: null,
+          institutionHourlyRate: resolveInstitutionHourlyRate(grade, instId, lookup),
+          institutionTrialRate: resolveInstitutionTrialRate(grade, instId, trialLookup),
+          studentHourBonusRule: institution?.studentHourBonusRule,
+          trialKind: session.trialKind,
+          trialConverted: isTrialSessionConverted(session.notes),
+        );
+        continue;
+      }
       if (rulesScope.classIds.contains(tutoringClass.id)) continue;
       final institution =
           institutionById(institutions)[tutoringClass.institutionId];
@@ -1164,6 +1226,22 @@ class TutoringService {
       }
     }
 
+    if (rules != null && pendingRules.isNotEmpty) {
+      final projection = rules.projectSalary(
+        pendingRules,
+        {for (final item in pendingRules) item['id'] as String},
+        toLocalDateString(start),
+        toLocalDateString(end),
+      );
+      for (final fen in projection.deltas.values) {
+        projected += fen / 100;
+      }
+    }
+    final notices = [
+      ...?rules?.coverageNotices,
+      if (unpricedTrials > 0) '待核算 $unpricedTrials 节试听（缺年级、机构或价格）',
+    ];
+
     return MonthSalarySummary(
       yearMonth: ym,
       completedHours: roundMoney(completedHours),
@@ -1176,7 +1254,7 @@ class TutoringService {
       rulesStatus: rulesStatus,
       rewards: rewards,
       taskSalaries: taskPay.lines,
-      coverageNotices: rules?.coverageNotices ?? const [],
+      coverageNotices: notices,
     );
   }
 

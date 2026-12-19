@@ -62,7 +62,11 @@
     "migrations/059_institution_codes_and_rewards.sql",
     "migrations/060_trial_without_class.sql",
     "migrations/061_manual_amount_and_deletion_lock.sql",
-    "migrations/062_salary_reversals_and_adjustments.sql"
+    "migrations/062_salary_reversals_and_adjustments.sql",
+    "migrations/063_trial_reward_backfill.sql",
+    "migrations/064_salary_payroll_state.sql",
+    "migrations/065_salary_incremental_payroll.sql",
+    "migrations/066_payroll_legacy_exit.sql"
   ],
   "_comments": {
     "001": "M01 user-settings — register in migrations/ and append path here",

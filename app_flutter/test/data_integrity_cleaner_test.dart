@@ -58,8 +58,10 @@ void main() {
   test(
       'export cleans only a consistent copy and keeps the original cache available until server acknowledgment',
       () {
+    db.execute('PRAGMA foreign_keys=OFF');
     db.execute(
         "INSERT INTO salary_institution_grade_rates(institution_id,grade_level,hourly_rate) VALUES('missing','junior_high',90)");
+    db.execute('PRAGMA foreign_keys=ON');
     final path = '${temporary.path}/clean.ttmpack';
     final result =
         DataPackService(db).exportToPath(path, const DataPackExportOptions());
@@ -80,8 +82,10 @@ void main() {
   test(
       'read-only accounts can export a purified copy while retaining their read-only state',
       () {
+    db.execute('PRAGMA foreign_keys=OFF');
     db.execute(
         "INSERT INTO salary_institution_grade_rates(institution_id,grade_level,hourly_rate) VALUES('missing','junior_high',90)");
+    db.execute('PRAGMA foreign_keys=ON');
     db.execute('PRAGMA query_only=ON');
     final result = DataPackService(db).exportToPath(
         '${temporary.path}/readonly.ttmpack', const DataPackExportOptions());
@@ -162,7 +166,7 @@ void main() {
     db.execute(
         "INSERT INTO tutoring_classes(id,name,created_at,updated_at) VALUES('c','Test','0','0')");
     db.execute(
-        "INSERT INTO tutoring_sessions(id,class_id,scheduled_at,created_at,updated_at) VALUES('s','c','0','0','0')");
+        "INSERT INTO tutoring_sessions(id,class_id,scheduled_at,status,created_at,updated_at) VALUES('s','c','0','scheduled','0','0')");
     db.execute(
         "INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('p','s',90,'0')");
     db.execute(

@@ -251,6 +251,11 @@ class RuleShareClient {
   Future<void> confirmImport(String code, String version) =>
       _call('POST', '${_path(code)}/import', {'version': version});
 
+  Future<Map<String, dynamic>> assignInstitutionCode(
+          {required String requestId, required String name}) =>
+      _call('POST', '/v1/institution-codes',
+          {'requestId': requestId, 'name': name});
+
   Future<List<RuleShareRemoteStatus>> status(List<String> codes) async => codes.isEmpty
       ? const []
       : [
@@ -486,6 +491,9 @@ class RuleSharingService {
     'sync_user_rule_packages_insert',
     'sync_user_rule_packages_update',
     'sync_user_rule_packages_delete',
+    'payroll_package_ai',
+    'payroll_package_au',
+    'payroll_package_ad',
   };
 
   int _count(String sql) => db.select(sql).first.values.first as int;
@@ -525,7 +533,10 @@ class RuleSharingService {
         db.execute(_insertSql, values);
         final journal = (hasJournal ? _count('SELECT COUNT(*) FROM sync_journal') : 0) - journalBefore;
         final changes = _count('SELECT total_changes()') - changesBefore;
-        if (journal < 0 || journal > 1 || changes != 1 + journal) {
+        final payrollWrites = triggers.contains('payroll_package_ai') ? 2 : 0;
+        if (journal < 0 ||
+            journal > 1 ||
+            changes != 1 + journal + payrollWrites) {
           throw StateError('只读期间保存规则包时出现了计划外的写入（$changes 行）');
         }
         db.execute('RELEASE shared_package_read_only');

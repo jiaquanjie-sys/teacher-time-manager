@@ -99,15 +99,19 @@ void main() {
     expect(find.text('新建计薪组'), findsNothing);
   });
 
-  testWidgets('calculation groups: create a group and open its management dialog', (tester) async {
+  testWidgets('calculation groups: cannot create a new group; existing groups stay manageable', (tester) async {
     institution('inst-1', 'fixture.ledger.cumulative', '文小星 · 一对一');
+    db.execute(
+        "INSERT INTO salary_calculation_groups(id, name, archived, created_at, updated_at) VALUES('g-exist', '已有组', 0, ?, ?)",
+        [t, t]);
     await pump(tester, SalaryGroupsDialog(db: db));
-    await tester.enterText(find.byKey(const ValueKey('new-group-name')), '文小星主合同');
-    await tester.tap(find.text('新建计薪组'));
+    expect(find.byKey(const ValueKey('new-group-name')), findsNothing);
+    expect(find.text('新建计薪组'), findsNothing);
+    expect(find.text('不能再新建计薪组。已经存在的组仍按当前周期计算，之后的周期按机构分别计算。'), findsOneWidget);
+    expect(find.text('已有组'), findsOneWidget);
+    await tester.tap(find.text('管理'));
     await tester.pumpAndSettle();
-    expect(find.text('计薪组 · 文小星主合同'), findsOneWidget);
-    expect(find.text('组级规则：尚未绑定组级规则'), findsOneWidget);
-    expect(find.text('预览并加入'), findsOneWidget);
+    expect(find.text('计薪组 · 已有组'), findsOneWidget);
   });
 
   testWidgets('student reclassification requires a grade mapping, previews and moves', (tester) async {

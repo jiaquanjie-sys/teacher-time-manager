@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
+import 'package:teacher_time_manager/domain/services/grade_salary.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
-import 'package:teacher_time_manager/modules/tutoring/ui/rules_institution_dialogs.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/student_profile_fields.dart';
 
 /// 试听记课完成后询问是否转化；选「去转化」再填学生档案。
@@ -41,9 +41,6 @@ Future<bool> promptTrialConversion({
     ),
   );
   if (go != true || !context.mounted) return false;
-  if (!await ensureCanAddStudent(context, tutoring.repo.db) || !context.mounted) {
-    return false;
-  }
 
   final usable = RulesInstitutionService.usableForNewStudents(tutoring.repo);
   final requested = institutions ?? usable;
@@ -209,6 +206,14 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
                 onChanged: (value) =>
                     setState(() => _pricingMode = value ?? 'grade'),
               ),
+              if (widget.institutions.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('还没有机构时，请改用自定义单价。'),
+                  ),
+                ),
               if (widget.institutions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
@@ -298,24 +303,28 @@ class _TrialConvertFormDialogState extends State<_TrialConvertFormDialog> {
           onPressed: () {
             final name = _name.text.trim();
             if (name.isEmpty) return;
-            final rateText = _customRate.text.trim();
-            final rate = _pricingMode == 'custom' && rateText.isNotEmpty
-                ? double.tryParse(rateText)
-                : null;
-            if (_pricingMode == 'custom' &&
-                rateText.isNotEmpty &&
-                (rate == null || rate < 0)) {
-              return;
+            double? rate;
+            if (_pricingMode == 'custom') {
+              final parsed = parseCustomHourlyRateText(_customRate.text);
+              if (parsed.error != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(parsed.error!)),
+                );
+                return;
+              }
+              rate = parsed.value;
             }
+            final institutionId = _institutionId.trim();
             Navigator.pop(
               context,
               _TrialConvertFormResult(
                 name: name,
                 subject: _subject.text.trim(),
                 gradeLevel: _gradeLevel,
-                institutionId: _institutionId,
-                customHourlyRate:
-                    _pricingMode == 'custom' ? rate : null,
+                institutionId: _pricingMode == 'custom' && institutionId.isEmpty
+                    ? null
+                    : (institutionId.isEmpty ? null : institutionId),
+                customHourlyRate: rate,
                 profile: _profile,
               ),
             );

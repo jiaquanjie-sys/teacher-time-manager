@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:teacher_time_manager/domain/services/student_search.dart';
+import 'package:teacher_time_manager/modules/home/ui/agenda_interaction.dart';
 
 const homeToolbarTeal = Color(0xFF1F6B5A);
 const homeToolbarTextStyle = TextStyle(
@@ -550,9 +551,22 @@ class _StudentFilterChipState extends State<StudentFilterChip> {
   final _link = LayerLink();
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
+  late final AgendaInterruptObserver _interrupt;
+
+  @override
+  void initState() {
+    super.initState();
+    _interrupt = AgendaInterruptObserver(_hideMenu);
+    WidgetsBinding.instance.addObserver(_interrupt);
+  }
+
+  void _hideMenu() {
+    if (_portal.isShowing) _portal.hide();
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_interrupt);
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();

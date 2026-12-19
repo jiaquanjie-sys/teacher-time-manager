@@ -98,6 +98,18 @@ String markTrialConversionRewardGranted(String notes) {
   return '$withoutPending｜$trialRewardGrantedMarker';
 }
 
+/// 删除未确定转化奖励：去掉待发课时，保留转化事实，并标记为不发放。
+String disablePendingTrialConversionReward(String notes) {
+  var next = notes.replaceAll(RegExp(r'｜奖励待:[^｜]*'), '').trim();
+  if (isTrialConversionRewardGranted(next) || next.contains('｜奖励禁用')) {
+    return next;
+  }
+  if (next.contains(trialConversionPrefix)) {
+    return '$next｜奖励禁用';
+  }
+  return next;
+}
+
 String formatConversionRewardNote(double rewardHours) {
   final hours = (rewardHours * 100).round() / 100;
   return '$trialConversionRewardNote｜$hours';

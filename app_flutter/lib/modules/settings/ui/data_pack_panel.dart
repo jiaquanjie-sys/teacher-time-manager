@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'package:teacher_time_manager/domain/models/data_pack.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/services/data_pack_service.dart';
 import 'package:teacher_time_manager/domain/services/data_integrity_cleaner.dart';
 
@@ -52,6 +53,7 @@ class _DataPackPanelState extends State<DataPackPanel> {
         setState(() => _busy = false);
         return;
       }
+      await ClientPayroll.ensureCurrentLedger(widget.service.db);
       final result = widget.service.exportToPath(path, _options);
       setState(() {
         _busy = false;

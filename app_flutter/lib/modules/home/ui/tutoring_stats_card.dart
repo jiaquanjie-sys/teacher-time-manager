@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/models/tutoring_dashboard_metrics.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_breakdown_format.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_dashboard_metrics.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_stats_period.dart';
+import 'package:teacher_time_manager/modules/home/ui/agenda_interaction.dart';
 
 enum _MetricCellId {
   projectedSalary,
@@ -54,10 +57,13 @@ class TutoringStatsCard extends StatefulWidget {
 }
 
 class _TutoringStatsCardState extends State<TutoringStatsCard> {
+  late final AgendaInterruptObserver _interrupt;
   late TutoringStatsPeriod _period;
   late List<int> _yearOptions;
   TutoringDashboardMetrics _metrics = TutoringDashboardMetrics.empty;
-  var _loading = true;
+  var _hasMetrics = false;
+  var _loading = false;
+  var _updating = true;
   var _rollGeneration = 0;
   var _reloadSerial = 0;
 
@@ -113,6 +119,10 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
   }
 
   void _trackPointer(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      _dismissPopoverIfOutside(event.position);
+      return;
+    }
     if (event is! PointerHoverEvent && event is! PointerMoveEvent) return;
     _pointerPosition = event.position;
     if (_safeTriangleOrigin != null && !_inSafeTriangle(event.position)) {
@@ -136,12 +146,14 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
   @override
   void initState() {
     super.initState();
+    _interrupt = AgendaInterruptObserver(_dismissForInterrupt);
+    WidgetsBinding.instance.addObserver(_interrupt);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_trackPointer);
     _period = defaultTutoringStatsPeriod(widget.clock.now());
     _yearOptions = buildTutoringYearOptions(widget.clock.now());
-    _metrics =
-        buildTutoringDashboardMetrics(repo: widget.repo, period: _period);
-    _loading = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_reload());
+    });
   }
 
   @override
@@ -158,31 +170,73 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_interrupt);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackPointer);
     _removeOverlay();
     _removePeriodOverlay();
     super.dispose();
   }
 
-  void _reload({bool rollOnIncrease = false}) {
+  void _dismissForInterrupt() {
+    _cancelHoverClose();
+    _safeTriangleOrigin = null;
+    _pointerPosition = null;
+    _hovered = null;
+    _pinned = null;
+    _removeOverlay();
+    _removePeriodOverlay();
+    if (mounted) setState(() {});
+  }
+
+  void _dismissPopoverIfOutside(Offset point) {
+    if (_active == null && _overlay == null) return;
+    if (_bounds(_popoverKey)?.contains(point) ?? false) return;
+    for (final key in _cellKeys.values) {
+      if (_bounds(key)?.contains(point) ?? false) return;
+    }
+    _cancelHoverClose();
+    _safeTriangleOrigin = null;
+    _hovered = null;
+    _pinned = null;
+    _removeOverlay();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _reload({bool rollOnIncrease = false}) async {
     final serial = ++_reloadSerial;
     final previousSalary = _metrics.earnedSalary;
     final previousHours = _metrics.earnedHours;
     final repo = widget.repo;
     final period = _period;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _loading) setState(() => _updating = true);
+    ClientPayroll.bind(repo.db);
+    final payroll = SalaryComputeCoordinator.of(repo.db);
+    if (!payroll.ledgerReady(repo.db)) {
+      payroll.requestLedger(repo.db);
+    }
+    var metrics = await payroll.withDeferredReads(
+      repo.db,
+      () => buildTutoringDashboardMetrics(repo: repo, period: period),
+    );
+    if (payroll.busy) {
+      await payroll.waitIdle();
       if (!mounted || serial != _reloadSerial) return;
-      final metrics = buildTutoringDashboardMetrics(repo: repo, period: period);
-      if (!mounted || serial != _reloadSerial) return;
-      final grew = metrics.earnedSalary > previousSalary + 0.001 ||
-          metrics.earnedHours > previousHours + 0.001;
-      setState(() {
-        _metrics = metrics;
-        _loading = false;
-        if (rollOnIncrease && grew) _rollGeneration++;
-      });
-      _syncOverlay();
+      metrics = await payroll.withDeferredReads(
+        repo.db,
+        () => buildTutoringDashboardMetrics(repo: repo, period: period),
+      );
+    }
+    if (!mounted || serial != _reloadSerial) return;
+    final grew = metrics.earnedSalary > previousSalary + 0.001 ||
+        metrics.earnedHours > previousHours + 0.001;
+    setState(() {
+      _metrics = metrics;
+      _hasMetrics = true;
+      _loading = false;
+      _updating = false;
+      if (rollOnIncrease && grew) _rollGeneration++;
     });
+    _syncOverlay();
   }
 
   void _setScope(TutoringStatsScope scope) {
@@ -315,9 +369,11 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
       _MetricCellId.projectedSalary => _MetricSpec(
           id: id,
           label: '总额预估',
-          value: _metrics.projectionWarnings.isEmpty
-              ? _formatTutoringMoney(_metrics.projectedSalary)
-              : '预估不完整',
+          value: !_hasMetrics
+              ? '—'
+              : _metrics.projectionWarnings.isEmpty
+                  ? _formatTutoringMoney(_metrics.projectedSalary)
+                  : '预估不完整',
           mode: TutoringBreakdownMode.salary,
           rows: _metrics.projectedSalaryBreakdown,
           groups: _metrics.projectedSalaryBreakdownByInstitution,
@@ -325,7 +381,9 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
       _MetricCellId.projectedHours => _MetricSpec(
           id: id,
           label: '$prefix总课时',
-          value: '${_metrics.projectedHours.toStringAsFixed(2)} 时',
+          value: _hasMetrics
+              ? '${_metrics.projectedHours.toStringAsFixed(2)} 时'
+              : '—',
           mode: TutoringBreakdownMode.hours,
           rows: _metrics.projectedHoursBreakdown,
           groups: _metrics.projectedHoursBreakdownByInstitution,
@@ -333,7 +391,7 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
       _MetricCellId.earnedSalary => _MetricSpec(
           id: id,
           label: '已上总额',
-          value: _formatTutoringMoney(_metrics.earnedSalary),
+          value: _hasMetrics ? _formatTutoringMoney(_metrics.earnedSalary) : '—',
           mode: TutoringBreakdownMode.salary,
           rows: _metrics.earnedSalaryBreakdown,
           groups: _metrics.earnedSalaryBreakdownByInstitution,
@@ -341,7 +399,7 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
       _MetricCellId.earnedHours => _MetricSpec(
           id: id,
           label: '已上课时',
-          value: _formatTutoringHours(_metrics.earnedHours),
+          value: _hasMetrics ? _formatTutoringHours(_metrics.earnedHours) : '—',
           mode: TutoringBreakdownMode.hours,
           rows: _metrics.earnedHoursBreakdown,
           groups: _metrics.earnedHoursBreakdownByInstitution,
@@ -375,18 +433,6 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
 
     return Stack(
       children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: () {
-              setState(() {
-                _pinned = null;
-                _hovered = null;
-              });
-              _removeOverlay();
-            },
-          ),
-        ),
         Positioned(
           left: left,
           top: top,
@@ -511,9 +557,10 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
                     key: _cellKeys[_MetricCellId.earnedSalary],
                     spec: _spec(_MetricCellId.earnedSalary),
                     hero: true,
-                    rollValue: _metrics.earnedSalary,
+                    updating: _updating,
+                    rollValue: _hasMetrics ? _metrics.earnedSalary : null,
                     rollGeneration: _rollGeneration,
-                    rollFormat: _formatTutoringMoney,
+                    rollFormat: _hasMetrics ? _formatTutoringMoney : null,
                     onEnter: () => _onCellEnter(_MetricCellId.earnedSalary),
                     onExit: _onCellExit,
                     onTap: () => _onCellTap(_MetricCellId.earnedSalary),
@@ -526,10 +573,10 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
                         child: _SalaryFigure(
                           key: _cellKeys[_MetricCellId.earnedHours],
                           spec: _spec(_MetricCellId.earnedHours),
-                          rollValue: _metrics.earnedHours,
+                          rollValue: _hasMetrics ? _metrics.earnedHours : null,
                           rollGeneration: _rollGeneration,
-                          rollFormat: _formatHourNumber,
-                          rollSuffix: '小时',
+                          rollFormat: _hasMetrics ? _formatHourNumber : null,
+                          rollSuffix: _hasMetrics ? '小时' : null,
                           onEnter: () =>
                               _onCellEnter(_MetricCellId.earnedHours),
                           onExit: _onCellExit,
@@ -880,6 +927,7 @@ class _SalaryFigure extends StatelessWidget {
     super.key,
     required this.spec,
     this.hero = false,
+    this.updating = false,
     this.rollValue,
     this.rollGeneration = 0,
     this.rollFormat,
@@ -891,6 +939,7 @@ class _SalaryFigure extends StatelessWidget {
 
   final _MetricSpec spec;
   final bool hero;
+  final bool updating;
   final double? rollValue;
   final int rollGeneration;
   final String Function(double value)? rollFormat;
@@ -934,12 +983,14 @@ class _SalaryFigure extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                spec.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: labelStyle,
-              ),
+              hero
+                  ? _heroLabel(labelStyle)
+                  : Text(
+                      spec.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
               SizedBox(height: hero ? 4 : 6),
               hero
                   ? FittedBox(
@@ -952,6 +1003,21 @@ class _SalaryFigure extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _heroLabel(TextStyle labelStyle) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            spec.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: labelStyle,
+          ),
+        ),
+      ],
     );
   }
 

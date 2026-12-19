@@ -84,9 +84,17 @@ void main() {
     }
   }
 
-  test('未安装探测时，新学生仍可沿用原有机构写入', () {
-    final created = students.upsertStudent(name: '旧路径', gradeLevel: 'senior_1');
-    expect(created.institutionId, defaultInstitutionId);
+  test('未安装探测时，不能绕过规则机构约束，自定义时薪可以不选机构', () {
+    expect(
+      () => students.upsertStudent(name: '旧路径', gradeLevel: 'senior_1'),
+      throwsA(isA<AppException>()),
+    );
+    final custom = students.upsertStudent(
+      name: '自定义',
+      gradeLevel: 'senior_1',
+      customHourlyRate: 120,
+    );
+    expect(custom.institutionId, isNull);
   });
 
   test('没有可用规则机构时禁止新增，指定旧机构也不回退', () {
@@ -167,8 +175,13 @@ void main() {
         newStudentChooseRulesInstitutionMessage,
       )),
     );
-    rulesFrameworkProbe = null;
-    final legacy = students.upsertStudent(name: '历史学生', gradeLevel: 'senior_1');
+    final legacy = repo.upsertClass(
+      name: '历史学生',
+      subject: '',
+      gradeLevel: 'senior_1',
+      institutionId: defaultInstitutionId,
+      nowIso: '2026-03-01T00:00:00.000Z',
+    );
     rulesFrameworkProbe = () => true;
     final updated = students.upsertStudent(
       id: legacy.id,
@@ -315,7 +328,7 @@ void main() {
     final month = HomeDashboardService(repo, clock: FixedAppClock(DateTime(2026, 3, 10))).loadMonth(yearMonth: '2026-03');
     final blocks = [for (final day in month.days) ...day.blocks];
     expect(blocks.where((block) => block.id == 'custom:${done.id}'), hasLength(1));
-    expect(blockSalaryLabel(blocks.firstWhere((block) => block.id == 'custom:${done.id}')), '任务薪资 ¥100.00');
+    expect(blockSalaryLabel(blocks.firstWhere((block) => block.id == 'custom:${done.id}')), '¥100.00');
     expect(
       blockSalaryLabel(AgendaBlock(
         id: 'custom:zero',

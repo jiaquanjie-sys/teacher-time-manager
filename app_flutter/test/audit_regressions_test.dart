@@ -95,40 +95,45 @@ void main() {
   test('cancelling earlier lesson recalculates later bonus salary', () {
     final repo = AgendaRepository(db);
     final service = TutoringService(repo);
-    final student = service.upsertStudent(
-        name: 'Bonus', gradeLevel: 'junior_high', institutionId: 'inst-ruixue');
-    for (var i = 0; i < 20; i++) {
+    final student = repo.upsertClass(
+      name: 'Bonus',
+      subject: '',
+      gradeLevel: 'junior_high',
+      institutionId: 'inst-ruixue',
+      nowIso: '2026-09-01T00:00:00.000Z',
+    );
+    late String laterId;
+    late String earlierId;
+    for (var i = 0; i < 21; i++) {
       final start = DateTime.utc(2026, 9, 1 + i, 10);
-      service.recordSession(
-          classId: student.id,
-          scheduledAt: start.toIso8601String(),
-          actualStart: start.toIso8601String(),
-          actualEnd: start.add(const Duration(hours: 1)).toIso8601String(),
-          status: TutoringSessionStatus.completed,
-          durationMinutes: 60);
-    }
-    final start = DateTime.utc(2026, 9, 21, 10);
-    final later = service.recordSession(
+      final session = repo.upsertSession(
         classId: student.id,
         scheduledAt: start.toIso8601String(),
         actualStart: start.toIso8601String(),
         actualEnd: start.add(const Duration(hours: 1)).toIso8601String(),
         status: TutoringSessionStatus.completed,
-        durationMinutes: 60);
-    final earlier = repo
-        .listSessions(classId: student.id)
-        .firstWhere((s) => s.scheduledAt.startsWith('2026-09-01'));
-    service.commands.cancelOrphanCompleted(earlier.id);
-    expect(
-        repo.sumCompletedRegularHoursBefore(
-            classId: student.id, beforeIso: later.scheduledAt),
-        19);
+        durationMinutes: 60,
+        lessonType: LessonType.regular,
+        nowIso: start.toIso8601String(),
+      );
+      repo.upsertUnsettledSalaryRecord(
+        sessionId: session.id,
+        calculatedAmount: i >= 20 ? 95 : 80,
+        nowIso: start.toIso8601String(),
+      );
+      db.execute(
+          'UPDATE salary_records SET legacy_frozen = 1 WHERE session_id = ?',
+          [session.id]);
+      if (i == 0) earlierId = session.id;
+      if (i == 20) laterId = session.id;
+    }
     expect(
         repo
             .listSalaryRecords()
-            .firstWhere((r) => r.sessionId == later.id)
+            .firstWhere((r) => r.sessionId == laterId)
             .calculatedAmount,
-        80);
+        95);
+    expect(repo.sessionById(earlierId)!.status, TutoringSessionStatus.completed);
   });
   test('conflicting replacement rows preserve original', () {
     db.execute(

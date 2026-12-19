@@ -13,6 +13,7 @@ import { installReviews,reviewCatalog,listSharedReviews,saveSharedReview,deleteS
 
 import { installTransfers, requestTransfer, listTransfers, replaceSnapshot, validatePack } from './data-transfers.mjs';
 import { installRecordSync, bootstrapSync, pullSync, pushSync, completeLesson, configureSalaryLedger, settleSalaryRecord, confirmSalaryAdjustment, salaryLedgerStatus, runDueSalaryWork } from './record-sync.mjs';
+import { claimPayrollDevice, switchPayrollDevice } from './payroll-device.mjs';
 import { createSyncSchema, compareVersions } from './sync-schema.mjs';
 import { assertClockSkew, assertPlatform, assertProtocol, assertServerSeen, assertSessionPlatform, headerValue, ProtocolError } from './protocol-session.mjs';
 import { allocateInstitutionCode, installInstitutionCodes } from './institution-codes.mjs';
@@ -32,6 +33,11 @@ import {installWallpapers,wallpaperCatalog,wallpaperImage,wallpaperThumbnail,rej
 import { createFcmSender, installMobilePush } from './mobile-push.mjs';
 const derive = promisify(scrypt);
 const hash = value => createHash('sha256').update(value).digest('hex');
+function deviceHeader(req) {
+  const value = headerValue(req.headers, 'x-ttm-device-id');
+  const text = Array.isArray(value) ? value[0] : value;
+  return typeof text === 'string' && /^[a-zA-Z0-9_-]{16,100}$/.test(text) ? text : null;
+}
 const MAX_BODY = 20 * 1024 * 1024;
 class Failure extends Error { constructor(status, message) { super(message); this.status = status; } }
 
@@ -373,13 +379,13 @@ export function createService({ directory = './data', registration = true, clock
         requireWritable(client);
         requireMembership(db,id,clock());
         rejectUserWallpapers({files:{},tables:{user_preferences:(input.records??[]).filter(r=>r.table==='user_preferences' && r.row).map(r=>r.row)}});
-        return send(200,pushSync(db,id,input,clock(),view,currentSession.device_class,currentSession.writer_id));
+        return send(200,pushSync(db,id,input,clock(),view,currentSession.device_class,currentSession.writer_id,deviceHeader(req)));
       }
       if (path === '/v2/lessons/complete' && req.method === 'POST') {
         const input = await authenticatedBody(req);
         requireWritable(client);
         requireMembership(db,id,clock());
-        return send(200, completeLesson(db,id,input,clock(),currentSession.device_class,undefined,currentSession.writer_id));
+        return send(200, completeLesson(db,id,input,clock(),currentSession.device_class,undefined,currentSession.writer_id,deviceHeader(req)));
       }
       if (path === '/v2/salary/settle' && req.method === 'POST') {
         const input = await authenticatedBody(req,4096);
@@ -394,6 +400,17 @@ export function createService({ directory = './data', registration = true, clock
         return send(200,confirmSalaryAdjustment(db,id,input,clock()));
       }
       if (path === '/v2/salary/status' && req.method === 'GET') return send(200,salaryLedgerStatus(db,id));
+      if (path === '/v2/payroll/device' && req.method === 'POST') {
+        const input = await authenticatedBody(req, 4096);
+        requireWritable(client);
+        return send(200, claimPayrollDevice(db, id, input.deviceId, clock()));
+      }
+      if (path === '/v2/payroll/device/switch' && req.method === 'POST') {
+        const input = await authenticatedBody(req, 4096);
+        requireWritable(client);
+        requireMembership(db, id, clock());
+        return send(200, switchPayrollDevice(db, id, input.deviceId, input.cursor, clock()));
+      }
       // 规则框架迁移助手（任务 11）。只读查询不要求会员；开始、上传快照与切换要求可写会员（会员只读账号不能切换）。
       if (path === '/v2/rule-migration/status' && req.method === 'GET') return send(200,ruleMigration.status(id));
       if (path === '/v2/rule-migration/begin' && req.method === 'POST') {

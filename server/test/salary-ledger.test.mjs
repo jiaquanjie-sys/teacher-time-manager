@@ -109,7 +109,7 @@ function account() {
   const s = createService({directory});
   s.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run('u', 'u@example.com', 's', 'h');
   let now = Date.parse('2026-11-20T04:00:00.000Z');
-  configureSalaryLedger(s.db, {clock: () => now, limiter: createCalculationLimiter({max: 1000})});
+  configureSalaryLedger(s.db, {clock: () => now, limiter: createCalculationLimiter({max: 1000}), authority: 'server'});
   const boot = bootstrapSync(s.db, 'u', {revision: 0});
   let n = 0;
   const version = (table, key) => s.db.prepare('SELECT version FROM sync_records WHERE user_id=? AND table_name=? AND record_key=?').get('u', table, key)?.version ?? 0;
@@ -359,6 +359,32 @@ test('completing a lesson confirms the amount in the same operation and keeps no
       (error) => error.status === 409 && error.message === '记课金额暂时无法确认，本次记课没有保存',
     );
     assert.equal(a.stored('tutoring_sessions').some(row => row.id === 's12'), false);
+  } finally { await a.close(); }
+});
+
+test('an ordinary completed lesson is settled once, and undoing it reverses that settled amount', async () => {
+  const a = account();
+  try {
+    a.push([...setup(), ['tutoring_classes', rows.student('stu', 'inst-r')]]);
+    const session = rows.session('s-settle', 'stu', '2026-11-04T02:00:00.000Z', 60);
+    const done = completeLesson(a.s.db, 'u', {
+      generation: a.boot.generation,
+      operationId: 'lesson-settle-0001',
+      record: {table: 'tutoring_sessions', key: JSON.stringify([session.id]), baseVersion: 0, row: session},
+    }, a.now);
+    assert.equal(done.salary.status, 'confirmed');
+    assert.deepEqual(a.entries('s-settle').map(e => [e.amount_fen, e.status]), [[9000, 'settled']]);
+    assert.ok(a.stored('salary_period_records').every(r => r.status === 'preview'));
+    const again = completeLesson(a.s.db, 'u', {
+      generation: a.boot.generation,
+      operationId: 'lesson-settle-0001',
+      record: {table: 'tutoring_sessions', key: JSON.stringify([session.id]), baseVersion: 0, row: session},
+    }, a.now);
+    assert.equal(again.operationId, 'lesson-settle-0001');
+    assert.equal(a.entries('s-settle').length, 1);
+    a.push([['tutoring_sessions', {...session, status: 'scheduled', actual_start: null, actual_end: null}]]);
+    assert.deepEqual(a.entries('s-settle').map(e => [e.entry_kind, e.amount_fen]).sort(), [['normal', 9000], ['reversal', -9000]].sort());
+    assert.equal(a.entries('s-settle').reduce((sum, e) => sum + e.amount_fen, 0), 0);
   } finally { await a.close(); }
 });
 

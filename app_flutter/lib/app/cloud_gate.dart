@@ -4,6 +4,7 @@ import 'package:teacher_time_manager/modules/settings/ui/support_diagnostics_pag
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'dart:async';
 import 'package:teacher_time_manager/domain/services/offline_lease.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
 import 'package:teacher_time_manager/domain/services/sync_schema_view.dart';
 import 'package:teacher_time_manager/domain/services/workspace_changes.dart';
@@ -18,6 +19,7 @@ import 'package:teacher_time_manager/domain/services/data_integrity_cleaner.dart
 import 'package:file_picker/file_picker.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -41,6 +43,7 @@ import 'package:teacher_time_manager/domain/salary_framework/rule_migration.dart
 import 'package:teacher_time_manager/domain/salary_framework/rule_migration_api.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
+import 'package:teacher_time_manager/modules/settings/ui/legacy_institution_exit_wizard.dart';
 import 'package:teacher_time_manager/modules/settings/ui/rule_migration_wizard.dart';
 import 'package:teacher_time_manager/modules/settings/ui/rule_rollback_wizard.dart';
 
@@ -49,6 +52,15 @@ typedef CloudBuilder = Widget Function(
 
 bool _isConnectionFailure(Object error) =>
     error is CloudFailure && (error.status == 0 || error.status >= 500);
+
+/// Network, timeout, rate limit and server errors. Login rejection and an
+/// explicit membership denial are not transient.
+bool _isTransientCloudFailure(Object error) =>
+    error is CloudFailure &&
+    (error.status == 0 ||
+        error.status == 408 ||
+        error.status == 429 ||
+        error.status >= 500);
 
 class CloudGate extends StatefulWidget {
   const CloudGate(
@@ -507,7 +519,8 @@ class CloudWorkspace extends StatefulWidget {
   State<CloudWorkspace> createState() => _CloudWorkspaceState();
 }
 
-class _CloudWorkspaceState extends State<CloudWorkspace> {
+class _CloudWorkspaceState extends State<CloudWorkspace>
+    with WidgetsBindingObserver {
   bool supportAllowed = false;
   SupportCopy? diagnosticCopy;
   late final supportCopies = SupportCopies(widget.bootstrap.dataDir,
@@ -646,6 +659,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   bool adoptRemote = false;
   String? savedDigest;
   Map<String, dynamic> pendingCleanup = {};
+  String? _cleanupOperationId;
   late final packService = DataPackService(widget.bootstrap.database,
       dataDir: widget.bootstrap.dataDir);
   late final staging =
@@ -695,6 +709,29 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           .select('SELECT COALESCE(MAX(version),0) AS v FROM schema_version')
           .first['v'] as int;
     membership.addListener(memberChanged);
+    membership.onVerified = () {
+      if (!mounted || starting || authRequired || snapshotReplacePending) {
+        return;
+      }
+      if (recordSync?.conflicts.isNotEmpty == true) return;
+      connectionOffline = false;
+      blocked = false;
+      membership.syncReadOnly = false;
+      reconnectFailures = 0;
+      reconnectTimer?.cancel();
+      failures = 0;
+      retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      final db = widget.bootstrap.database;
+      final writable = LocalSnapshotReplace.accepted(
+              Directory(widget.bootstrap.dataDir)) &&
+          membership.canWrite;
+      db.execute('PRAGMA query_only=${writable ? 0 : 1}');
+      WorkspaceChanges.forDatabase(db).accessChanged(writable);
+      if (mounted) setState(() {});
+      if (busy || recordSync?.generation == null) return;
+      unawaited(syncRecords(force: true, pullFirst: true));
+    };
+    WidgetsBinding.instance.addObserver(this);
     diagnostics.event('workspace.open');
     unawaited(checkSupportAccess());
     startupVisible = !widget.client.offlineReadOnly;
@@ -703,6 +740,22 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     membership.start();
     updates.start();
     start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !ready || authRequired) return;
+    if (snapshotReplacePending) return;
+    if (connectionOffline && !starting && !busy) {
+      unawaited(start());
+      return;
+    }
+    unawaited(membership.onAppResumed());
+    if (!starting && !busy && !blocked) {
+      failures = 0;
+      retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      unawaited(syncRecords(force: true, pullFirst: true));
+    }
   }
 
   void memberChanged() {
@@ -907,6 +960,9 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     } finally {
       diagnostics.event('startup.total', milliseconds: startupWatch.elapsedMilliseconds);
       starting = false;
+      if (recordSync != null && !connectionOffline && !authRequired) {
+        unawaited(_refreshPayroll(db));
+      }
       if (!connectionOffline) startupVisible = false;
       if (mounted) connectionChanged.value++;
       final replaceAccepted = LocalSnapshotReplace.accepted(
@@ -1185,9 +1241,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                   '云端同步基准已变化或游标无效，本机资料已保留。请先备份，再选择恢复方式。');
             }
             if (e.status == 426) {
-              snapshotReplacePending = true;
-              LocalSnapshotReplace.forgetDeclined(
-                  Directory(widget.bootstrap.dataDir));
+              // Keep the unsent queue. A later save can proceed once the
+              // server accepts this version; do not freeze the workspace.
               status = '尚未保存到云端：${userErrorMessage(e)}';
               break;
             }
@@ -1300,11 +1355,21 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                 .first['n'] ==
             0;
     markStartup('sync_install');
-    recordSync!.reconcileBootstrap(boot,
-        localClean: clean || (empty && boot['pack'] != null));
-    markStartup('reconcile');
-    recordSync!.materializeResource(widget.bootstrap.dataDir);
-    final cleanup = DataIntegrityCleaner.clean(db);
+    // 云端旧快照可能带孤儿行。同步写入会在事务结束时检查外键，必须先关掉外键，
+    // 再净化，最后恢复正式连接的外键。
+    final foreignKeys =
+        db.select('PRAGMA foreign_keys').first.values.first as int;
+    db.execute('PRAGMA foreign_keys=OFF');
+    late final Map<String, dynamic> cleanup;
+    try {
+      recordSync!.reconcileBootstrap(boot,
+          localClean: clean || (empty && boot['pack'] != null));
+      markStartup('reconcile');
+      recordSync!.materializeResource(widget.bootstrap.dataDir);
+      cleanup = DataIntegrityCleaner.clean(db);
+    } finally {
+      db.execute('PRAGMA foreign_keys=$foreignKeys');
+    }
     if (DataIntegrityCleaner.changed(cleanup)) {
       pendingCleanup = DataIntegrityCleaner.combine(pendingCleanup, cleanup);
     }
@@ -1425,7 +1490,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   String? _institutionReadOnlyExplanation() {
     final db = widget.bootstrap.database;
     if (db.select('PRAGMA query_only').first.values.first != 1) return null;
-    final now = membership.serverTime + membership.elapsed.elapsedMilliseconds;
+    final now = membership.serverTime + membership.verifiedElapsedMilliseconds;
     final expired = membership.known &&
         membership.expiresAt != null &&
         now >= membership.expiresAt!;
@@ -1443,12 +1508,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
       membershipDenied: membership.denied,
       membershipExpired: expired,
       membershipMissing: missing,
-      offlineGraceExpired: membership.known &&
-          !membership.suspended &&
-          !membership.denied &&
-          !expired &&
-          !missing &&
-          membership.elapsed.elapsed >= membership.grace,
+      offlineGraceExpired: membership.offlineWriteExpired,
     );
   }
 
@@ -1780,12 +1840,73 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
         ModalRoute.of(context)?.isCurrent == false;
   }
 
+  Future<void> _refreshPayroll(Database db) async {
+    final store = recordSync;
+    if (store == null || widget.client.token == null) return;
+    widget.client.deviceId = store.writerId;
+    try {
+      final status = await widget.client.request('POST', '/v2/payroll/device', {'deviceId': store.writerId});
+      final primary = status['primary'] == true;
+      final restore = db.select('PRAGMA query_only').first.values.first;
+      db.execute('PRAGMA query_only=OFF');
+      try {
+        store.setPayrollPrimary(primary);
+      } finally {
+        db.execute('PRAGMA query_only=$restore');
+      }
+      if (primary) ClientPayroll.schedule(db);
+      if (mounted) setState(() {});
+    } on CloudFailure catch (error) {
+      if (error.status != 404) return;
+      final restore = db.select('PRAGMA query_only').first.values.first;
+      db.execute('PRAGMA query_only=OFF');
+      try {
+        store.setPayrollPrimary(true);
+      } finally {
+        db.execute('PRAGMA query_only=$restore');
+      }
+      ClientPayroll.schedule(db);
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> switchPayrollDevice() async {
+    final store = recordSync;
+    if (store == null) return;
+    try {
+      await syncRecords(force: true, ignoreEditors: true, pullFirst: true);
+      if (!mounted || recordSync == null) return;
+      widget.client.deviceId = recordSync!.writerId;
+      final status = await widget.client.request('POST', '/v2/payroll/device/switch', {
+        'deviceId': recordSync!.writerId,
+        'cursor': recordSync!.cursor,
+      });
+      recordSync!.setPayrollPrimary(status['primary'] == true);
+      ClientPayroll.schedule(widget.bootstrap.database);
+      if (mounted) {
+        setState(() => statusText('已切换为计薪主设备'));
+      }
+    } catch (error) {
+      if (mounted) setState(() => statusText(userErrorMessage(error)));
+    }
+  }
+
+  void statusText(String value) => status = value;
+
+  String _newOperationId() {
+    final random = Random.secure();
+    return List.generate(
+            16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
   Future<void> syncRecords(
       {bool force = false,
       bool ignoreEditors = false,
       bool pullFirst = false,
       bool holdReadOnly = false}) async {
     final store = recordSync;
+    if (store != null) widget.client.deviceId = store.writerId;
     if (store == null ||
         busy ||
         starting ||
@@ -1798,6 +1919,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
         blocked) return;
     if (!force && DateTime.now().isBefore(retryAt)) return;
     busy = true;
+    var surfaceChanged = false;
     final db = widget.bootstrap.database;
     final beforeConflicts = store.conflicts.length;
     final restoreQueryOnly = holdReadOnly || !membership.canWrite ? 1 : 0;
@@ -1833,6 +1955,11 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           db.execute('PRAGMA query_only=$restoreQueryOnly');
         }
         WorkspaceChanges.forDatabase(db).applied(changed);
+        if (changed.isNotEmpty) surfaceChanged = true;
+        if (store.payrollPrimary &&
+            (changed.contains('tutoring_sessions') || changed.contains('salary_institutions'))) {
+          ClientPayroll.schedule(db);
+        }
         store.materializeResource(widget.bootstrap.dataDir);
         diagnostics.event('sync.applied', count: changed.length);
         more = response['hasMore'] == true;
@@ -1844,7 +1971,16 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
       if (pullFirst) await pullChanges();
       if (mayPush) {
         for (var attempt = 0; attempt < 3; attempt++) {
-          final operation = store.prepare();
+          var operation = store.prepare();
+          if (operation == null &&
+              DataIntegrityCleaner.changed(pendingCleanup)) {
+            _cleanupOperationId ??= _newOperationId();
+            operation = {
+              'generation': store.generation,
+              'operationId': _cleanupOperationId,
+              'records': <Object?>[],
+            };
+          }
           if (operation == null) break;
           if (DataIntegrityCleaner.changed(pendingCleanup)) {
             operation['cleanup'] = Map<String, dynamic>.from(pendingCleanup);
@@ -1882,11 +2018,13 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           } finally {
             db.execute('PRAGMA query_only=$restoreQueryOnly');
           }
+          surfaceChanged = true;
           if (receipt['conflicts'] == null) {
             if (receipt['revision'] is int) {
               revision = receipt['revision'] as int;
             }
             pendingCleanup = <String, dynamic>{};
+            _cleanupOperationId = null;
             if (store.pendingCount == 0) savedDigest = digest(export());
             saveState();
           }
@@ -1899,9 +2037,19 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
       if (!pullFirst) await pullChanges();
       failures = 0;
       retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      if (membership.offline) unawaited(membership.refresh());
       if (status.isNotEmpty && mounted) setState(() => status = '');
     } catch (e) {
-      if (_isConnectionFailure(e)) {
+      final transient = _isTransientCloudFailure(e);
+      if (e is CloudFailure && e.status == 401) {
+        authRequired = true;
+        membership.rejectWrite();
+      } else if (e is CloudFailure && e.status == 403) {
+        membership.rejectWrite();
+        unawaited(membership.refresh());
+      }
+      final keepEditing = transient && membership.canWrite;
+      if (transient && !keepEditing) {
         connectionOffline = true;
         blocked = true;
         membership.syncReadOnly = true;
@@ -1914,19 +2062,19 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           status: e is CloudFailure ? e.status : 0);
       retryAt =
           DateTime.now().add(Duration(seconds: (1 << failures).clamp(2, 60)));
-      if (e is CloudFailure && [401, 403].contains(e.status)) {
-        authRequired = e.status == 401;
-        membership.rejectWrite();
-      }
-      if (mounted && status != '尚未保存到云端：${userErrorMessage(e)}')
+      surfaceChanged = true;
+      if (keepEditing) {
+        if (status.isNotEmpty && mounted) setState(() => status = '');
+      } else if (mounted && status != '尚未保存到云端：${userErrorMessage(e)}') {
         setState(() => status = '尚未保存到云端：${userErrorMessage(e)}');
+      }
     } finally {
       busy = false;
-      if (mounted) {
+      if (store.conflicts.length != beforeConflicts) surfaceChanged = true;
+      if (mounted && surfaceChanged) {
         connectionChanged.value++;
         setState(() {});
       }
-      if (mounted && store.conflicts.length != beforeConflicts) setState(() {});
     }
   }
 
@@ -1936,6 +2084,15 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   bool migrationAutoOpened = false;
   bool migrationOpen = false;
   late final migrationLocal = RuleMigrationLocalStore(widget.bootstrap.dataDir);
+
+  Future<void> refreshFromServer() async {
+    while (mounted && (busy || starting)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    failures = 0;
+    retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+    await syncRecords(force: true, ignoreEditors: true, pullFirst: true);
+  }
 
   Future<void> migrationSyncNow() async {
     while (mounted && (busy || starting)) {
@@ -2027,7 +2184,6 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
           need.needed &&
           !migrationAutoOpened) {
         migrationAutoOpened = true;
-        await openMigration();
       }
     } catch (e) {
       diagnostics.event('migration.check_failed');
@@ -2060,8 +2216,9 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
         device: Platform.localHostname,
       );
 
-  /// 设置中的「回退到旧算法」（方案 15.4）：兼容期内、有由迁移切换的机构时可用。
+  /// 旧机构退出后不再提供回退到旧算法。
   Future<void> openRollback() async {
+    throw StateError('旧机构已退出，不能回退到旧算法');
     final need = migrationNeed;
     if (need == null || !need.rollbackAvailable || migrationOpen || !mounted)
       return;
@@ -2085,38 +2242,25 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
     final days = DateTime.tryParse(need.compatibilityEndsOn ?? '')
         ?.difference(DateTime(today.year, today.month, today.day))
         .inDays;
-    return '旧算法兼容期将于 ${need.compatibilityEndsOn} 结束${days == null ? '' : '（还剩 $days 天）'}：仍使用旧算法、已回退或部分回退的机构，'
-        '到期后必须绑定规则包（从强制切换当月 1 日起按新框架计算），没有可用规则包时只能查看、不能记课；回退入口同时关闭。';
+    return '仍有旧算法机构。请用「旧机构退出」先预览并选择目标规则机构；未确定奖励处理前不能删除来源机构。';
   }
 
   Widget? get migrationPanel {
-    final need = migrationNeed;
-    if (need == null || !need.supported) return null;
     return Card(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
       ListTile(
-        title: const Text('计薪规则框架迁移助手'),
-        subtitle: Text(need.needed
-            ? need.reason
-            : '${need.reason}。可以重新运行，把暂时保留旧算法或已回退的机构切换到规则包。'),
-        trailing: FilledButton.tonal(
-            onPressed:
-                migrationOpen || !ready || blocked ? null : openMigration,
-            child: const Text('打开迁移助手')),
-      ),
-      if (need.rollbackAvailable || need.compatibilityEnded)
-        ListTile(
-          title: const Text('回退到旧算法'),
-          subtitle: Text(need.compatibilityEnded
-              ? '旧算法兼容期已于 ${need.compatibilityEndsOn} 结束，回退入口已关闭'
-              : '把一个或多个机构（共享计薪组整组）恢复为旧算法计算；已结算、已锁定的金额逐项选择改回或保留。'
-                  '${need.compatibilityEndsOn == null ? '' : '兼容期至 ${need.compatibilityEndsOn}。'}'),
+          title: const Text('旧机构退出'),
+          subtitle: const Text('把仍为旧算法的机构迁出：先预览和备份，再冻结历史金额、转移未记课程。未确定奖励会阻止删除。'),
           trailing: OutlinedButton(
-              onPressed:
-                  migrationOpen || !ready || blocked || need.compatibilityEnded
-                      ? null
-                      : openRollback,
-              child: const Text('回退到旧算法')),
+              onPressed: migrationOpen || !ready || blocked
+                  ? null
+                  : () => showLegacyInstitutionExitWizard(
+                        context,
+                        db: widget.bootstrap.database,
+                        dataDir: widget.bootstrap.dataDir,
+                        writable: !(blocked),
+                      ),
+              child: const Text('打开退出助手')),
         ),
     ]));
   }
@@ -2227,6 +2371,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
 
   Future<void> exportDataPack(String reason) async {
     if (importing) throw CloudFailure('正在导入资料，请稍后再导出');
+    await ClientPayroll.ensureCurrentLedger(widget.bootstrap.database);
     final path = await FilePicker.saveFile(
         dialogTitle: '导出数据包',
         fileName: '时间工作台-数据包-${DateTime.now().millisecondsSinceEpoch}.ttmpack',
@@ -2281,6 +2426,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
   @override
   void dispose() {
     timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    membership.onVerified = null;
     final copy = diagnosticCopy;
     if (copy != null) scheduleMicrotask(copy.close);
     widget.client.supportToken = null;
@@ -2336,20 +2483,46 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
             !migrationOpen &&
             (migrationNeed?.needed ?? false))
           MaterialBanner(
-              content: Text(migrationNeed!.forcedFrom != null
-                  ? '${migrationNeed!.reason}。'
-                  : '计薪规则框架迁移尚未完成：${migrationNeed!.reason}。在你确认切换之前，资料继续按旧算法计算。'),
+              content: const Text('仍有旧算法机构。请先预览并选择目标规则机构，再冻结历史金额、转移未记课程。'),
               actions: [
                 TextButton(
-                    onPressed: openMigration, child: const Text('打开迁移助手'))
+                    onPressed: () => showLegacyInstitutionExitWizard(
+                          context,
+                          db: widget.bootstrap.database,
+                          dataDir: widget.bootstrap.dataDir,
+                          writable: !(blocked),
+                        ),
+                    child: const Text('打开退出助手'))
               ])
         else if (ready &&
             !blocked &&
             !migrationOpen &&
             compatibilityReminder != null)
           MaterialBanner(content: Text(compatibilityReminder!), actions: [
-            TextButton(onPressed: openMigration, child: const Text('打开迁移助手'))
+            TextButton(
+                onPressed: () => showLegacyInstitutionExitWizard(
+                      context,
+                      db: widget.bootstrap.database,
+                      dataDir: widget.bootstrap.dataDir,
+                      writable: !(blocked),
+                    ),
+                child: const Text('打开退出助手'))
           ]),
+        if (ready && !starting && !blocked && membership.showNetworkNotice)
+          Material(
+              color: const Color(0xFFFFF4DB),
+              child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(children: [
+                    Expanded(child: Text(membership.networkNotice)),
+                    TextButton(
+                        onPressed: membership.refreshing
+                            ? null
+                            : membership.refreshManually,
+                        child: Text(
+                            membership.refreshing ? '正在刷新…' : '刷新会员')),
+                  ]))),
         if (ready && !starting && !blocked && !membership.canWrite)
           Material(
               color: const Color(0xFFFFF4DB),
@@ -2357,17 +2530,26 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(children: [
                     Expanded(
-                        child: Text(
-                            '${membership.message}。当前仅可查看，可直接导出数据包；每个账号可激活一次1个月免费会员。')),
+                        child: Text(membership.showCommercePrompt
+                            ? '${membership.message}。当前仅可查看，可直接导出数据包；每个账号可激活一次1个月免费会员。'
+                            : membership.refreshing
+                                ? '正在刷新会员状态…'
+                                : membership.message)),
                     TextButton(
-                        onPressed: membership.refresh,
-                        child: const Text('刷新会员')),
-                    if (membership.trialEligible)
+                        onPressed: membership.refreshing
+                            ? null
+                            : membership.refreshManually,
+                        child: Text(
+                            membership.refreshing ? '正在刷新…' : '刷新会员')),
+                    if (membership.showCommercePrompt &&
+                        membership.trialEligible)
                       TextButton(
                           onPressed: membership.activateTrial,
                           child: const Text('激活1个月免费会员')),
-                    TextButton(
-                        onPressed: redeem, child: const Text('购买授权 / 兑换授权码')),
+                    if (membership.showCommercePrompt)
+                      TextButton(
+                          onPressed: redeem,
+                          child: const Text('购买授权 / 兑换授权码')),
                   ]))),
         if (ready && membership.canWrite && membership.showExpiryReminder)
           Material(
@@ -2398,6 +2580,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                     sync: recordSync,
                     profilePanel: CloudProfilePanel(client: widget.client),
                     requestExport: exportDataPack,
+                    syncNow: refreshFromServer,
                     transfers: DataPackPanel(
                         service: packService,
                         canImport:
@@ -2420,6 +2603,12 @@ class _CloudWorkspaceState extends State<CloudWorkspace> {
                                 TextButton(
                                     onPressed: openConflicts,
                                     child: const Text('前往冲突')),
+                              if (ready && recordSync != null)
+                                Text(recordSync!.payrollPrimary ? '本机计薪' : '待主设备计薪'),
+                              if (ready && recordSync != null && !recordSync!.payrollPrimary && membership.canWrite)
+                                TextButton(
+                                    onPressed: busy || importing ? null : switchPayrollDevice,
+                                    child: const Text('设为计薪主设备')),
                               if (ready && !blocked && membership.canWrite)
                                 TextButton(
                                     onPressed: busy || importing
@@ -2553,6 +2742,7 @@ class CloudAccountScope extends InheritedWidget {
       this.connectionOffline = false,
       this.connectionBusy = false,
       this.requestExport,
+      this.syncNow,
       this.profilePanel,
       this.client,
       this.sync,
@@ -2590,6 +2780,9 @@ class CloudAccountScope extends InheritedWidget {
           ?.profilePanel ??
       const SizedBox.shrink();
   final Future<void> Function(String)? requestExport;
+  final Future<void> Function()? syncNow;
+  static Future<void> Function()? syncNowOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<CloudAccountScope>()?.syncNow;
   static Future<void> requestDataExport(
       BuildContext context, String reason) async {
     final action = context

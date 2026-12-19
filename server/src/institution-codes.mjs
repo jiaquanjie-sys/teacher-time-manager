@@ -47,6 +47,18 @@ function isUnique(error) {
   return String(error?.message ?? error).includes('UNIQUE');
 }
 
+/** Keep a deleted institution's public code occupied so it is never issued again. */
+export function retainInstitutionCode(db, accountId, institutionId, code, now) {
+  const trimmed = typeof code === 'string' ? code.trim() : '';
+  if (!trimmed || !accountId || !institutionId) return;
+  installInstitutionCodes(db);
+  if (db.prepare('SELECT 1 FROM institution_code_reservations WHERE code=?').get(trimmed)) return;
+  const stamp = typeof now === 'number' ? now : Date.parse(now);
+  db.prepare(
+    'INSERT OR IGNORE INTO institution_code_reservations(code, account_id, instance_id, state, request_id, created_at) VALUES (?,?,?,?,?,?)',
+  ).run(trimmed, accountId, institutionId, 'retired', `retired:${institutionId}`, Number.isFinite(stamp) ? stamp : Date.now());
+}
+
 function iso(now) {
   return new Date(now).toISOString();
 }

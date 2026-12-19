@@ -561,7 +561,8 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
     const c = lesson.conversion;
     if ((lesson.row.trial_kind ?? '') === 'expand' || c.rewardEnabled === false || (lesson.row.notes ?? '').includes(REWARD_DISABLED)) continue;
     const target = students.get(c.toClassId);
-    if (!target || !isRules(target.institution_id)) continue;
+    // 旧机构试听即使学生后来转到规则机构，也不能按新规则重算转化奖励。
+    if (!lesson.rules || !target || !isRules(target.institution_id)) continue;
     // 奖励是这节试听之后的第一节正式课。排序用试听课上课时间，不用后来补记转化、
     // 重建学生时写下的时间，否则已经上完的那节正式课会排到转化之前，奖励发不出来。
     const utc = lesson.occurrence.key.utc;

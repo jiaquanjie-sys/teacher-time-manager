@@ -12,12 +12,31 @@ import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/month_agenda_aggregator.dart';
 import 'package:teacher_time_manager/domain/services/next_agenda_task.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_aggregator.dart';
+import 'package:teacher_time_manager/domain/services/home_refresh_snapshot.dart';
 import 'package:teacher_time_manager/domain/models/user_preferences.dart';
 
 class HomeDashboardService {
   HomeDashboardService(this.repo, {this.clock = const SystemAppClock()});
 
   final AgendaRepository repo;
+
+  List<TrialLessonDetail> _trialLessonDetails() {
+    final exists = repo.db.select(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trial_lessons'",
+    );
+    if (exists.isEmpty) return const [];
+    return [
+      for (final row in repo.db.select(
+        'SELECT session_id, institution_id, grade_level FROM trial_lessons',
+      ))
+        if ((row['session_id'] as String?)?.isNotEmpty == true)
+          TrialLessonDetail(
+            sessionId: row['session_id'] as String,
+            institutionId: row['institution_id'] as String?,
+            gradeLevel: (row['grade_level'] as String?) ?? '',
+          ),
+    ];
+  }
   final AppClock clock;
 
   Semester? get activeSemester => repo.activeSemester();
@@ -27,8 +46,12 @@ class HomeDashboardService {
     DateTime? anchor,
     int gridStartHour = defaultAgendaGridStartHour,
     int gridEndHour = defaultAgendaGridEndHour,
+    HomeRefreshSnapshot? snapshot,
+    bool computeSalary = true,
   }) {
-    dropUnsettledConversionRewardsWithoutCourses(repo);
+    if (snapshot == null) {
+      dropUnsettledConversionRewardsWithoutCourses(repo);
+    }
     final semester = repo.activeSemester();
     final usedAnchor = anchor ?? clock.now();
 
@@ -56,6 +79,7 @@ class HomeDashboardService {
 
     final fromIso = weekStart.toUtc().toIso8601String();
     final toIso = weekEnd.toUtc().toIso8601String();
+    final allSessions = snapshot?.allSessions ?? repo.listSessions();
     final result = buildWeekAgenda(
       snapshot: WeekAgendaSnapshot(
         semester: semester,
@@ -63,16 +87,23 @@ class HomeDashboardService {
             ? const []
             : repo.listEntries(resolvedTeachingWeek),
         tutoringBlocks: repo.getTutoringBlocks(start: weekStart, end: weekEnd),
-        classes: repo.listClasses(),
-        schedules: repo.listSchedules(),
-        weekSessions: repo.listSessions(fromIso: fromIso, toIso: toIso),
-        allSessions: repo.listSessions(),
-        salaryRecords:
-            RulesFramework.withRulesRecords(repo.db, repo.listSalaryRecords()),
-        institutions: repo.listSalaryInstitutions(),
+        classes: snapshot?.classes ?? repo.listClasses(),
+        schedules: snapshot?.schedules ?? repo.listSchedules(),
+        weekSessions: snapshot == null
+            ? repo.listSessions(fromIso: fromIso, toIso: toIso)
+            : sessionsInRange(allSessions, fromIso, toIso),
+        allSessions: allSessions,
+        salaryRecords: snapshot?.salaryRecords ??
+            RulesFramework.withRulesRecords(
+              repo.db,
+              repo.listSalaryRecords(),
+              compute: computeSalary,
+            ),
+        institutions: snapshot?.institutions ?? repo.listSalaryInstitutions(),
         customTasks: repo.listCustomTasks(fromIso: fromIso, toIso: toIso),
         customCompletedFill: repo.customCompletedBlockColors().fill,
         customCompletedAccent: repo.customCompletedBlockColors().accent,
+        trialLessons: snapshot?.trialLessons ?? _trialLessonDetails(),
       ),
       anchor: usedAnchor,
       teachingWeek: weekIndex,
@@ -80,42 +111,52 @@ class HomeDashboardService {
       gridEndHour: gridEndHour,
     );
     applyPendingRulesSalary(
-        RulesFramework(repo.db), result.days.map((d) => d.blocks));
+        RulesFramework(repo.db), result.days.map((d) => d.blocks),
+        compute: computeSalary);
     AgendaEditService(repo, clock: clock).applySchoolOverrides(result.days);
     return result;
   }
 
-  MonthAgenda loadMonth({String? yearMonth}) {
-    dropUnsettledConversionRewardsWithoutCourses(repo);
+  MonthAgenda loadMonth({String? yearMonth, HomeRefreshSnapshot? snapshot, bool computeSalary = true}) {
+    if (snapshot == null) {
+      dropUnsettledConversionRewardsWithoutCourses(repo);
+    }
     final resolved =
         resolveYearMonth(yearMonth: yearMonth, anchor: clock.now());
     final parts = resolved.split('-').map(int.parse).toList();
     final monthStart = DateTime(parts[0], parts[1], 1);
     final monthEnd = DateTime(parts[0], parts[1] + 1, 1);
+    final monthStartIso = monthStart.toUtc().toIso8601String();
+    final monthEndIso = monthEnd.toUtc().toIso8601String();
+    final allSessions = snapshot?.allSessions ?? repo.listSessions();
     final result = buildMonthAgenda(
       snapshot: MonthAgendaSnapshot(
         tutoringBlocks:
             repo.getTutoringBlocks(start: monthStart, end: monthEnd),
-        classes: repo.listClasses(),
-        schedules: repo.listSchedules(),
-        sessions: repo.listSessions(
-          fromIso: monthStart.toUtc().toIso8601String(),
-          toIso: monthEnd.toUtc().toIso8601String(),
-        ),
-        allSessions: repo.listSessions(),
-        institutions: repo.listSalaryInstitutions(),
-        salaryRecords:
-            RulesFramework.withRulesRecords(repo.db, repo.listSalaryRecords()),
+        classes: snapshot?.classes ?? repo.listClasses(),
+        schedules: snapshot?.schedules ?? repo.listSchedules(),
+        sessions: snapshot == null
+            ? repo.listSessions(fromIso: monthStartIso, toIso: monthEndIso)
+            : sessionsInRange(allSessions, monthStartIso, monthEndIso),
+        allSessions: allSessions,
+        institutions: snapshot?.institutions ?? repo.listSalaryInstitutions(),
+        salaryRecords: snapshot?.salaryRecords ??
+            RulesFramework.withRulesRecords(
+              repo.db,
+              repo.listSalaryRecords(),
+              compute: computeSalary,
+            ),
         customTasks: repo.listCustomTasks(
-          fromIso: monthStart.toUtc().toIso8601String(),
-          toIso: monthEnd.toUtc().toIso8601String(),
+          fromIso: monthStartIso,
+          toIso: monthEndIso,
         ),
       ),
       yearMonth: resolved,
       todayDateOnly: clock.todayDateOnly(),
     );
     applyPendingRulesSalary(
-        RulesFramework(repo.db), result.days.map((d) => d.blocks));
+        RulesFramework(repo.db), result.days.map((d) => d.blocks),
+        compute: computeSalary);
     final edit = AgendaEditService(repo, clock: clock);
     for (final row in edit.activeSchoolOverrides()) {
       final block = edit.schoolBlock(row);

@@ -43,16 +43,29 @@ class CloudClient {
   /// the client as the oldest supported schema.
   String? appVersion;
   int? schemaVersion;
+  /// Stable workspace id of this computer. The server uses it to recognise the payroll device.
+  String? deviceId;
   Map<String, dynamic>? offlineAuthorization;
   bool offlineReadOnly = false;
   /// Byte size of the most recent successful or failed HTTP response body.
   /// Used for startup diagnostics; never includes credentials.
   int? lastResponseBytes;
   String? _serverNow;
+  int? _serverNowAtLocal;
+  Duration requestTimeout = const Duration(seconds: 20);
+  Duration connectionTimeout = const Duration(seconds: 8);
+  /// A write echoes X-TTM-Server-Seen. Refresh it before this age so a long
+  /// background stay does not fail the next save with a stale clock token.
+  Duration serverSeenFreshness = const Duration(minutes: 4);
+  bool get _serverSeenStale {
+    if (_serverNow == null || _serverNowAtLocal == null) return true;
+    return DateTime.now().millisecondsSinceEpoch - _serverNowAtLocal! >=
+        serverSeenFreshness.inMilliseconds;
+  }
   Future<Map<String, dynamic>> request(String method, String path,
       [Map<String, dynamic>? payload]) async {
     final writing = method != 'GET' && method != 'HEAD';
-    if (writing && _serverNow == null && token != null) {
+    if (writing && token != null && _serverSeenStale) {
       try {
         await _request('GET', '/health', null);
       } catch (_) {
@@ -68,7 +81,7 @@ class CloudClient {
       try {
         return await _request(method, path, payload, relay: relay);
       } finally {
-        await relay.close();
+        relay.destroy();
       }
     } on SocketException {
       throw CloudFailure('无法连接云端，请检查网络后重试');
@@ -79,11 +92,11 @@ class CloudClient {
       String method, String path, Map<String, dynamic>? payload,
       {HandshakeRelay? relay}) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+      ..connectionTimeout = connectionTimeout;
     var opened = false;
     if (relay != null) client.connectionFactory = relay.connect;
-    try {
-      return await (() async {
+    final operation = (() async {
+      try {
         final req = await client.openUrl(method, base.resolve(path));
         opened = true;
         if (token != null) req.headers.set('Authorization', 'Bearer $token');
@@ -94,6 +107,9 @@ class CloudClient {
           req.headers.set('X-TTM-App-Version', appVersion!);
         if (schemaVersion != null) {
           req.headers.set('X-TTM-Schema', '$schemaVersion');
+        }
+        if (deviceId != null && deviceId!.isNotEmpty) {
+          req.headers.set('X-TTM-Device-Id', deviceId!);
         }
         req.headers.set('X-TTM-Protocol', protocolGeneration);
         req.headers.set('X-TTM-Platform', devicePlatform);
@@ -114,15 +130,28 @@ class CloudClient {
         }
         lastResponseBytes = bytes.length;
         final issued = res.headers.value('x-ttm-server-now');
-        if (issued != null && issued.isNotEmpty) _serverNow = issued;
+        if (issued != null && issued.isNotEmpty) {
+          _serverNow = issued;
+          _serverNowAtLocal = DateTime.now().millisecondsSinceEpoch;
+        }
         final result = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         if (res.statusCode >= 400) {
           throw CloudFailure(
               result['message'] as String? ?? '云端请求失败', res.statusCode);
         }
         return result;
-      })()
-          .timeout(const Duration(seconds: 45));
+      } finally {
+        client.close(force: true);
+      }
+    })();
+    // The timed-out socket can still complete later. Observe it so the next
+    // request is not blocked and the late error is not unhandled.
+    unawaited(operation.then((_) {}, onError: (_) {}));
+    try {
+      return await operation.timeout(requestTimeout, onTimeout: () {
+        client.close(force: true);
+        throw TimeoutException('cloud request');
+      });
     } on CloudFailure {
       rethrow;
     } on HandshakeException {
@@ -225,11 +254,20 @@ class HandshakeRelay {
     return ConnectionTask.fromSocket(secured, task.cancel);
   }
 
-  Future<void> close() async {
+  /// Never waits on the listening socket. A stuck close used to leave membership
+  /// refresh running, so later manual refreshes returned without doing anything.
+  void destroy() {
+    if (_closed) return;
     _closed = true;
-    for (final socket in _sockets) {
-      socket.destroy();
+    for (final socket in List<Socket>.of(_sockets)) {
+      try {
+        socket.destroy();
+      } catch (_) {}
     }
-    await server.close();
+    unawaited(server.close().then((_) {}, onError: (_) {}));
+  }
+
+  Future<void> close() async {
+    destroy();
   }
 }

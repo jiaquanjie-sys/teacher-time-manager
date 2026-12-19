@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_ledger_core.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
@@ -31,7 +33,7 @@ void main() {
     officialRuleCache=_Cache(text);
     rulesFrameworkProbe=()=>true;
     final now=DateTime.utc(2026,11,20,4);
-    final id=RulesInstitutionService(db,now:()=>now).createInstitution(name:'测试机构',
+    final id=RulesInstitutionService(db,now:()=>now).createInstitution(id:'inst-server', name:'测试机构',
       target:RuleTarget(packageId:canonical['id'] as String,version:'1.0.0',source:'official',
         contentHash:canonical['contentHash'] as String,text:text,
         params:ruleParamsWithDefaults(ruleParamDecls(text),const {})),
@@ -42,8 +44,14 @@ void main() {
     repo.upsertSession(classId:student.id,scheduledAt:'2026-11-25T02:00:00.000Z',
       status:TutoringSessionStatus.scheduled,durationMinutes:60,
       lessonType:LessonType.regular,nowIso:now.toIso8601String());
+    ClientPayroll.bind(db);
+    await tester.runAsync(() => SalaryComputeCoordinator.of(db).ensureBaseline(db));
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:SizedBox(width:450,
       child:TutoringStatsCard(repo:repo,clock:FixedAppClock(now))))));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('预估不完整'),findsOneWidget);
     await tester.tap(find.text('部分待上课程无法估算，点击查看原因'));
     await tester.pumpAndSettle();

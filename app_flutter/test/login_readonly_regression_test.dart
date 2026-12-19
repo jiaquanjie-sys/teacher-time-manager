@@ -15,6 +15,7 @@ import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:teacher_time_manager/domain/services/cloud_membership.dart';
 import 'package:teacher_time_manager/domain/services/holiday_calendar_service.dart';
+import 'package:teacher_time_manager/domain/services/local_snapshot_replace.dart';
 import 'package:teacher_time_manager/domain/models/holiday_calendar.dart';
 import 'cloud_workspace_test.dart' as fixture;
 
@@ -22,6 +23,8 @@ void main(){
   late Database db;
   late Directory temp;
   setUp(()async{temp=Directory.systemTemp.createTempSync('readonly-diagnosis-');db=sqlite3.openInMemory();
+    File('${temp.path}/${LocalSnapshotReplace.acceptedName}')
+        .writeAsStringSync(LocalSnapshotReplace.generation);
     const MigrationRunner().run(db,await FilesystemMigrationSource(findRepoRoot()!).loadAll());
     fixture.syncKeys=fixture.computeSyncKeys(db);
   });
@@ -100,6 +103,7 @@ void main(){
     expect(find.textContaining('INSERT OR IGNORE INTO user_preferences'),findsNothing);
     await tester.pumpWidget(const SizedBox());await tester.pumpAndSettle();
     api.snapshotGate=Completer<void>();
+    api.pullGate=Completer<void>();
     await tester.pumpWidget(view());await tester.pump(const Duration(milliseconds:100));
     expect(db.select('PRAGMA query_only').first.values.first,1);
     await tester.pump(const Duration(seconds:8));
@@ -112,7 +116,9 @@ void main(){
     }
     expect(find.textContaining('INSERT OR IGNORE INTO user_preferences'),findsNothing);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'保存偏好')).onPressed,isNull);
-    api.snapshotGate!.complete();await tester.pumpAndSettle();
+    api.snapshotGate!.complete();
+    api.pullGate!.complete();
+    await tester.pumpAndSettle();
     expect(db.select('PRAGMA query_only').first.values.first,0);
     expect(find.textContaining('INSERT OR IGNORE INTO user_preferences'),findsNothing);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'保存偏好')).onPressed,isNotNull);

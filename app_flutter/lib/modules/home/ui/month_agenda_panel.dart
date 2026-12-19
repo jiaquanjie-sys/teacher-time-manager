@@ -10,6 +10,7 @@ import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/holiday_display.dart';
 import 'package:teacher_time_manager/domain/services/month_agenda_student_colors.dart';
 import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
+import 'package:teacher_time_manager/domain/services/week_agenda_layout.dart';
 import 'package:teacher_time_manager/modules/home/ui/week_agenda_panel.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/student_profile_fields.dart';
 
@@ -25,6 +26,7 @@ class MonthAgendaPanel extends StatelessWidget {
     this.onDayPicked,
     this.onBlockAction,
     this.onSaveBlockTime,
+    this.onSaveSessionSalary,
     this.studentById,
     this.sessionById,
     this.onSaveStudentProfile,
@@ -44,6 +46,8 @@ class MonthAgendaPanel extends StatelessWidget {
   final void Function(AgendaBlock block, BlockAction action)? onBlockAction;
   final Future<void> Function(
       AgendaBlock block, String startIso, String endIso)? onSaveBlockTime;
+  final Future<void> Function(AgendaBlock block, double amount)?
+      onSaveSessionSalary;
   final TutoringClass? Function(String id)? studentById;
   final TutoringSession? Function(String id)? sessionById;
   final Future<void> Function(String classId, StudentProfileValues profile)?
@@ -163,6 +167,7 @@ class MonthAgendaPanel extends StatelessWidget {
       onStudentFilterChanged: onStudentFilterChanged,
       onBlockAction: onBlockAction,
       onSaveBlockTime: onSaveBlockTime,
+      onSaveSessionSalary: onSaveSessionSalary,
       onUpdateTrialKind: onUpdateTrialKind,
       holiday: holidayAt(holidays, day.date),
     );
@@ -185,6 +190,7 @@ class _MonthDayCell extends StatelessWidget {
     this.onDayPicked,
     this.onBlockAction,
     this.onSaveBlockTime,
+    this.onSaveSessionSalary,
     this.onUpdateTrialKind,
     this.completedFillHex,
     this.completedAccentHex,
@@ -207,6 +213,8 @@ class _MonthDayCell extends StatelessWidget {
   final void Function(AgendaBlock block, BlockAction action)? onBlockAction;
   final Future<void> Function(
       AgendaBlock block, String startIso, String endIso)? onSaveBlockTime;
+  final Future<void> Function(AgendaBlock block, double amount)?
+      onSaveSessionSalary;
   final Future<void> Function(AgendaBlock block, String trialKind)?
       onUpdateTrialKind;
   final String? completedFillHex;
@@ -235,101 +243,104 @@ class _MonthDayCell extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
         ),
         child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InkWell(
-                onTap: !day.inMonth
-                    ? null
-                    : () {
-                        if (onDayPicked != null) {
-                          onDayPicked!(day.date);
-                          return;
-                        }
-                        if (filtering) {
-                          onStudentFilterChanged('');
-                        } else {
-                          onOpenWeek(weekStart);
-                        }
-                      },
-                borderRadius: BorderRadius.circular(4),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
-                    child: Row(
-                  children: [
-                    Text(
-                      '${day.day}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: day.inMonth
-                            ? (day.isToday ? const Color(0xFF1F6B5A) : null)
-                            : const Color(0xFF94A3B8),
-                      ),
-                    ),
-                    if (holidayLabel != null) ...[
-                      const SizedBox(width: 4),
-                      HolidayBadge(
-                        label: holidayLabel,
-                        kind: holiday?.kind,
-                        name: holiday?.name,
-                      ),
-                    ],
-                    if (stats != null) ...[
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          showSalary
-                              ? '${stats.hours} ${stats.money}'
-                              : stats.hours,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: Color(0xFF64748B),
-                          ),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: !day.inMonth
+                  ? null
+                  : () {
+                      if (onDayPicked != null) {
+                        onDayPicked!(day.date);
+                        return;
+                      }
+                      if (filtering) {
+                        onStudentFilterChanged('');
+                      } else {
+                        onOpenWeek(weekStart);
+                      }
+                    },
+              borderRadius: BorderRadius.circular(4),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 36),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+                  child: Row(
+                    children: [
+                      Text(
+                        '${day.day}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: day.inMonth
+                              ? (day.isToday ? const Color(0xFF1F6B5A) : null)
+                              : const Color(0xFF94A3B8),
                         ),
                       ),
-                    ] else
-                      const Spacer(),
-                    if (day.inMonth && !filtering)
-                      InkWell(
-                        onTap: () => onOpenWeek(weekStart),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      if (holidayLabel != null) ...[
+                        const SizedBox(width: 4),
+                        HolidayBadge(
+                          label: holidayLabel,
+                          kind: holiday?.kind,
+                          name: holiday?.name,
+                        ),
+                      ],
+                      if (stats != null) ...[
+                        const SizedBox(width: 4),
+                        Expanded(
                           child: Text(
-                            '周',
-                            style: TextStyle(
+                            showSalary
+                                ? '${stats.hours} ${stats.money}'
+                                : stats.hours,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
                               fontSize: 10,
-                              color: Color(0xFF1F6B5A),
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                    ),
+                      ] else
+                        const Spacer(),
+                      if (day.inMonth && !filtering)
+                        InkWell(
+                          onTap: () => onOpenWeek(weekStart),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 4),
+                            child: Text(
+                              '周',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: Color(0xFF1F6B5A),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-              Expanded(
-                child: _MonthDayBlockList(
-                  day: day,
-                  toneMap: toneMap,
-                  institutions: institutions,
-                  studentById: studentById,
-                  sessionById: sessionById,
-                  onSaveStudentProfile: onSaveStudentProfile,
-                  completedFillHex: completedFillHex,
-                  completedAccentHex: completedAccentHex,
-                  onStudentFilterChanged: onStudentFilterChanged,
-                  onBlockAction: onBlockAction,
-                  onSaveBlockTime: onSaveBlockTime,
-                  onUpdateTrialKind: onUpdateTrialKind,
-                ),
+            ),
+            Expanded(
+              child: _MonthDayBlockList(
+                day: day,
+                showSalary: showSalary,
+                toneMap: toneMap,
+                institutions: institutions,
+                studentById: studentById,
+                sessionById: sessionById,
+                onSaveStudentProfile: onSaveStudentProfile,
+                completedFillHex: completedFillHex,
+                completedAccentHex: completedAccentHex,
+                onStudentFilterChanged: onStudentFilterChanged,
+                onBlockAction: onBlockAction,
+                onSaveBlockTime: onSaveBlockTime,
+                onSaveSessionSalary: onSaveSessionSalary,
+                onUpdateTrialKind: onUpdateTrialKind,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
     );
   }
 }
@@ -337,6 +348,7 @@ class _MonthDayCell extends StatelessWidget {
 class _MonthDayBlockList extends StatefulWidget {
   const _MonthDayBlockList({
     required this.day,
+    required this.showSalary,
     required this.toneMap,
     required this.onStudentFilterChanged,
     this.institutions = const [],
@@ -345,12 +357,14 @@ class _MonthDayBlockList extends StatefulWidget {
     this.onSaveStudentProfile,
     this.onBlockAction,
     this.onSaveBlockTime,
+    this.onSaveSessionSalary,
     this.onUpdateTrialKind,
     this.completedFillHex,
     this.completedAccentHex,
   });
 
   final MonthAgendaDay day;
+  final bool showSalary;
   final Map<String, StudentChipTone> toneMap;
   final List<SalaryInstitution> institutions;
   final TutoringClass? Function(String id)? studentById;
@@ -361,6 +375,8 @@ class _MonthDayBlockList extends StatefulWidget {
   final void Function(AgendaBlock block, BlockAction action)? onBlockAction;
   final Future<void> Function(
       AgendaBlock block, String startIso, String endIso)? onSaveBlockTime;
+  final Future<void> Function(AgendaBlock block, double amount)?
+      onSaveSessionSalary;
   final Future<void> Function(AgendaBlock block, String trialKind)?
       onUpdateTrialKind;
   final String? completedFillHex;
@@ -391,6 +407,7 @@ class _MonthDayBlockListState extends State<_MonthDayBlockList> {
           for (final block in widget.day.blocks)
             _StudentChip(
               block: block,
+              showSalary: widget.showSalary,
               tone: block.category == AgendaCategory.custom
                   ? StudentChipTone(
                       background: resolveCustomBlockColors(block).fill,
@@ -420,9 +437,11 @@ class _MonthDayBlockListState extends State<_MonthDayBlockList> {
                   showAgendaBlockSheet(
                     context: context,
                     block: block,
+                    showSalary: widget.showSalary,
                     institutions: widget.institutions,
                     onBlockAction: action,
                     onSaveBlockTime: widget.onSaveBlockTime,
+                    onSaveSessionSalary: widget.onSaveSessionSalary,
                     studentById: widget.studentById,
                     sessionById: widget.sessionById,
                     onSaveStudentProfile: widget.onSaveStudentProfile,
@@ -452,11 +471,13 @@ class _MonthDayBlockListState extends State<_MonthDayBlockList> {
 class _StudentChip extends StatelessWidget {
   const _StudentChip({
     required this.block,
+    required this.showSalary,
     required this.tone,
     required this.onTap,
   });
 
   final AgendaBlock block;
+  final bool showSalary;
   final StudentChipTone tone;
   final VoidCallback onTap;
 
@@ -467,6 +488,7 @@ class _StudentChip extends StatelessWidget {
         : block.title;
     final time =
         '${formatAgendaTime(block.start)}-${formatAgendaTime(block.end)}';
+    final pay = showSalary ? blockSalaryLabel(block) : null;
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Material(
@@ -480,11 +502,30 @@ class _StudentChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Text(
-              '$name $time',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: tone.color),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$name $time',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: tone.color),
+                  ),
+                ),
+                if (pay != null) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    pay,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: tone.color,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),

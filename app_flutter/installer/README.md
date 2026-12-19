@@ -1,4 +1,4 @@
-# Windows 云端安装包 · 0.2.30
+# Windows 云端安装包 · 0.2.51
 
 正式安装包默认连接 https://api.teacherdesk.top。注册必填手机号与真实姓名，支持手机号 / 姓名 / 绑定邮箱配合密码登录；同名时用手机号或邮箱。旧账号首次登录新版后补全资料，不会另建账号。
 
@@ -8,6 +8,6 @@
 
 安装位置：%LOCALAPPDATA%\Programs\TeacherTimeManager。安装包附带 Visual C++ 运行库，不依赖 WebView2。
 
-打包命令：在 app_flutter 中执行 installer\pack.ps1，默认正式云端地址；可用 -CloudUrl 指定其他 HTTPS 服务器。输出 installer/output/TeacherTimeManager-Setup-0.2.30.exe。
+打包命令：在 app_flutter 中执行 installer\pack.ps1，默认正式云端地址；可用 -CloudUrl 指定其他 HTTPS 服务器。输出 installer/output/TeacherTimeManager-Setup-0.2.51.exe。
 
 如果正在运行 build 目录中的旧 EXE，请在独立源码副本中打包，避免强行关闭用户窗口。

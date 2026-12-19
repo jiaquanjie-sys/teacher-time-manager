@@ -96,6 +96,40 @@ void main() {
   int? fen(String sessionId) =>
       RulesFramework(db, now: () => now).sessionSalaries()[sessionId]?.previewFen;
 
+  test('the new-rules suffix stays until both preset institutions are cleaned', () {
+    SalaryInstitution item({
+      required String id,
+      required String name,
+      String calcMode = 'legacy',
+      String publicCode = '',
+      String deletionState = '',
+    }) => SalaryInstitution(
+      id: id,
+      name: name,
+      teacherName: '',
+      isDefault: false,
+      gradeRates: const [],
+      calcMode: calcMode,
+      publicCode: publicCode,
+      deletionState: deletionState,
+    );
+    final rules = item(id: 'inst-server', name: '文小星', calcMode: 'rules');
+    final seeds = [
+      item(id: 'inst-default', name: '文小星'),
+      item(id: 'inst-ruixue', name: '睿学'),
+      rules,
+    ];
+    expect(institutionDisplayName(rules, seeds), '文小星（新规则）');
+    expect(institutionDisplayName(seeds.first, seeds), '文小星（旧算法）');
+    final cleaned = [
+      item(id: 'inst-default', name: '文小星', deletionState: 'completed'),
+      item(id: 'inst-ruixue', name: '睿学', deletionState: 'completed'),
+      rules,
+    ];
+    expect(institutionDisplayName(rules, cleaned), '文小星');
+    expect(institutionDisplayName(cleaned.first, cleaned), '已删除机构');
+  });
+
   test('a public code without a server instance id cannot create an institution', () async {
     final target = await official(wxx, '1.0.0');
     expect(
@@ -115,7 +149,7 @@ void main() {
 
   test('failed pending grade batch cannot subtract completed salary', () async {
     final target = await official(wxx, '1.0.0');
-    final id = service.createInstitution(name: '文小星', target: target,
+    final id = service.createInstitution(id: 'inst-server', name: '文小星', target: target,
         grades: const [(key:'senior_1',label:'高一')]);
     final good = tutoring.upsertStudent(name:'正常学生',subject:'数学',gradeLevel:'senior_1',institutionId:id);
     expect(()=>tutoring.upsertStudent(name:'缺价新学生',subject:'数学',gradeLevel:'custom_missing',institutionId:id),
@@ -142,7 +176,7 @@ void main() {
 
   test('month start revision supersedes later apply events without rewriting history', () async {
     final target = await official(wxx,'1.0.0');
-    final id = service.createInstitution(name:'文小星',target:target,
+    final id = service.createInstitution(id: 'inst-server', name:'文小星',target:target,
         grades:const [(key:'senior_1',label:'高一')]);
     final rf = RulesFramework(db);
     rf.applyRuleRevision(institutionId:id,packageId:target.packageId,version:target.version,
@@ -168,7 +202,7 @@ void main() {
 
   test('dashboard includes rules without legacy grade prices and period lines once', () async {
     final target = await official(wxx, '1.0.0', {'monthlyQuota': Rational.one});
-    final id = service.createInstitution(name: '文小星', officialInstitutionId: 'wenxiaoxing',
+    final id = service.createInstitution(id: 'inst-server', name: '文小星', officialInstitutionId: 'wenxiaoxing',
         target: target, grades: const [(key:'senior_1',label:'高一')]);
     final student = tutoring.upsertStudent(name:'规则学生',subject:'数学',gradeLevel:'senior_1',institutionId:id);
     lesson(student.id,'2026-11-05T02:00:00.000Z',minutes:120);
@@ -206,7 +240,7 @@ void main() {
     const month=TutoringStatsPeriod(scope:TutoringStatsScope.month,value:'2026-10');
     final before=buildTutoringDashboardMetrics(repo:repo,period:month);
     final target=await official(wxx,'1.0.0');
-    final newId=service.createInstitution(name:'文小星新规则',officialInstitutionId:'wenxiaoxing',target:target,
+    final newId=service.createInstitution(id: 'inst-server', name:'文小星新规则',officialInstitutionId:'wenxiaoxing',target:target,
         grades:const [(key:'junior_high',label:'初中')]);
     db.execute('UPDATE tutoring_classes SET institution_id=?,grade_level=? WHERE id=?',[newId,'junior_high',student.id]);
     final after=buildTutoringDashboardMetrics(repo:repo,period:month);
@@ -219,7 +253,7 @@ void main() {
 
   test('deleting unused builtin archives it without deleting historical prices or revisions', () async {
     final target=await official(wxx,'1.0.0');
-    final id=service.createInstitution(name:'文小星',officialInstitutionId:'wenxiaoxing',target:target,
+    final id=service.createInstitution(id: 'inst-server', name:'文小星',officialInstitutionId:'wenxiaoxing',target:target,
         grades:const [(key:'senior_1',label:'高一')]);
     final student=tutoring.upsertStudent(name:'原学生',subject:'数学',gradeLevel:'senior_1',institutionId:id);
     final session=lesson(student.id,'2026-11-05T02:00:00.000Z');
@@ -252,6 +286,7 @@ void main() {
     await sync.refreshCatalog();
     final target = await official(wxx, '1.0.0');
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星',
         officialInstitutionId: 'wenxiaoxing',
         target: target,
@@ -283,6 +318,7 @@ void main() {
       () async {
     final target = await official(wxx, '1.0.0');
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星', officialInstitutionId: 'wenxiaoxing', target: target,
         grades: const [(key: 'senior_1', label: '高一')]);
     final s = tutoring.upsertStudent(name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: id);
@@ -330,6 +366,7 @@ void main() {
       () async {
     final target = await official(wxx, '1.0.0');
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星', officialInstitutionId: 'wenxiaoxing', target: target,
         grades: const [(key: 'senior_1', label: '高一')]);
     final s = tutoring.upsertStudent(name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: id);
@@ -347,6 +384,7 @@ void main() {
   test('required updates pause the institution until confirmed with the server-assigned month', () async {
     final target = await official(wxx, '1.0.0');
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星', officialInstitutionId: 'wenxiaoxing', target: target,
         grades: const [(key: 'senior_1', label: '高一')]);
     final s = tutoring.upsertStudent(name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: id);
@@ -375,7 +413,7 @@ void main() {
 
   test('save as keeps official binding and current parameters in the independent copy', () async {
     final target=await official(wxx,'1.0.0');
-    final id=service.createInstitution(name:'文小星',officialInstitutionId:'wenxiaoxing',target:target,
+    final id=service.createInstitution(id: 'inst-server', name:'文小星',officialInstitutionId:'wenxiaoxing',target:target,
       grades:const [(key:'senior_1',label:'高一')]);
     final revision=service.binding(id)!.revision!['id'];
     final events=db.select('SELECT COUNT(*) n FROM institution_rule_effective_events').single['n'];
@@ -390,6 +428,7 @@ void main() {
   test('explicitly rebinding a copied user package becomes non-official', () async {
     final target = await official(wxx, '1.0.0');
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星', officialInstitutionId: 'wenxiaoxing', target: target,
         grades: const [(key: 'senior_1', label: '高一')]);
     final copy = service.copyAsUserPackage(target.text, target.params);
@@ -410,6 +449,7 @@ void main() {
     final target = service.importUserPackage(pasted);
     expect(target.packageId, startsWith('user.'));
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '私课', target: RuleTarget(packageId: target.packageId, version: target.version,
             source: 'user', contentHash: target.contentHash, text: target.text,
             params: ruleParamsWithDefaults(ruleParamDecls(target.text), const {})),
@@ -422,6 +462,7 @@ void main() {
   test('read-only membership applies no upgrades or parameter changes', () async {
     final target = await official(wxx, '1.0.0');
     final id = service.createInstitution(
+        id: 'inst-server',
         name: '文小星', officialInstitutionId: 'wenxiaoxing', target: target,
         grades: const [(key: 'senior_1', label: '高一')]);
     db.execute('PRAGMA query_only = 1');

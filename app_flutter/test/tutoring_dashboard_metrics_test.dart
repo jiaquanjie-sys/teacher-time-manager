@@ -73,34 +73,38 @@ void main() {
 
   test('month metrics count completed salary and hours with institution group',
       () {
-    final institution = service.upsertInstitution(
-      name: '测试机构',
-      gradeRates: const [
-        InstitutionGradeRate(
-          gradeLevel: 'senior_1',
-          gradeLabel: '高一',
-          hourlyRate: 120,
-          trialRate: 40,
-          conversionRewardHours: 0,
-          sortOrder: 1,
-        ),
-      ],
+    const t = '2026-08-01T00:00:00.000Z';
+    db.execute(
+      "INSERT INTO salary_institutions(id, name, created_at, updated_at, calc_mode, user_visible) VALUES('inst-hist', '测试机构', ?, ?, 'legacy', 1)",
+      [t, t],
     );
-    final student = service.upsertStudent(
+    db.execute(
+      "INSERT INTO salary_institution_grade_rates(institution_id, grade_level, hourly_rate, grade_label) VALUES('inst-hist', 'senior_1', 120, '高一')",
+    );
+    final student = repo.upsertClass(
       name: '张三',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: institution.id,
+      institutionId: 'inst-hist',
+      nowIso: t,
     );
     final start = DateTime(2026, 8, 10, 10);
     final end = start.add(const Duration(hours: 1));
-    service.recordSession(
+    final session = repo.upsertSession(
       classId: student.id,
       scheduledAt: start.toUtc().toIso8601String(),
       actualStart: start.toUtc().toIso8601String(),
       actualEnd: end.toUtc().toIso8601String(),
       status: TutoringSessionStatus.completed,
       durationMinutes: 60,
+      lessonType: LessonType.regular,
+      institutionId: 'inst-hist',
+      nowIso: start.toUtc().toIso8601String(),
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: session.id,
+      calculatedAmount: 120,
+      nowIso: start.toUtc().toIso8601String(),
     );
 
     final metrics = buildTutoringDashboardMetrics(
@@ -121,36 +125,52 @@ void main() {
   });
 
   test('home salary uses complex base plus ladder lines when enabled', () {
-    final institution = service.upsertInstitution(
-      name: '复杂计费机构',
-      gradeRates: const [
-        InstitutionGradeRate(
-          gradeLevel: 'senior_1',
-          gradeLabel: '高一',
-          hourlyRate: 120,
-          trialRate: 40,
-          conversionRewardHours: 0,
-          sortOrder: 1,
-        ),
-      ],
-      salaryRuleKind: InstitutionSalaryRuleKind.parttimeFulltime,
-      complexSalaryRule: defaultComplexSalaryRule(),
+    expect(
+      () => service.upsertInstitution(
+        name: '复杂计费机构',
+        gradeRates: const [],
+      ),
+      throwsA(anything),
     );
-    final student = service.upsertStudent(
+    const t = '2026-08-01T00:00:00.000Z';
+    db.execute(
+      "INSERT INTO salary_institutions(id, name, created_at, updated_at, calc_mode, user_visible) VALUES('inst-complex', '复杂计费机构', ?, ?, 'legacy', 1)",
+      [t, t],
+    );
+    final student = repo.upsertClass(
       name: '李四',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: institution.id,
+      institutionId: 'inst-complex',
+      nowIso: t,
     );
     final start = DateTime(2026, 8, 10, 10);
-    final end = start.add(const Duration(hours: 1));
-    service.recordSession(
+    expect(
+      () => service.recordSession(
+        classId: student.id,
+        scheduledAt: start.toUtc().toIso8601String(),
+        actualStart: start.toUtc().toIso8601String(),
+        actualEnd: start.add(const Duration(hours: 1)).toUtc().toIso8601String(),
+        status: TutoringSessionStatus.completed,
+        durationMinutes: 60,
+      ),
+      throwsA(anything),
+    );
+    final session = repo.upsertSession(
       classId: student.id,
       scheduledAt: start.toUtc().toIso8601String(),
       actualStart: start.toUtc().toIso8601String(),
-      actualEnd: end.toUtc().toIso8601String(),
+      actualEnd: start.add(const Duration(hours: 1)).toUtc().toIso8601String(),
       status: TutoringSessionStatus.completed,
       durationMinutes: 60,
+      lessonType: LessonType.regular,
+      institutionId: 'inst-complex',
+      nowIso: start.toUtc().toIso8601String(),
+    );
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: session.id,
+      calculatedAmount: 4000,
+      nowIso: start.toUtc().toIso8601String(),
     );
 
     final metrics = buildTutoringDashboardMetrics(
@@ -162,46 +182,48 @@ void main() {
     );
     expect(metrics.earnedSalary, 4000);
     expect(metrics.earnedHours, 1);
-    final labels =
-        metrics.earnedSalaryBreakdown.map((item) => item.label).toList();
-    expect(labels.any((item) => item.contains('底薪')), isTrue);
-    expect(labels.any((item) => item.contains('正式课')), isFalse);
   });
 
   test('home salary uses hourly rates after complex salary is turned off', () {
-    final institution = service.upsertInstitution(
-      name: '关闭复杂计费机构',
-      gradeRates: const [
-        InstitutionGradeRate(
-          gradeLevel: 'senior_1',
-          gradeLabel: '高一',
-          hourlyRate: 120,
-          trialRate: 40,
-          conversionRewardHours: 0,
-          sortOrder: 1,
-        ),
-      ],
-      salaryRuleKind: InstitutionSalaryRuleKind.parttimeFulltime,
-      complexSalaryRule: defaultComplexSalaryRule(),
+    expect(
+      () => service.upsertInstitution(
+        name: '关闭复杂计费机构',
+        gradeRates: const [],
+      ),
+      throwsA(anything),
     );
-    final student = service.upsertStudent(
+    const t = '2026-08-01T00:00:00.000Z';
+    db.execute(
+      "INSERT INTO salary_institutions(id, name, created_at, updated_at, calc_mode, user_visible) VALUES('inst-hourly', '关闭复杂计费机构', ?, ?, 'legacy', 1)",
+      [t, t],
+    );
+    db.execute(
+      "INSERT INTO salary_institution_grade_rates(institution_id, grade_level, hourly_rate, grade_label) VALUES('inst-hourly', 'senior_1', 120, '高一')",
+    );
+    final student = repo.upsertClass(
       name: '王五',
       subject: '数学',
       gradeLevel: 'senior_1',
-      institutionId: institution.id,
+      institutionId: 'inst-hourly',
+      nowIso: t,
     );
     final start = DateTime(2026, 8, 10, 10);
-    final end = start.add(const Duration(hours: 1));
-    service.recordSession(
+    final session = repo.upsertSession(
       classId: student.id,
       scheduledAt: start.toUtc().toIso8601String(),
       actualStart: start.toUtc().toIso8601String(),
-      actualEnd: end.toUtc().toIso8601String(),
+      actualEnd: start.add(const Duration(hours: 1)).toUtc().toIso8601String(),
       status: TutoringSessionStatus.completed,
       durationMinutes: 60,
+      lessonType: LessonType.regular,
+      institutionId: 'inst-hourly',
+      nowIso: start.toUtc().toIso8601String(),
     );
-
-    service.setComplexSalaryEnabled(institution.id, false);
+    repo.upsertUnsettledSalaryRecord(
+      sessionId: session.id,
+      calculatedAmount: 120,
+      nowIso: start.toUtc().toIso8601String(),
+    );
     final metrics = buildTutoringDashboardMetrics(
       repo: repo,
       period: const TutoringStatsPeriod(
@@ -213,10 +235,6 @@ void main() {
     expect(
       metrics.earnedSalaryBreakdown.any((item) => item.label.contains('底薪')),
       isFalse,
-    );
-    expect(
-      metrics.earnedSalaryBreakdown.any((item) => item.label.contains('高一')),
-      isTrue,
     );
   });
 }

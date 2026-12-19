@@ -40,6 +40,7 @@ class AgendaBlockMeta {
     this.blockAccentColor,
     this.courseId,
     this.noShowAnyType = false,
+    this.salaryDisplay,
   });
 
   final String? className;
@@ -85,7 +86,10 @@ class AgendaBlockMeta {
   /// 机构按规则包计薪：任何课型都可以记为鸽子课（D41）。
   final bool noShowAnyType;
 
-  AgendaBlockMeta merge(AgendaBlockMeta other) {
+  /// 金额展示状态：latest / updating / stale / missing / missingRules / ledgerPending。
+  final String? salaryDisplay;
+
+  AgendaBlockMeta merge(AgendaBlockMeta other, {bool clearSalary = false}) {
     return AgendaBlockMeta(
       className: other.className ?? className,
       classId: other.classId ?? classId,
@@ -115,7 +119,8 @@ class AgendaBlockMeta {
       rescheduledSession: other.rescheduledSession || rescheduledSession,
       sessionStatus: other.sessionStatus ?? sessionStatus,
       sessionId: other.sessionId ?? sessionId,
-      salaryAmount: other.salaryAmount ?? salaryAmount,
+      salaryAmount:
+          clearSalary ? other.salaryAmount : (other.salaryAmount ?? salaryAmount),
       durationMinutes: other.durationMinutes ?? durationMinutes,
       salarySettled: other.salarySettled || salarySettled,
       toggleable: other.toggleable || toggleable,
@@ -125,6 +130,9 @@ class AgendaBlockMeta {
       blockAccentColor: other.blockAccentColor ?? blockAccentColor,
       courseId: other.courseId ?? courseId,
       noShowAnyType: other.noShowAnyType || noShowAnyType,
+      salaryDisplay: clearSalary
+          ? other.salaryDisplay
+          : (other.salaryDisplay ?? salaryDisplay),
     );
   }
 }

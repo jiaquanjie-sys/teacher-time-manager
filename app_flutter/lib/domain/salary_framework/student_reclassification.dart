@@ -188,13 +188,11 @@ class StudentReclassificationService {
       for (final id in studentIds)
         students[id] ?? (throw const AppException('学生不存在或已停用'))
     ].where((s) => s.institutionId != targetInstitutionId).toList();
-    final sourceRules = selected.any((s) => byId[s.institutionId]?.rules == true);
-    final frameworkMode = target.rules || sourceRules;
-    if (frameworkMode && !RulesInstitutionService.frameworkSupported) {
-      throw const AppException('$rulesUnsupportedReason：按规则计薪的机构暂不能参与学生归类，旧算法机构之间的移动不受影响');
+    if (!target.rules) {
+      throw const AppException('旧机构已停止接收学生，请移到规则机构');
     }
-    if (!target.rules && selected.any((s) => s.customHourlyRate != null)) {
-      throw const AppException('议价学生（自定义时薪）在旧算法下不归属机构，不能移到旧算法机构；请移到按规则计薪、支持自定义时薪的机构');
+    if (!RulesInstitutionService.frameworkSupported) {
+      throw const AppException('$rulesUnsupportedReason：按规则计薪的机构暂不能参与学生归类');
     }
     final missing = <String>{};
     final studentGrades = <String, String>{};
@@ -212,27 +210,6 @@ class StudentReclassificationService {
         RulesInstitutionService(db).validateAssignedGrade(targetInstitutionId,grade,from:effectiveFrom);
       }
     }
-    if (!frameworkMode) {
-      warnings.add('旧算法机构之间移动：沿用现有行为，只改学生的机构与年级；已记薪资记录不变，以后的课按新机构计算；'
-          '旧算法的月度超课时等统计按学生当前机构汇总，以前月份的这类显示可能随之变化。');
-      return StudentReclassPlan(
-          targetInstitutionId: targetInstitutionId,
-          studentIds: [for (final s in selected) s.id],
-          effectiveFrom: effectiveFrom,
-          frameworkMode: false,
-          gradeMapping: gradeMapping,
-          missingGrades: missing.toList()..sort(),
-          studentGrades: studentGrades,
-          sessionInstitution: const {},
-          snapshots: const {},
-          moved: const [],
-          kept: const [],
-          diff: null,
-          warnings: warnings,
-          legacyResync: const [],
-          rulesStamp: const []);
-    }
-
     final rf = _rules;
     final zone = rf.accountTimezone;
     final state = rf.loadState();
@@ -377,8 +354,12 @@ class StudentReclassificationService {
     if (db.select('PRAGMA query_only').first.values.first == 1) {
       throw const AppException('会员已到期，资料只读：不能移动学生');
     }
-    if (plan.frameworkMode && !RulesInstitutionService.frameworkSupported) {
+    if (!RulesInstitutionService.frameworkSupported) {
       throw const AppException(rulesUnsupportedReason);
+    }
+    final target = institutions().where((i) => i.id == plan.targetInstitutionId).firstOrNull;
+    if (target == null || !target.rules) {
+      throw const AppException('旧机构已停止接收学生，请移到规则机构');
     }
     final now = _nowIso;
     db.execute('SAVEPOINT student_reclass');
