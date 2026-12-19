@@ -68,6 +68,12 @@ Map<String, String> snapshotOfficialRulePackages(Database db) {
   return out;
 }
 
+String officialRuleAvailabilityKey(Database db) {
+  final snapshot = snapshotOfficialRulePackages(db);
+  final keys = snapshot.keys.toList()..sort();
+  return '${officialRuleCache.runtimeType}|${keys.join(',')}';
+}
+
 void installOfficialRuleSnapshot(Object? raw) {
   if (raw is! Map) return;
   officialRuleCache = MemoryOfficialRuleCache({
@@ -233,9 +239,16 @@ class RulesScope {
 enum RuleEffectiveChoice { monthStart, today, requiredMonth }
 
 class SalaryProjection {
-  const SalaryProjection(this.deltas, this.issues);
+  const SalaryProjection(
+    this.deltas,
+    this.issues, {
+    this.complete = true,
+    this.outcome = 'complete',
+  });
   final Map<String, int> deltas;
   final List<Map<String, Object?>> issues;
+  final bool complete;
+  final String outcome;
 }
 
 bool Function(Database db)? salaryComputeDeferred;
@@ -347,15 +360,20 @@ SalaryProjection buildSalaryProjection({
         if (!unknownFailure &&
             !failed.contains(key) &&
             !(issues.isNotEmpty && key.startsWith('group:')) &&
-            (after[key] ?? 0) != (before[key] ?? 0))
-          key: (after[key] ?? 0) - (before[key] ?? 0),
+            after.containsKey(key) &&
+            before.containsKey(key) &&
+            after[key] != before[key])
+          key: after[key]! - before[key]!,
     },
     issues,
   );
 }
 
+DateTime Function() rulesFrameworkNow = DateTime.now;
+
 class RulesFramework {
-  RulesFramework(this.db, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+  RulesFramework(this.db, {DateTime Function()? now})
+      : _now = now ?? rulesFrameworkNow;
 
   final Database db;
   final DateTime Function() _now;
@@ -491,7 +509,7 @@ class RulesFramework {
       final hit = salaryProjectionHit?.call(db, key);
       if (hit != null) return hit;
       salaryProjectionMiss?.call(db, pending, sessionIds, startDate, endDate, key);
-      return const SalaryProjection({}, []);
+      return const SalaryProjection({}, [], complete: false, outcome: 'pending');
     }
     final state = loadState();
     final replacements = {for (final r in pending) r['id']: r};

@@ -40,6 +40,7 @@ import 'package:teacher_time_manager/domain/services/student_block_colors.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/lesson_block_markers.dart';
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
 import 'package:teacher_time_manager/domain/services/home_refresh_snapshot.dart';
 import 'package:teacher_time_manager/domain/services/pending_rules_salary.dart';
@@ -76,7 +77,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final AgendaRepository _repo;
   late final HomeDashboardService _dashboard;
   late final TutoringCommands _commands;
@@ -116,6 +117,8 @@ class _HomePageState extends State<HomePage> {
   final _busyBlocks = <String>{};
   Timer? _focusAlignTimer;
   Timer? _focusTickTimer;
+  String? _seenBusinessDate;
+  String? _seenTimezone;
 
   @override
   void initState() {
@@ -137,12 +140,37 @@ class _HomePageState extends State<HomePage> {
     _showHolidaySticker = prefs.showHolidaySticker;
     _prepDoneByKey = _repo.listLessonPrepDone();
     _undoStack.addListener(_onUndoStackChanged);
+    WidgetsBinding.instance.addObserver(this);
     _scheduleFocusTick();
     _reload();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshIfBusinessDayChanged();
+    }
+  }
+
+  void _refreshIfBusinessDayChanged() {
+    if (!mounted) return;
+    final rules = RulesFramework(widget.database, now: widget.clock.now);
+    final today = rules.today;
+    final zone = rules.accountTimezone;
+    final changed = (_seenBusinessDate != null && _seenBusinessDate != today) ||
+        (_seenTimezone != null && _seenTimezone != zone);
+    _seenBusinessDate = today;
+    _seenTimezone = zone;
+    if (changed) {
+      _weekStale = true;
+      _monthStale = true;
+      unawaited(_reload());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _focusAlignTimer?.cancel();
     _focusTickTimer?.cancel();
     WorkspaceChanges.forDatabase(widget.database)
@@ -166,8 +194,10 @@ class _HomePageState extends State<HomePage> {
     }
     _focusAlignTimer = Timer(delay, () {
       _refreshFocusOnly();
+      _refreshIfBusinessDayChanged();
       _focusTickTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         _refreshFocusOnly();
+        _refreshIfBusinessDayChanged();
       });
     });
   }
@@ -294,6 +324,12 @@ class _HomePageState extends State<HomePage> {
   }) async {
     final serial = ++_reloadSerial;
     final initial = _week == null && _month == null;
+    WorkspaceDiagnostics.of(widget.database)?.event(
+      'page.refresh',
+      page: 'home',
+      operation: afterAction ? 'action' : 'reload',
+      count: serial,
+    );
     final trace = LessonTrace(widget.database);
     if (initial && mounted) {
       setState(() {
@@ -361,15 +397,19 @@ class _HomePageState extends State<HomePage> {
       final pendingBlocks = plan.buildWeek
           ? week?.days.map((day) => day.blocks)
           : month?.days.map((day) => day.blocks);
-      final pendingOverlays = pendingBlocks == null
-          ? const <Map<String, Object?>>[]
-          : pendingSalaryOverlays(widget.database, pendingBlocks);
-      if (pendingOverlays.isNotEmpty && pendingBlocks != null) {
+      final estimateInput = pendingBlocks == null
+          ? null
+          : classifySalaryEstimateInput(widget.database, pendingBlocks);
+      final pendingOverlays = estimateInput?.computableOverlays ??
+          const <Map<String, Object?>>[];
+      if (estimateInput != null &&
+          estimateInput.expectedIds.isNotEmpty &&
+          pendingBlocks != null) {
         final scope = plan.buildWeek
             ? 'week:${week?.weekStart}'
             : 'month:${month?.yearMonth}';
         final estimateKey =
-            '$scope#${[for (final row in pendingOverlays) row['id']].join(',')}';
+            '$scope#${[for (final id in estimateInput.expectedIds) id].join(',')}';
         final previous = payroll.rememberedEstimateAmounts(
           widget.database,
           pendingOverlays,
@@ -448,24 +488,33 @@ class _HomePageState extends State<HomePage> {
       });
       trace.mark('agenda-visible');
       if (!mounted || serial != _reloadSerial) return;
-      if (pendingOverlays.isEmpty) {
+      if (estimateInput == null || estimateInput.expectedIds.isEmpty) {
         if (!payroll.ledgerReady(widget.database)) {
           unawaited(payroll.ensureBaseline(widget.database).then((_) {
             if (!mounted || serial != _reloadSerial) return;
-            unawaited(_reload(afterAction: afterAction));
+            if (payroll.ledgerReady(widget.database)) {
+              unawaited(_reload(afterAction: afterAction));
+            }
           }));
+        }
+        if (mounted) {
+          setState(() => _estimateError = null);
         }
         return;
       }
       final scope = plan.buildWeek ? 'week:${week?.weekStart}' : 'month:${month?.yearMonth}';
-      Map<String, int> amounts = const {};
       final estimateKey =
-          '$scope#${[for (final row in pendingOverlays) row['id']].join(',')}';
+          '$scope#${[for (final id in estimateInput.expectedIds) id].join(',')}';
+      late final SalaryEstimateResult estimate;
       try {
-        amounts = await payroll.pendingAmounts(
+        estimate = await payroll.estimatePending(
           widget.database,
-          pendingOverlays,
-          estimateKey,
+          estimateInput,
+          SalaryEstimateViewToken(
+            workspaceKey: 'home',
+            viewKey: estimateKey,
+            viewSerial: serial,
+          ),
         );
       } catch (_) {
         if (!mounted || serial != _reloadSerial) return;
@@ -488,19 +537,24 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       if (!mounted || serial != _reloadSerial) return;
+      if (estimate.identity.viewSerial != serial) return;
       final current = plan.buildWeek
           ? _week?.days.map((day) => day.blocks)
           : _month?.days.map((day) => day.blocks);
       if (current == null) return;
-      paintPendingSalaryAmounts(current, amounts);
+      paintSalaryEstimateResult(current, estimate);
       setState(() {
-        _estimateError = null;
+        _estimateError = estimate.outcome == SalaryEstimateOutcome.complete
+            ? null
+            : '预计金额未全部完成，可重试';
       });
-      trace.mark('pending-amounts', count: amounts.length);
+      trace.mark('pending-amounts', count: estimate.latestCount);
       if (!payroll.ledgerReady(widget.database)) {
         unawaited(payroll.ensureBaseline(widget.database).then((_) {
           if (!mounted || serial != _reloadSerial) return;
-          unawaited(_reload(afterAction: afterAction));
+          if (payroll.ledgerReady(widget.database)) {
+            unawaited(_reload(afterAction: afterAction));
+          }
         }));
       }
     } catch (error) {
@@ -516,6 +570,26 @@ class _HomePageState extends State<HomePage> {
     if (_estimateRetrying) return;
     setState(() => _estimateRetrying = true);
     try {
+      final pendingBlocks = _mode == 'week'
+          ? _week?.days.map((day) => day.blocks)
+          : _month?.days.map((day) => day.blocks);
+      if (pendingBlocks != null) {
+        final input =
+            classifySalaryEstimateInput(widget.database, pendingBlocks);
+        final scope = _mode == 'week'
+            ? 'week:${_week?.weekStart}'
+            : 'month:${_month?.yearMonth}';
+        await SalaryComputeCoordinator.of(widget.database).retryPendingEstimate(
+          widget.database,
+          input,
+          SalaryEstimateViewToken(
+            workspaceKey: 'home',
+            viewKey:
+                '$scope#${[for (final id in input.expectedIds) id].join(',')}',
+            viewSerial: _reloadSerial,
+          ),
+        );
+      }
       await _reload();
     } finally {
       if (mounted) setState(() => _estimateRetrying = false);

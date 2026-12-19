@@ -9,6 +9,17 @@ export 'builtin_institutions.dart' show defaultInstitutionId;
 import 'builtin_institutions.dart' show defaultInstitutionId;
 const customInstitutionKey = '__custom__';
 
+/// 辅导页左侧名单按真实机构分组。没有机构的自定义时薪学生仍归入「自定义单价」。
+String studentSidebarInstitutionKey({
+  required String? institutionId,
+  required double? customHourlyRate,
+}) {
+  final id = institutionId?.trim() ?? '';
+  if (id.isNotEmpty) return id;
+  if (hasCustomHourlyRate(customHourlyRate)) return customInstitutionKey;
+  return defaultInstitutionId;
+}
+
 typedef InstitutionRateLookup = Map<String, Map<String, double>>;
 
 bool isSeniorGradeLevel(String gradeLevel) =>
@@ -551,6 +562,55 @@ List<({String value, String label, double hourlyRate, double trialRate})>
         hourlyRate: row.hourlyRate,
         trialRate: row.trialRate,
       ),
+  ];
+}
+
+List<({String value, String label, double hourlyRate, double trialRate})>
+    defaultSystemGradeOptions() {
+  return [
+    for (final entry in gradeLevelLabels.entries)
+      (
+        value: entry.key,
+        label: entry.value,
+        hourlyRate: 0.0,
+        trialRate: 0.0,
+      ),
+  ];
+}
+
+/// 自定义单价：已选机构且该机构有年级时用机构年级；否则用系统默认四档。
+List<({String value, String label, double hourlyRate, double trialRate})>
+    gradeOptionsForCustomPricing(
+  String? institutionId,
+  List<SalaryInstitution> institutions,
+) {
+  final id = institutionId?.trim() ?? '';
+  if (id.isEmpty) return defaultSystemGradeOptions();
+  final options = gradeOptionsForInstitution(id, institutions);
+  return options.isNotEmpty ? options : defaultSystemGradeOptions();
+}
+
+/// 当前年级不在选项里时仍保留，避免被回退成高一。
+List<({String value, String label, double hourlyRate, double trialRate})>
+    gradeOptionsKeepingCurrent({
+  required List<({String value, String label, double hourlyRate, double trialRate})>
+      options,
+  required String currentGrade,
+  String? currentLabel,
+}) {
+  final grade = currentGrade.trim();
+  if (grade.isEmpty || options.any((item) => item.value == grade)) {
+    return options;
+  }
+  final label = (currentLabel ?? '').trim();
+  return [
+    (
+      value: grade,
+      label: label.isEmpty ? grade : label,
+      hourlyRate: 0.0,
+      trialRate: 0.0,
+    ),
+    ...options,
   ];
 }
 

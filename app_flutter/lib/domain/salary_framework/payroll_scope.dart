@@ -443,6 +443,7 @@ Map<String, Object?> loadScopedSalaryState(
   Set<String> institutionIds, {
   RulesFramework? rules,
   bool includeSessions = true,
+  bool strict = false,
 }) {
   if (institutionIds.isEmpty) {
     return (rules ?? RulesFramework(db)).loadState();
@@ -450,35 +451,56 @@ Map<String, Object?> loadScopedSalaryState(
   final placeholders = List.filled(institutionIds.length, '?').join(',');
   final ids = institutionIds.toList();
   List<Map<String, Object?>> q(String sql, [List<Object?> extra = const []]) =>
-      _safeRows(db, sql, [...ids, ...extra]);
+      strict
+          ? requiredSalaryRows(db, sql, args: [...ids, ...extra])
+          : _safeRows(db, sql, [...ids, ...extra]);
+  List<Map<String, Object?>> read(
+    String sql, {
+    List<Object?> args = const [],
+    String? table,
+    bool optionalIfMissing = false,
+  }) =>
+      strict
+          ? requiredSalaryRows(
+              db,
+              sql,
+              args: args,
+              requiredTable: table,
+              optionalIfMissing: optionalIfMissing,
+            )
+          : _safeRows(db, sql, args);
 
   final students = q(
     'SELECT id, institution_id, grade_level, custom_hourly_rate FROM tutoring_classes WHERE institution_id IN ($placeholders)',
   );
-  final sessions = includeSessions
-      ? _safeRows(
-          db,
+  var sessions = includeSessions
+      ? read(
           'SELECT id, class_id, scheduled_at, actual_start, status, duration_minutes, lesson_type, notes, '
           'completion_snapshot, trial_kind, institution_id, pricing_order_key, occurrence_timezone, '
           'occurrence_local_date, occurrence_local_time FROM tutoring_sessions '
           'WHERE institution_id IN ($placeholders) OR class_id IN ('
           'SELECT id FROM tutoring_classes WHERE institution_id IN ($placeholders))',
-          [...ids, ...ids],
+          args: [...ids, ...ids],
+          table: 'tutoring_sessions',
         )
       : const <Map<String, Object?>>[];
+  sessions = excludeLegacyFrozenSessions(db, sessions);
   final studentIds = {
     for (final row in students) row['id'],
     for (final row in sessions) row['class_id'],
   }..remove(null);
   final extraStudents = studentIds.isEmpty
       ? const <Map<String, Object?>>[]
-      : _safeRows(
-          db,
+      : read(
           'SELECT id, institution_id, grade_level, custom_hourly_rate FROM tutoring_classes WHERE id IN (${List.filled(studentIds.length, '?').join(',')})',
-          studentIds.toList(),
+          args: studentIds.toList(),
+          table: 'tutoring_classes',
         );
-  final memberships = q(
+  final memberships = read(
     'SELECT * FROM salary_group_membership_events WHERE institution_id IN ($placeholders)',
+    args: ids,
+    table: 'salary_group_membership_events',
+    optionalIfMissing: true,
   );
   final groupIds = <String>{
     for (final row in q(
@@ -492,11 +514,21 @@ Map<String, Object?> loadScopedSalaryState(
   };
   final groupPlaceholders =
       groupIds.isEmpty ? '' : List.filled(groupIds.length, '?').join(',');
-  final preferences =
-      _safeRows(db, 'SELECT timezone FROM user_preferences LIMIT 1');
+  final preferences = read(
+    'SELECT timezone FROM user_preferences LIMIT 1',
+    table: 'user_preferences',
+  );
   final obligations = withMigrationSeeds(
-    q('SELECT * FROM salary_obligations WHERE institution_id IN ($placeholders)'),
-    _safeRows(db, 'SELECT * FROM rule_migration_state'),
+    read(
+      'SELECT * FROM salary_obligations WHERE institution_id IN ($placeholders)',
+      args: ids,
+      table: 'salary_obligations',
+    ),
+    read(
+      'SELECT * FROM rule_migration_state',
+      table: 'rule_migration_state',
+      optionalIfMissing: true,
+    ),
   );
   final obligationIds = {for (final row in obligations) row['id']};
   return {
@@ -515,32 +547,66 @@ Map<String, Object?> loadScopedSalaryState(
     'events': q(
       'SELECT * FROM institution_rule_effective_events WHERE institution_id IN ($placeholders)',
     ),
-    'fieldValues': _scopedFieldValues(db, institutionIds, studentIds, sessions),
+    'fieldValues': strict
+        ? _requiredScopedFieldValues(db, institutionIds, studentIds, sessions)
+        : _scopedFieldValues(db, institutionIds, studentIds, sessions),
     'obligations': obligations,
     'groupRevisions': groupIds.isEmpty
         ? const <Map<String, Object?>>[]
-        : _safeRows(
-            db,
+        : read(
             'SELECT * FROM salary_group_rule_revisions WHERE group_id IN ($groupPlaceholders)',
-            groupIds.toList(),
+            args: groupIds.toList(),
+            table: 'salary_group_rule_revisions',
+            optionalIfMissing: true,
           ),
     'groupEvents': groupIds.isEmpty
         ? const <Map<String, Object?>>[]
-        : _safeRows(
-            db,
+        : read(
             'SELECT * FROM salary_group_rule_effective_events WHERE group_id IN ($groupPlaceholders)',
-            groupIds.toList(),
+            args: groupIds.toList(),
+            table: 'salary_group_rule_effective_events',
+            optionalIfMissing: true,
           ),
     'memberships': memberships,
     'obligationEvents': obligationIds.isEmpty
         ? const <Map<String, Object?>>[]
-        : _safeRows(
-            db,
+        : read(
             'SELECT * FROM salary_obligation_events WHERE obligation_id IN (${List.filled(obligationIds.length, '?').join(',')})',
-            obligationIds.toList(),
+            args: obligationIds.toList(),
+            table: 'salary_obligation_events',
           ),
-    'migrationStates': _safeRows(db, 'SELECT * FROM rule_migration_state'),
+    'migrationStates': read(
+      'SELECT * FROM rule_migration_state',
+      table: 'rule_migration_state',
+      optionalIfMissing: true,
+    ),
   };
+}
+
+List<Map<String, Object?>> excludeLegacyFrozenSessions(
+  Database db,
+  List<Map<String, Object?>> sessions,
+) {
+  try {
+    if (!salaryTableExists(db, 'salary_records')) return sessions;
+    final hasFrozen = db
+        .select('PRAGMA table_info(salary_records)')
+        .any((column) => column['name'] == 'legacy_frozen');
+    if (!hasFrozen) return sessions;
+    final frozen = {
+      for (final row in db.select(
+        'SELECT session_id FROM salary_records WHERE IFNULL(legacy_frozen, 0) = 1',
+      ))
+        if (row['session_id'] is String) row['session_id'] as String,
+    };
+    if (frozen.isEmpty) return sessions;
+    return [
+      for (final row in sessions)
+        if (!frozen.contains(row['id'])) row,
+    ];
+  } on SqliteException catch (error) {
+    throw SalaryReadException('required-query-failed', error);
+  }
 }
 
 SalaryState mergeSalaryStates(Iterable<SalaryState> parts) {
@@ -815,12 +881,16 @@ Map<String, Object?> _identityPayload(
               'SELECT id, institution_id, grade_level, custom_hourly_rate FROM tutoring_classes WHERE institution_id IN (${List.filled(institutionIds.length, '?').join(',')})',
               institutionIds.toList(),
             ))
-        _pick(row, const [
-          'id',
-          'institution_id',
-          'grade_level',
-          'custom_hourly_rate'
-        ]),
+        {
+          ..._pick(row, const [
+            'id',
+            'institution_id',
+            'grade_level',
+          ]),
+          'custom_hourly_rate': row['custom_hourly_rate'] == null
+              ? null
+              : '${row['custom_hourly_rate']}',
+        },
     ],
     'revisions': [
       for (final row in institutionIds.isEmpty
@@ -1043,6 +1113,65 @@ List<Map<String, Object?>> _scopedFieldValues(
     for (final row in rows)
       if (_fieldInScope(row, institutionIds, studentIds, sessions)) row,
   ];
+}
+
+List<Map<String, Object?>> _requiredScopedFieldValues(
+  Database db,
+  Set<String> institutionIds,
+  Set<Object?> studentIds,
+  List<Map<String, Object?>> sessions,
+) {
+  final rows = requiredSalaryRows(
+    db,
+    'SELECT owner_type, owner_id, definition_id, value FROM custom_field_values',
+    requiredTable: 'custom_field_values',
+  );
+  if (institutionIds.isEmpty) return rows;
+  return [
+    for (final row in rows)
+      if (_fieldInScope(row, institutionIds, studentIds, sessions)) row,
+  ];
+}
+
+class SalaryReadException implements Exception {
+  SalaryReadException(this.reason, [this.cause]);
+  final String reason;
+  final Object? cause;
+  @override
+  String toString() => 'SalaryReadException($reason)';
+}
+
+bool salaryTableExists(Database db, String name) {
+  try {
+    return db
+        .select(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+          [name],
+        )
+        .isNotEmpty;
+  } on SqliteException {
+    return false;
+  }
+}
+
+List<Map<String, Object?>> requiredSalaryRows(
+  Database db,
+  String sql, {
+  List<Object?> args = const [],
+  String? requiredTable,
+  bool optionalIfMissing = false,
+}) {
+  if (requiredTable != null && !salaryTableExists(db, requiredTable)) {
+    if (optionalIfMissing) return const [];
+    throw SalaryReadException('missing-table:$requiredTable');
+  }
+  try {
+    return [
+      for (final row in db.select(sql, args)) Map<String, Object?>.from(row),
+    ];
+  } on SqliteException catch (error) {
+    throw SalaryReadException('required-query-failed', error);
+  }
 }
 
 List<Map<String, Object?>> _safeRows(

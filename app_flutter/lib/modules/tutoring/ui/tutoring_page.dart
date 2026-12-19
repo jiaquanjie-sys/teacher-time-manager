@@ -146,7 +146,9 @@ class _TutoringPageState extends State<TutoringPage> {
       );
       if (!payroll.ledgerReady(widget.database)) {
         unawaited(payroll.ensureBaseline(widget.database).then((_) {
-          if (mounted) unawaited(_reload());
+          if (mounted && payroll.ledgerReady(widget.database)) {
+            unawaited(_reload());
+          }
         }));
       }
       if (!mounted) return;
@@ -921,9 +923,10 @@ class _StudentSidebarState extends State<_StudentSidebar> {
   }
 
   String _institutionGroupKey(TutoringClass student) {
-    return hasCustomHourlyRate(student.customHourlyRate)
-        ? customInstitutionKey
-        : (student.institutionId ?? defaultInstitutionId);
+    return studentSidebarInstitutionKey(
+      institutionId: student.institutionId,
+      customHourlyRate: student.customHourlyRate,
+    );
   }
 
   String _gradeGroupKey(String institutionKey, String gradeLevel) {
@@ -1344,11 +1347,12 @@ class _SelectedStudentCard extends StatelessWidget {
             if (student!.subject.isNotEmpty) student!.subject,
             grade,
             rate,
-            if (!hasCustomHourlyRate(student!.customHourlyRate))
-              institutionById(institutions)[
-                          student!.institutionId ?? defaultInstitutionId]
-                      ?.name ??
-                  '',
+            institutionById(institutions)[student!.institutionId ??
+                        (hasCustomHourlyRate(student!.customHourlyRate)
+                            ? ''
+                            : defaultInstitutionId)]
+                    ?.name ??
+                '',
           ].where((item) => item.isNotEmpty).join(' · '),
         ),
       ),
@@ -2007,7 +2011,6 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
   late final TextEditingController _subject;
   late final TextEditingController _customRate;
   late String _institutionId;
-  var _newCustomInstitutionId = '';
   late String _gradeLevel;
   var _pricingMode = 'grade';
   late StudentProfileValues _profile;
@@ -2022,7 +2025,9 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
     _customRate = TextEditingController(
       text: existing?.customHourlyRate?.toString() ?? '',
     );
-    _institutionId = existing?.institutionId ?? _preferredInstitutionId(widget.institutions);
+    _institutionId = existing == null
+        ? _preferredInstitutionId(widget.institutions)
+        : (existing.institutionId?.trim() ?? '');
     _gradeLevel = existing?.gradeLevel ?? 'senior_1';
     _pricingMode =
         hasCustomHourlyRate(existing?.customHourlyRate) ? 'custom' : 'grade';
@@ -2097,6 +2102,13 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                 ],
                 onChanged: (value) => setState(() {
                   _pricingMode = value ?? 'grade';
+                  if (_pricingMode == 'grade' &&
+                      (_institutionId.trim().isEmpty ||
+                          !widget.institutions
+                              .any((item) => item.id == _institutionId))) {
+                    _institutionId =
+                        _preferredInstitutionId(widget.institutions);
+                  }
                   _rebuildFields();
                 }),
               ),
@@ -2107,16 +2119,32 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   child: Text(newStudentNeedsRulesInstitutionMessage),
                 ),
               ],
-              if (_pricingMode == 'grade' && widget.institutions.isNotEmpty) ...[
+              if (widget.institutions.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: widget.institutions
                           .any((item) => item.id == _institutionId)
                       ? _institutionId
-                      : _preferredInstitutionId(widget.institutions),
-                  decoration: const InputDecoration(
-                      labelText: '机构', border: OutlineInputBorder()),
+                      : (_pricingMode == 'custom'
+                          ? (_institutionId.trim().isEmpty
+                              ? ''
+                              : _institutionId)
+                          : _preferredInstitutionId(widget.institutions)),
+                  decoration: InputDecoration(
+                      labelText:
+                          _pricingMode == 'custom' ? '机构（可选）' : '机构',
+                      border: const OutlineInputBorder()),
                   items: [
+                    if (_pricingMode == 'custom')
+                      const DropdownMenuItem(
+                          value: '', child: Text('不选择机构')),
+                    if (_institutionId.trim().isNotEmpty &&
+                        !widget.institutions
+                            .any((item) => item.id == _institutionId))
+                      DropdownMenuItem(
+                        value: _institutionId,
+                        child: Text(_institutionId),
+                      ),
                     for (final item in widget.institutions)
                       DropdownMenuItem(
                         value: item.id,
@@ -2125,7 +2153,10 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   ],
                   onChanged: (value) {
                     setState(() {
-                      _institutionId = value ?? _preferredInstitutionId(widget.institutions);
+                      _institutionId = _pricingMode == 'custom'
+                          ? (value ?? '')
+                          : (value ??
+                              _preferredInstitutionId(widget.institutions));
                       final options = gradeOptionsForInstitution(
                           _institutionId, widget.institutions);
                       if (options.isNotEmpty &&
@@ -2136,7 +2167,7 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                     });
                   },
                 ),
-                if (_pricingMode == 'grade') const SizedBox(height: 8),
+                const SizedBox(height: 8),
               ],
               if (_pricingMode == 'grade') ...[
                 DropdownButtonFormField<String>(
@@ -2162,57 +2193,47 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                       setState(() => _gradeLevel = value ?? _gradeLevel),
                 ),
               ] else ...[
-                const SizedBox(height: 8),
                 TextField(
                   controller: _customRate,
                   decoration: const InputDecoration(
                     labelText: '自定义单价（元/时）',
                     border: OutlineInputBorder(),
-                    helperText: '可以不选机构。留空、非数字、负数都不能保存。',
+                    helperText: '可保留机构，也可不选机构。留空、非数字、负数都不能保存。',
                   ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                 ),
-                if (widget.existing == null && widget.institutions.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: widget.institutions
-                            .any((item) => item.id == _newCustomInstitutionId)
-                        ? _newCustomInstitutionId
-                        : '',
-                    decoration: const InputDecoration(
-                      labelText: '机构（可选）',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem(value: '', child: Text('不选择机构')),
-                      for (final item in widget.institutions)
-                        DropdownMenuItem(
-                          value: item.id,
-                          child: Text(formatInstitutionLabel(item)),
-                        ),
-                    ],
-                    onChanged: (value) => setState(
-                      () => _newCustomInstitutionId = value ?? '',
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: gradeLevelLabels.containsKey(_gradeLevel)
-                      ? _gradeLevel
-                      : 'senior_1',
-                  decoration: const InputDecoration(
-                      labelText: '年级档位', border: OutlineInputBorder()),
-                  items: [
-                    for (final entry in gradeLevelLabels.entries)
-                      DropdownMenuItem(
-                          value: entry.key, child: Text(entry.value)),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _gradeLevel = value ?? 'senior_1'),
-                ),
+                Builder(builder: (context) {
+                  final customGradeOptions = gradeOptionsKeepingCurrent(
+                    options: gradeOptionsForCustomPricing(
+                        _institutionId, widget.institutions),
+                    currentGrade: _gradeLevel,
+                    currentLabel: resolveClassGradeLabel(
+                      _gradeLevel,
+                      _institutionId.trim().isEmpty ? null : _institutionId,
+                      widget.institutions,
+                    ),
+                  );
+                  return DropdownButtonFormField<String>(
+                    value: customGradeOptions
+                            .any((item) => item.value == _gradeLevel)
+                        ? _gradeLevel
+                        : (customGradeOptions.isEmpty
+                            ? _gradeLevel
+                            : customGradeOptions.first.value),
+                    decoration: const InputDecoration(
+                        labelText: '年级档位', border: OutlineInputBorder()),
+                    items: [
+                      for (final item in customGradeOptions)
+                        DropdownMenuItem(
+                            value: item.value, child: Text(item.label)),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _gradeLevel = value ?? _gradeLevel),
+                  );
+                }),
               ],
               const SizedBox(height: 12),
               StudentProfileFields(
@@ -2258,11 +2279,8 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
             }
             final String? institutionId;
             if (_pricingMode == 'custom') {
-              // 编辑时不传机构，服务层保留原来的空归属或已有机构。
-              institutionId = widget.existing != null ||
-                      _newCustomInstitutionId.trim().isEmpty
-                  ? null
-                  : _newCustomInstitutionId.trim();
+              // 自定义时薪可保留所选机构；空字符串表示明确不选机构。
+              institutionId = _institutionId.trim();
             } else {
               institutionId =
                   _institutionId.trim().isEmpty ? null : _institutionId.trim();
@@ -2285,6 +2303,17 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
       ],
     );
   }
+}
+
+@visibleForTesting
+Widget buildStudentFormDialogForTest({
+  required List<SalaryInstitution> institutions,
+  TutoringClass? existing,
+}) {
+  return _StudentFormDialog(
+    institutions: institutions,
+    existing: existing,
+  );
 }
 
 class _ScheduleFormResult {
@@ -2557,17 +2586,12 @@ class _QuickLessonDialogState extends State<_QuickLessonDialog> {
     final end = addMinutesToHhmm(_start, _durationMinutes);
     final institutionGrades =
         gradeOptionsForInstitution(_institutionId, widget.institutions);
-    final grades = institutionGrades.isNotEmpty
-        ? institutionGrades
-        : [
-            for (final entry in gradeLevelLabels.entries)
-              (
-                value: entry.key,
-                label: entry.value,
-                hourlyRate: 0.0,
-                trialRate: 0.0,
-              ),
-          ];
+    final grades = gradeOptionsKeepingCurrent(
+      options: institutionGrades.isNotEmpty
+          ? institutionGrades
+          : defaultSystemGradeOptions(),
+      currentGrade: _gradeLevel,
+    );
     final presetInstitutionId = _mode == 'existing'
         ? widget.students
             .where((item) => item.id == _existingClassId)

@@ -14,6 +14,7 @@ import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/models/agenda.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/payroll_incremental.dart';
 import 'package:teacher_time_manager/domain/salary_framework/payroll_scope.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
@@ -725,6 +726,135 @@ void main() {
     final merged = mergeSalaryStates([part, part]);
     expect(merged.redemptions.length, 1);
     expect(merged.redemptions.single['totalFen'], 18000);
+  });
+
+  test(
+      'repeating requestLedger on unchanged input does not leave the ledger dirty',
+      () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.completeLesson();
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    expect(coord.ledgerReady(env.db), isTrue);
+    expect(readPayrollState(env.db).dirty, isFalse);
+    final writes = env.count('salary_ledger_entries');
+    coord.engineCalls = 0;
+    for (var i = 0; i < 100; i++) {
+      coord.requestLedger(env.db);
+    }
+    await Future<void>.delayed(Duration.zero);
+    await coord.waitIdle();
+    await coord.ensureBaseline(env.db);
+    expect(readPayrollState(env.db).dirty, isFalse);
+    expect(coord.ledgerReady(env.db), isTrue);
+    expect(env.count('salary_ledger_entries'), writes);
+    expect(coord.engineCalls, 0);
+  });
+
+  test('cache hit after a redundant ledger request still becomes ready',
+      () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.completeLesson();
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    coord.requestLedger(env.db);
+    await Future<void>.delayed(Duration.zero);
+    await coord.ensureBaseline(env.db);
+    expect(coord.ledgerReady(env.db), isTrue);
+    expect(readPayrollState(env.db).dirty, isFalse);
+  });
+
+  test('a non-primary skip is not reported as a completed local write',
+      () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.completeLesson();
+    env.db.execute('UPDATE sync_meta SET payroll_primary = 0 WHERE id = 1');
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    expect(env.count('salary_ledger_entries'), 0);
+    expect(coord.writtenStamp, isNull);
+    expect(readPayrollState(env.db).dirty, isTrue);
+  });
+
+  test('readonly skip is not reported as a completed local write', () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.completeLesson();
+    ClientPayroll.bind(env.db);
+    env.db.execute('PRAGMA query_only = ON');
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    env.db.execute('PRAGMA query_only = OFF');
+    expect(env.count('salary_ledger_entries'), 0);
+    expect(coord.writtenStamp, isNull);
+    expect(readPayrollState(env.db).dirty, isTrue);
+  });
+
+  test('stale applying flag is recovered without suppressing later input',
+      () async {
+    final env = await _openRulesEnv(fileDb: true);
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.completeLesson();
+    ClientPayroll.bind(env.db);
+    await SalaryComputeCoordinator.of(env.db).ensureBaseline(env.db);
+    env.db.execute('UPDATE salary_payroll_state SET applying = 1 WHERE id = 1');
+    recoverPayrollApplying(env.db);
+    expect(
+      env.db
+          .select('SELECT applying FROM salary_payroll_state WHERE id = 1')
+          .first['applying'],
+      0,
+    );
+    env.seedPendingLesson(
+      scheduledAt: '2026-11-21T04:00:00.000Z',
+      name: '恢复后学生',
+    );
+    env.completeLesson();
+    expect(payrollHasPendingChanges(env.db), isTrue);
+    await SalaryComputeCoordinator.of(env.db).ensureBaseline(env.db);
+    expect(SalaryComputeCoordinator.of(env.db).ledgerReady(env.db), isTrue);
+  });
+
+  test('unready ledger refresh stops when baseline makes no progress', () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.completeLesson();
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    expect(coord.ledgerReady(env.db), isTrue);
+    var reloads = 0;
+    Future<void> reload() async {
+      reloads++;
+      if (reloads > 8) {
+        fail('page refresh looped without ledger progress');
+      }
+      if (!coord.ledgerReady(env.db)) {
+        coord.requestLedger(env.db);
+      }
+      await Future<void>.delayed(Duration.zero);
+      if (!coord.ledgerReady(env.db)) {
+        await coord.ensureBaseline(env.db);
+        await reload();
+      }
+    }
+
+    coord.requestLedger(env.db);
+    await reload().timeout(const Duration(seconds: 5));
+    expect(reloads, lessThanOrEqualTo(3));
+    expect(coord.ledgerReady(env.db), isTrue);
   });
 }
 

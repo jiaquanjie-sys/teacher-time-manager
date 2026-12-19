@@ -1356,15 +1356,21 @@ class _TutoringQuickFormState extends State<_TutoringQuickForm> {
   Widget _gradeDropdown(QuickPalette palette) {
     final grades = gradeOptionsForInstitution(_institutionId, _institutions);
     if (grades.isEmpty) {
+      final fallback = gradeOptionsKeepingCurrent(
+        options: defaultSystemGradeOptions(),
+        currentGrade: _gradeLevel,
+      );
       return DropdownButtonFormField<String>(
         isExpanded: true,
         isDense: true,
-        value: gradeLevelLabels.containsKey(_gradeLevel) ? _gradeLevel : 'senior_1',
+        value: fallback.any((item) => item.value == _gradeLevel)
+            ? _gradeLevel
+            : null,
         decoration: const InputDecoration(),
         style: TextStyle(fontSize: 13, color: palette.ink),
         items: [
-          for (final entry in gradeLevelLabels.entries)
-            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          for (final item in fallback)
+            DropdownMenuItem(value: item.value, child: Text(item.label)),
         ],
         onChanged: (value) => setState(() => _gradeLevel = value ?? _gradeLevel),
       );

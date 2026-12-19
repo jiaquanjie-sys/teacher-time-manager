@@ -58,6 +58,246 @@ int salaryFenOf(Object? value) {
   return r.toCents().toInt();
 }
 
+/// 规则包正文已经读取学生自定义时薪时，账本不再改写引擎结果。
+bool salaryPackageHonorsCustomHourlyRate(String packageText) =>
+    packageText.contains('customHourlyRate');
+
+/// 期间公式直接使用课次明细金额时，课次改价会自动进入期间结果。
+bool salaryPeriodUsesSessionLineAmounts(String packageText) =>
+    packageText.contains('item.lines');
+
+Rational? salaryCustomHourlyRateOf(Object? raw) {
+  final rate = salaryDecimal(raw);
+  if (rate == null || rate.isNegative) return null;
+  return rate;
+}
+
+Map<String, Object?> salaryParamsWithDefaults(String packageText, Object? snapshot) {
+  final parsed = parseJson(packageText);
+  final defaults = <String, Object?>{};
+  if (parsed is Map && parsed['parameters'] is List) {
+    for (final item in parsed['parameters'] as List) {
+      if (item is Map && item['key'] is String && item.containsKey('default')) {
+        defaults[item['key'] as String] = item['default'];
+      }
+    }
+  }
+  if (snapshot is Map) {
+    return {
+      ...defaults,
+      for (final e in snapshot.entries) e.key as String: e.value,
+    };
+  }
+  return defaults;
+}
+
+Rational? salaryGradeBaseHourly(Object? params, String? gradeKey) {
+  if (params is! Map || gradeKey == null || gradeKey.isEmpty) return null;
+  final grades = params['grades'];
+  if (grades is! Map) return null;
+  final row = grades[gradeKey];
+  if (row is! Map) return null;
+  return salaryDecimal(row['hourly'] ?? row['baseHourly']);
+}
+
+int salaryRatioFen(int customNormalFen, int originalNoShowFen, int originalNormalFen) {
+  if (originalNormalFen == 0) return originalNoShowFen;
+  final numerator = BigInt.from(customNormalFen) * BigInt.from(originalNoShowFen);
+  final denominator = BigInt.from(originalNormalFen);
+  var quotient = numerator ~/ denominator;
+  final remainder = numerator.remainder(denominator).abs();
+  if (remainder * BigInt.two >= denominator.abs()) {
+    quotient += numerator.isNegative ? -BigInt.one : BigInt.one;
+  }
+  return quotient.toInt();
+}
+
+String salaryFenText(int fen) =>
+    Rational(BigInt.from(fen), BigInt.from(100)).toFixed(2);
+
+int salaryCustomRegularFen({
+  required Rational customRate,
+  required int minutes,
+  required int packageFen,
+  Rational? gradeHourly,
+}) {
+  final hours = Rational.fromInt(minutes) / Rational.fromInt(60);
+  final customFen = (customRate * hours).toCents().toInt();
+  if (gradeHourly == null) return customFen;
+  final gradeFen = (gradeHourly * hours).toCents().toInt();
+  return customFen + (packageFen - gradeFen);
+}
+
+int salaryCustomTrialFen(Rational customRate) =>
+    (customRate / Rational.fromInt(3)).toCents().toInt();
+
+void salaryRewriteSessionAmounts(Map<String, Object?> session) {
+  final lines = (session['lines'] as List).cast<Map<String, Object?>>();
+  session['totalFen'] =
+      lines.fold<int>(0, (sum, line) => sum + (line['amountFen'] as int));
+  session['outputHash'] = digestOf({
+    'customHourlyPriority': true,
+    'previous': session['outputHash'],
+    'lines': [
+      for (final line in lines) [line['lineId'], line['amountFen']]
+    ],
+  });
+}
+
+void salarySetLineFen(Map<String, Object?> line, int fen) {
+  line['amountFen'] = fen;
+  line['amount'] = salaryFenText(fen);
+}
+
+int? _salaryLessonMinutes(_Lesson lesson) =>
+    lesson.minutes != null && lesson.minutes! >= 0 ? lesson.minutes : null;
+
+Map<String, Object?>? _salaryAttendingLessonResult({
+  required SalaryEngine engine,
+  required _Package pkg,
+  required Map<String, Object?> input,
+  required String lessonId,
+}) {
+  final attending = engine({
+    'op': 'sessions',
+    'package': pkg.text,
+    'params': pkg.params,
+    'input': {
+      ...input,
+      'lessons': [
+        for (final lesson in (input['lessons'] as List).cast<Map<String, Object?>>())
+          lesson['id'] == lessonId ? {...lesson, 'noShow': false} : lesson
+      ],
+    },
+  });
+  if (attending['ok'] != true) return null;
+  for (final out in ((attending['result'] as Map)['lessons'] as List)
+      .cast<Map<String, Object?>>()) {
+    if (out['lessonId'] == lessonId) return out;
+  }
+  return null;
+}
+
+void _applyCustomHourlySessionOverrides({
+  required List<_Lesson> priced,
+  required Map<String, Map<String, Object?>> sessions,
+  required Map<Object?, SalaryRow> students,
+  required _Package pkg,
+  required Map<String, Object?> input,
+  required SalaryEngine engine,
+  required Map<String, Map<String, int>> engineLineFen,
+}) {
+  if (salaryPackageHonorsCustomHourlyRate(pkg.text)) return;
+  for (final lesson in priced) {
+    final session = sessions[lesson.id];
+    if (session == null) continue;
+    engineLineFen[lesson.id] = {
+      for (final line in (session['lines'] as List).cast<Map<String, Object?>>())
+        line['lineId'] as String: line['amountFen'] as int
+    };
+    if (lesson.kind == 'conversion_reward') continue;
+    final custom = salaryCustomHourlyRateOf(
+        students[lesson.studentId]?['custom_hourly_rate']);
+    if (custom == null) continue;
+    final minutes = _salaryLessonMinutes(lesson);
+    if (minutes == null) continue;
+    final lines = (session['lines'] as List).cast<Map<String, Object?>>();
+    if (lines.isEmpty) continue;
+    final gradeHourly = salaryGradeBaseHourly(
+        salaryParamsWithDefaults(pkg.text, pkg.params), lesson.gradeKey);
+    int customNormalFen() {
+      if (lesson.kind == 'trial') return salaryCustomTrialFen(custom);
+      final packageFen = engineLineFen[lesson.id]!.values.fold<int>(0, (a, b) => a + b);
+      return salaryCustomRegularFen(
+        customRate: custom,
+        minutes: minutes,
+        packageFen: packageFen,
+        gradeHourly: gradeHourly,
+      );
+    }
+
+    if (!lesson.noShow) {
+      final targetId = lesson.kind == 'trial' ? 'trial' : 'regular';
+      final line = lines.cast<Map<String, Object?>?>().firstWhere(
+          (item) => item?['lineId'] == targetId,
+          orElse: () => lines.length == 1 ? lines.first : null);
+      if (line == null) continue;
+      salarySetLineFen(line, customNormalFen());
+      salaryRewriteSessionAmounts(session);
+      continue;
+    }
+
+    final attending = _salaryAttendingLessonResult(
+        engine: engine, pkg: pkg, input: input, lessonId: lesson.id);
+    if (attending == null) continue;
+    final originalNormalFen = _int(attending['totalFen']) ?? 0;
+    final originalNoShowFen = session['totalFen'] as int;
+    final attendingFen = lesson.kind == 'trial'
+        ? salaryCustomTrialFen(custom)
+        : salaryCustomRegularFen(
+            customRate: custom,
+            minutes: minutes,
+            packageFen: originalNormalFen,
+            gradeHourly: gradeHourly,
+          );
+    final noShowFen =
+        salaryRatioFen(attendingFen, originalNoShowFen, originalNormalFen);
+    salarySetLineFen(lines.first, noShowFen);
+    salaryRewriteSessionAmounts(session);
+  }
+}
+
+void _applyCustomHourlyPeriodOverrides({
+  required _Package pkg,
+  required List<_Lesson> members,
+  required Map<String, Map<String, Object?>> sessions,
+  required Map<Object?, SalaryRow> students,
+  required Map<String, Map<String, int>> engineLineFen,
+  required Map<String, Object?> periodRow,
+}) {
+  if (salaryPackageHonorsCustomHourlyRate(pkg.text) ||
+      salaryPeriodUsesSessionLineAmounts(pkg.text)) {
+    return;
+  }
+  var delta = 0;
+  for (final lesson in members) {
+    if (salaryCustomHourlyRateOf(
+            students[lesson.studentId]?['custom_hourly_rate']) ==
+        null) {
+      continue;
+    }
+    final session = sessions[lesson.id];
+    final original = engineLineFen[lesson.id];
+    if (session == null || original == null) continue;
+    for (final line in (session['lines'] as List).cast<Map<String, Object?>>()) {
+      if (line['replaced'] != true) continue;
+      final lineId = line['lineId'] as String;
+      delta += (line['amountFen'] as int) - (original[lineId] ?? line['amountFen'] as int);
+    }
+  }
+  if (delta == 0) return;
+  final lines = (periodRow['lines'] as List).cast<Map<String, Object?>>();
+  final replaceLines = [
+    for (final line in lines)
+      if (line['mode'] == 'replace') line
+  ];
+  if (replaceLines.isEmpty) return;
+  final target = replaceLines.length == 1
+      ? replaceLines.first
+      : replaceLines.reduce((a, b) =>
+          (a['amountFen'] as int).abs() >= (b['amountFen'] as int).abs() ? a : b);
+  target['amountFen'] = (target['amountFen'] as int) + delta;
+  periodRow['totalFen'] =
+      lines.fold<int>(0, (sum, line) => sum + (line['amountFen'] as int));
+  periodRow['outputHash'] = digestOf({
+    'customHourlyPriority': true,
+    'previous': periodRow['outputHash'],
+    'lines': [
+      for (final line in lines) [line['lineId'], line['amountFen']]
+    ],
+  });
+}
+
 // ------------------------------------------------------------------ 时间与计价键
 
 String? normalizeSalaryUtc(Object? text) {
@@ -639,6 +879,7 @@ SalaryState computeSalaryState(Map<String, Object?> state,
     groups.putIfAbsent(r.revision!['id'] as String, () => []).add(l);
   }
   final sessions = <String, Map<String, Object?>>{};
+  final engineLineFen = <String, Map<String, int>>{};
   for (final revisionId in groups.keys.toList()..sort()) {
     final priced = groups[revisionId]!;
     final revision = priced.first.revision!;
@@ -714,6 +955,15 @@ SalaryState computeSalaryState(Map<String, Object?> state,
         'outputHash': out['outputHash'],
       };
     }
+    _applyCustomHourlySessionOverrides(
+      priced: priced,
+      sessions: sessions,
+      students: students,
+      pkg: pkg,
+      input: input,
+      engine: engine,
+      engineLineFen: engineLineFen,
+    );
   }
 
   // 期间阶段：期间使用期初生效的修订；修订在期间中途生效时，本期间沿用期初修订。
@@ -972,6 +1222,14 @@ SalaryState computeSalaryState(Map<String, Object?> state,
       'calculationHash': out['calculationHash'],
       'outputHash': out['outputHash'],
     });
+    _applyCustomHourlyPeriodOverrides(
+      pkg: pkg,
+      members: members,
+      sessions: sessions,
+      students: students,
+      engineLineFen: engineLineFen,
+      periodRow: periods.last,
+    );
   }
 
   // 每条组级明细只有一个归属方（D32）：期间与组级期间重叠、期初属于该计薪组的机构，

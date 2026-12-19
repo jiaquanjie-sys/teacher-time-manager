@@ -113,9 +113,15 @@ class TutoringService {
           : RulesInstitutionService.requireForNewStudent(repo, institutionId);
     } else {
       final requested = institutionId?.trim();
-      resolvedInstitution = (requested == null || requested.isEmpty)
-          ? previous.institutionId
-          : requested;
+      // 未传机构时保留原归属。自定义时薪学生显式传空字符串，表示改为不选机构。
+      final explicitUnassign = institutionId != null &&
+          (requested == null || requested.isEmpty) &&
+          hasCustomHourlyRate(rate);
+      resolvedInstitution = explicitUnassign
+          ? null
+          : ((requested == null || requested.isEmpty)
+              ? previous.institutionId
+              : requested);
       if (resolvedInstitution != null &&
           resolvedInstitution.isNotEmpty &&
           resolvedInstitution != previous.institutionId) {

@@ -273,6 +273,30 @@ void setPayrollApplying(Database db, bool applying) {
   );
 }
 
+/// 崩溃后可能留下 applying=1，会抑制后续输入跟踪。启动时恢复，不直接清 dirty。
+void recoverPayrollApplying(Database db) {
+  if (payrollDatabaseReadonly(db)) return;
+  try {
+    final tables = db.select(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='salary_payroll_state'");
+    if (tables.isEmpty) return;
+    final columns = {
+      for (final row in db.select('PRAGMA table_info(salary_payroll_state)'))
+        row['name'] as String,
+    };
+    if (!columns.contains('applying')) return;
+    final rows =
+        db.select('SELECT applying FROM salary_payroll_state WHERE id = 1');
+    if (rows.isEmpty || (rows.first['applying'] as int? ?? 0) == 0) return;
+    db.execute(
+      "UPDATE salary_payroll_state SET applying = 0, dirty = 1, updated_at = ? WHERE id = 1",
+      [DateTime.now().toUtc().toIso8601String()],
+    );
+  } on SqliteException {
+    return;
+  }
+}
+
 void markPayrollChangesApplied(Database db, int capturedSeq) {
   if (payrollDatabaseReadonly(db)) return;
   ensurePayrollIncrementalSchema(db);

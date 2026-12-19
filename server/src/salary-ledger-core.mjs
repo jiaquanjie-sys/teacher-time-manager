@@ -64,6 +64,144 @@ export function fenOf(value) {
   return Number(negative ? -fen : fen);
 }
 
+const fenText = fen => {
+  const sign = fen < 0 ? '-' : '';
+  const abs = Math.abs(fen);
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+};
+const packageHonorsCustomHourlyRate = text => String(text).includes('customHourlyRate');
+const periodUsesSessionLineAmounts = text => String(text).includes('item.lines');
+const customHourlyRateOf = raw => {
+  const rate = decimal(raw);
+  if (rate === null) return null;
+  const text = decimalText(rate);
+  return text.startsWith('-') ? null : rate;
+};
+function decimalParts(text) {
+  const negative = text.startsWith('-');
+  const [whole, fraction = ''] = (negative ? text.slice(1) : text).split('.');
+  return {negative, digits: BigInt(`${whole}${fraction}` || '0'), scale: fraction.length};
+}
+function fenOfRateTimes(rate, minutes, divisor) {
+  const text = decimalText(rate);
+  if (!decimalPattern.test(text)) throw new Error(`金额 ${text} 不是十进制数`);
+  const {negative, digits, scale} = decimalParts(text);
+  const numerator = digits * BigInt(minutes) * 100n;
+  const denominator = 10n ** BigInt(scale) * BigInt(divisor);
+  let quotient = numerator / denominator;
+  const remainder = numerator % denominator;
+  if (remainder * 2n >= denominator) quotient += 1n;
+  return Number(negative ? -quotient : quotient);
+}
+function paramsWithDefaults(packageText, snapshot) {
+  const parsed = JSON.parse(packageText);
+  const defaults = {};
+  for (const item of parsed.parameters ?? []) {
+    if (item?.key && Object.hasOwn(item, 'default')) defaults[item.key] = item.default;
+  }
+  return snapshot && typeof snapshot === 'object' ? {...defaults, ...snapshot} : defaults;
+}
+function gradeBaseHourly(params, gradeKey) {
+  const row = params?.grades?.[gradeKey];
+  if (!row || typeof row !== 'object') return null;
+  return decimal(row.hourly ?? row.baseHourly);
+}
+function ratioFen(customNormalFen, originalNoShowFen, originalNormalFen) {
+  if (originalNormalFen === 0) return originalNoShowFen;
+  const numerator = BigInt(customNormalFen) * BigInt(originalNoShowFen);
+  const denominator = BigInt(originalNormalFen);
+  let quotient = numerator / denominator;
+  const remainder = numerator % denominator;
+  const absDen = denominator < 0n ? -denominator : denominator;
+  const absRem = remainder < 0n ? -remainder : remainder;
+  if (absRem * 2n >= absDen) quotient += numerator < 0n ? -1n : 1n;
+  return Number(quotient);
+}
+function customRegularFen(customRate, minutes, packageFen, gradeHourly) {
+  const customFen = fenOfRateTimes(customRate, minutes, 60);
+  if (gradeHourly === null) return customFen;
+  return customFen + (packageFen - fenOfRateTimes(gradeHourly, minutes, 60));
+}
+const customTrialFen = customRate => fenOfRateTimes(customRate, 1, 3);
+function rewriteSessionAmounts(session) {
+  session.totalFen = session.lines.reduce((sum, line) => sum + line.amountFen, 0);
+  session.outputHash = digestOf({
+    customHourlyPriority: true,
+    previous: session.outputHash,
+    lines: session.lines.map(line => [line.lineId, line.amountFen]),
+  });
+}
+function setLineFen(line, fen) {
+  line.amountFen = fen;
+  line.amount = fenText(fen);
+}
+function attendingLessonResult(engine, pkg, input, lessonId) {
+  const attending = engine({
+    op: 'sessions', package: pkg.text, params: pkg.params,
+    input: {...input, lessons: input.lessons.map(lesson => lesson.id === lessonId ? {...lesson, noShow: false} : lesson)},
+  });
+  if (!attending.ok) return null;
+  return attending.result.lessons.find(item => item.lessonId === lessonId) ?? null;
+}
+function applyCustomHourlySessionOverrides({priced, sessions, students, pkg, input, engine, engineLineFen}) {
+  if (packageHonorsCustomHourlyRate(pkg.text)) return;
+  for (const lesson of priced) {
+    const session = sessions.get(lesson.id);
+    if (!session) continue;
+    engineLineFen.set(lesson.id, Object.fromEntries(session.lines.map(line => [line.lineId, line.amountFen])));
+    if (lesson.kind === 'conversion_reward') continue;
+    const custom = customHourlyRateOf(students.get(lesson.studentId)?.custom_hourly_rate);
+    if (custom === null || lesson.minutes === null) continue;
+    if (!session.lines.length) continue;
+    const gradeHourly = gradeBaseHourly(paramsWithDefaults(pkg.text, pkg.params), lesson.gradeKey);
+    if (!lesson.noShow) {
+      const targetId = lesson.kind === 'trial' ? 'trial' : 'regular';
+      const line = session.lines.find(item => item.lineId === targetId) ?? (session.lines.length === 1 ? session.lines[0] : null);
+      if (!line) continue;
+      const packageFen = Object.values(engineLineFen.get(lesson.id)).reduce((sum, fen) => sum + fen, 0);
+      setLineFen(line, lesson.kind === 'trial' ? customTrialFen(custom) : customRegularFen(custom, lesson.minutes, packageFen, gradeHourly));
+      rewriteSessionAmounts(session);
+      continue;
+    }
+    const attending = attendingLessonResult(engine, pkg, input, lesson.id);
+    if (!attending) continue;
+    const originalNormalFen = attending.totalFen;
+    const originalNoShowFen = session.totalFen;
+    const attendingFen = lesson.kind === 'trial'
+      ? customTrialFen(custom)
+      : customRegularFen(custom, lesson.minutes, originalNormalFen, gradeHourly);
+    setLineFen(session.lines[0], ratioFen(attendingFen, originalNoShowFen, originalNormalFen));
+    rewriteSessionAmounts(session);
+  }
+}
+function applyCustomHourlyPeriodOverrides({pkg, members, sessions, students, engineLineFen, periodRow}) {
+  if (packageHonorsCustomHourlyRate(pkg.text) || periodUsesSessionLineAmounts(pkg.text)) return;
+  let delta = 0;
+  for (const lesson of members) {
+    if (customHourlyRateOf(students.get(lesson.studentId)?.custom_hourly_rate) === null) continue;
+    const session = sessions.get(lesson.id);
+    const original = engineLineFen.get(lesson.id);
+    if (!session || !original) continue;
+    for (const line of session.lines) {
+      if (line.replaced !== true) continue;
+      delta += line.amountFen - (original[line.lineId] ?? line.amountFen);
+    }
+  }
+  if (delta === 0) return;
+  const replaceLines = periodRow.lines.filter(line => line.mode === 'replace');
+  if (!replaceLines.length) return;
+  const target = replaceLines.length === 1
+    ? replaceLines[0]
+    : replaceLines.reduce((best, line) => Math.abs(line.amountFen) >= Math.abs(best.amountFen) ? line : best);
+  target.amountFen += delta;
+  periodRow.totalFen = periodRow.lines.reduce((sum, line) => sum + line.amountFen, 0);
+  periodRow.outputHash = digestOf({
+    customHourlyPriority: true,
+    previous: periodRow.outputHash,
+    lines: periodRow.lines.map(line => [line.lineId, line.amountFen]),
+  });
+}
+
 // ------------------------------------------------------------------ 时间与计价键
 
 /** UTC 时间统一成毫秒精度的 `…T..:..:...sssZ`；格式不符时为 null。 */
@@ -380,6 +518,7 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
     groups.get(r.revision.id).push(lesson);
   }
   const sessions = new Map();
+  const engineLineFen = new Map();
   for (const [revisionId, priced] of [...groups].sort(([a], [b]) => a < b ? -1 : 1)) {
     const revision = priced[0].revision;
     const pkg = packageOf(revision);
@@ -416,6 +555,7 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
         totalFen: out.totalFen, calculationHash: out.calculationHash, outputHash: out.outputHash,
       });
     }
+    applyCustomHourlySessionOverrides({priced, sessions, students, pkg, input, engine, engineLineFen});
   }
 
   // 期间阶段：期间使用期初生效的修订；修订在期间中途生效时，本期间沿用期初修订（D20、D55）。
@@ -525,6 +665,7 @@ export function computeSalaryState(state, {engine, packageText, asOf = null}) {
         amountFen: l.amountFen, lockOnOrAfter: l.lockOnOrAfter ?? null})),
       totalFen: out.totalFen, calculationHash: out.calculationHash, outputHash: out.outputHash,
     });
+    applyCustomHourlyPeriodOverrides({pkg, members, sessions, students, engineLineFen, periodRow: periods[periods.length - 1]});
   }
 
   // 每条组级明细只有一个归属方（D32）：期间与组级期间重叠、期初属于该计薪组的机构，

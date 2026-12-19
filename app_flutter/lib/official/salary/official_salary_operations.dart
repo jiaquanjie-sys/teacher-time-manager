@@ -330,6 +330,7 @@ class OfficialSalaryOperations implements SalaryOperations {
       }
     }
 
+    var projectionIncomplete = false;
     if (rules != null && pendingRules.isNotEmpty) {
       final projection = rules.projectSalary(
         pendingRules,
@@ -337,13 +338,17 @@ class OfficialSalaryOperations implements SalaryOperations {
         toLocalDateString(start),
         toLocalDateString(end),
       );
-      for (final fen in projection.deltas.values) {
-        projected += fen / 100;
+      projectionIncomplete = !projection.complete;
+      if (projection.complete) {
+        for (final fen in projection.deltas.values) {
+          projected += fen / 100;
+        }
       }
     }
     final notices = [
       ...?rules?.coverageNotices,
       if (unpricedTrials > 0) '待核算 $unpricedTrials 节试听（缺年级、机构或价格）',
+      if (projectionIncomplete) '规则预估尚未完成',
     ];
 
     return MonthSalarySummary(

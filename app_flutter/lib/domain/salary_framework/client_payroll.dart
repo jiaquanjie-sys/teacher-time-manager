@@ -14,9 +14,14 @@ class ClientPayroll {
 
   static void bind(Database db) {
     final coord = SalaryComputeCoordinator.of(db);
+    recoverPayrollApplying(db);
     coord.applyLedger ??= (request, state) {
       final database = request.db;
       if (database == null) return null;
+      if (!_primary(database)) return null;
+      final readOnly =
+          database.select('PRAGMA query_only').first.values.first == 1;
+      if (readOnly) return null;
       applyComputed(
         database,
         state,
@@ -71,18 +76,18 @@ class ClientPayroll {
     final readOnly = db.select('PRAGMA query_only').first.values.first == 1;
     if (readOnly) return 0;
     final today = RulesFramework(db).today;
-    setPayrollApplying(db, true);
-    try {
     final count = inTransaction(db, () {
-      final written = _apply(db, state, today, settleIds.toSet());
-      if (!seal) return written;
-      return written + _seal(db, state, today);
+      setPayrollApplying(db, true);
+      try {
+        final written = _apply(db, state, today, settleIds.toSet());
+        if (!seal) return written;
+        return written + _seal(db, state, today);
+      } finally {
+        setPayrollApplying(db, false);
+      }
     });
     lastApplyCount = count;
     return count;
-    } finally {
-      setPayrollApplying(db, false);
-    }
   }
 
   static int lastApplyCount = 0;

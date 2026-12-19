@@ -300,6 +300,12 @@ String? blockSalaryLabel(AgendaBlock block) {
   final pending = block.meta?.completionStatus == 'pending';
   final display = block.meta?.salaryDisplay;
   if (display == 'missingRules') return '缺规则';
+  if (display == 'blocked') return '资料不完整';
+  if (display == 'frozen') return '规则未生效/已停用';
+  if (display == 'conflict') return '规则冲突';
+  if (display == 'error') return pending ? '预估失败' : '—';
+  if (display == 'timeout') return pending ? '预估超时' : '—';
+  if (display == 'computing') return pending ? '计算中' : '—';
   if (display == 'ledgerPending' || display == 'missing') {
     if (amount != null) return '¥${amount.toStringAsFixed(2)}';
     return pending ? '待核算' : '—';
@@ -308,7 +314,6 @@ String? blockSalaryLabel(AgendaBlock block) {
   final money = '¥${amount.toStringAsFixed(2)}';
   if (display == 'updating') return '$money 更新中';
   if (display == 'stale') return '上次估算 $money';
-  if (display == 'error') return pending ? '预估失败' : money;
   return money;
 }
 

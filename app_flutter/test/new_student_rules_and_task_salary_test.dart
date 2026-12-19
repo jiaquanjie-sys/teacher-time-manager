@@ -152,6 +152,13 @@ void main() {
     expect(custom.institutionId, 'inst-r');
     expect(custom.customHourlyRate, 180);
     expect(
+      studentSidebarInstitutionKey(
+        institutionId: custom.institutionId,
+        customHourlyRate: custom.customHourlyRate,
+      ),
+      'inst-r',
+    );
+    expect(
       () => students.upsertStudent(
         name: '旧机构',
         gradeLevel: 'senior_1',
@@ -192,6 +199,66 @@ void main() {
       subject: '数学',
     );
     expect(updated.institutionId, defaultInstitutionId);
+  });
+
+  test('机构学生改成自定义时薪后仍保留机构，未传机构也不改绑', () {
+    rulesFrameworkProbe = () => true;
+    rulesInstitution();
+    final student = students.upsertStudent(
+      name: '机构生',
+      gradeLevel: 'senior_1',
+      institutionId: 'inst-r',
+    );
+    final kept = students.upsertStudent(
+      id: student.id,
+      name: '机构生',
+      gradeLevel: 'senior_1',
+      institutionId: 'inst-r',
+      customHourlyRate: 160,
+    );
+    expect(kept.institutionId, 'inst-r');
+    expect(kept.customHourlyRate, 160);
+    final omitted = students.upsertStudent(
+      id: student.id,
+      name: '机构生',
+      gradeLevel: 'senior_1',
+      customHourlyRate: 160,
+    );
+    expect(omitted.institutionId, 'inst-r');
+    expect(
+      studentSidebarInstitutionKey(
+        institutionId: omitted.institutionId,
+        customHourlyRate: omitted.customHourlyRate,
+      ),
+      'inst-r',
+    );
+  });
+
+  test('自定义时薪学生可以明确改成不选机构，无机构自定义仍归入自定义单价', () {
+    rulesFrameworkProbe = () => true;
+    rulesInstitution();
+    final student = students.upsertStudent(
+      name: '可脱离',
+      gradeLevel: 'senior_1',
+      institutionId: 'inst-r',
+      customHourlyRate: 120,
+    );
+    final unassigned = students.upsertStudent(
+      id: student.id,
+      name: '可脱离',
+      gradeLevel: 'senior_1',
+      institutionId: '',
+      customHourlyRate: 120,
+    );
+    expect(unassigned.institutionId, isNull);
+    expect(unassigned.customHourlyRate, 120);
+    expect(
+      studentSidebarInstitutionKey(
+        institutionId: unassigned.institutionId,
+        customHourlyRate: unassigned.customHourlyRate,
+      ),
+      customInstitutionKey,
+    );
   });
 
   test('历史引用和新增学生不会把已隐藏的旧机构重新显示', () {

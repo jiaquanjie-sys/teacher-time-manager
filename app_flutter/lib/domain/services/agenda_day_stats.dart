@@ -52,27 +52,32 @@ String formatHours(double value) {
 }
 
 String formatMoney(double value) {
-  if (value <= 0) return '0';
-  final rounded = (value * 10).round() / 10;
-  return rounded == rounded.roundToDouble()
-      ? rounded.toInt().toString()
-      : rounded.toStringAsFixed(1);
+  final fen = (value * 100).round();
+  if (fen == 0) return '0';
+  final sign = fen < 0 ? '-' : '';
+  final abs = fen.abs();
+  final yuan = abs ~/ 100;
+  final remain = abs % 100;
+  if (remain == 0) return '$sign$yuan';
+  if (remain % 10 == 0) return '$sign$yuan.${remain ~/ 10}';
+  return '$sign$yuan.${remain.toString().padLeft(2, '0')}';
 }
 
 AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
   var earnedHours = 0.0;
   var projectedHours = 0.0;
-  var earnedSalary = 0.0;
-  var projectedSalary = 0.0;
+  var earnedFen = 0;
+  var projectedFen = 0;
   var unknownSalaryCount = 0;
 
   for (final block in blocks) {
     if (block.category == AgendaCategory.custom) {
       final salary = block.meta?.salaryAmount ?? 0;
       if (salary <= 0) continue;
-      projectedSalary += salary;
+      final fen = (salary * 100).round();
+      projectedFen += fen;
       if (block.meta?.completionStatus == 'completed') {
-        earnedSalary += salary;
+        earnedFen += fen;
       }
       continue;
     }
@@ -87,17 +92,18 @@ AgendaDayMoneyHours summarizeTutoringDayBlocks(List<AgendaBlock> blocks) {
       unknownSalaryCount += 1;
       continue;
     }
-    projectedSalary += salary;
+    final fen = (salary * 100).round();
+    projectedFen += fen;
     if (block.meta?.completionStatus == 'completed') {
-      earnedSalary += salary;
+      earnedFen += fen;
     }
   }
 
   return AgendaDayMoneyHours(
     earnedHours: earnedHours,
     projectedHours: projectedHours,
-    earnedSalary: earnedSalary,
-    projectedSalary: projectedSalary,
+    earnedSalary: earnedFen / 100,
+    projectedSalary: projectedFen / 100,
     unknownSalaryCount: unknownSalaryCount,
   );
 }

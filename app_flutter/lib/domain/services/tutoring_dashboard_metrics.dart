@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/models/custom_task.dart';
@@ -675,7 +676,7 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     pendingRules.add({'id':id,'class_id':student.id,'scheduled_at':at,
       'actual_start':at,'status':'completed','duration_minutes':minutes,
       'lesson_type':type,'trial_kind':trialKind,'notes':'',
-      'institution_id':student.institutionId});
+      'institution_id': _pendingInstitutionId(repo.db, id, student.institutionId)});
   }
 
   double? institutionHourly(TutoringClass tutoringClass) {
@@ -1191,11 +1192,13 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
       {for(final s in sessions) if(sessionBelongsToTutoringPeriod(s,start,end)) s.id,
        for(final r in pendingRules) r['id'] as String},localDate(start),localDate(end));
   final projections = projection?.deltas ?? const <String,int>{};
-  for (final entry in projections.entries) {
-    _addToBucket(projectedSalaryMap,institutionId:entry.key,
-        gradeLevel:'__rules_projection__',gradeLabel:'待上课程及期间奖励预估',
-        rateKind:hourlyRateKindStandard,bucket:_bucketFormal,sessionCount:1,
-        hours:0,salary:entry.value/100);
+  if (projection != null && projection.complete) {
+    for (final entry in projections.entries) {
+      _addToBucket(projectedSalaryMap,institutionId:entry.key,
+          gradeLevel:'__rules_projection__',gradeLabel:'待上课程及期间奖励预估',
+          rateKind:hourlyRateKindStandard,bucket:_bucketFormal,sessionCount:1,
+          hours:0,salary:entry.value/100);
+    }
   }
   const taskSalaryKey = 'task-salary';
   extraNames[taskSalaryKey] = '任务薪资';
@@ -1276,6 +1279,8 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
 
   return TutoringDashboardMetrics(
     projectionWarnings: {
+      if (projection != null && !projection.complete)
+        '规则预估尚未完成（${projection.outcome}）',
       for (final issue in projection?.issues ?? const <Map<String,Object?>>[])
         '${issue['message'] ?? '规则预估失败'}（${issue['code'] ?? 'E_SALARY_PROJECTION'}）',
     }.toList(),
@@ -1312,5 +1317,19 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
       institutions,
     ),
   );
+}
+
+String? _pendingInstitutionId(Database db, String sessionId, String? fallback) {
+  try {
+    final rows = db.select(
+      'SELECT institution_id FROM tutoring_sessions WHERE id = ?',
+      [sessionId],
+    );
+    final stored = rows.isEmpty ? null : rows.first['institution_id'] as String?;
+    if (stored != null && stored.trim().isNotEmpty) return stored;
+  } on SqliteException {
+    // 旧库可能没有机构列，回退到学生当前机构。
+  }
+  return fallback;
 }
 

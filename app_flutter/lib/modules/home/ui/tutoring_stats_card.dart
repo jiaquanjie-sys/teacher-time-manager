@@ -219,7 +219,18 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
       () => buildTutoringDashboardMetrics(repo: repo, period: period),
     );
     if (payroll.busy) {
-      await payroll.waitIdle();
+      try {
+        await payroll.waitIdle();
+      } on TimeoutException {
+        if (!mounted || serial != _reloadSerial) return;
+        setState(() {
+          _metrics = metrics;
+          _hasMetrics = true;
+          _loading = false;
+          _updating = false;
+        });
+        return;
+      }
       if (!mounted || serial != _reloadSerial) return;
       metrics = await payroll.withDeferredReads(
         repo.db,

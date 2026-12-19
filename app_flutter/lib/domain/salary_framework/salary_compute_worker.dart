@@ -82,6 +82,25 @@ Map<String, Object?> _runScopedJobs(List jobs, Map<String, Object?> message) {
       'error': 'empty-scope-result',
     };
   }
+  final pending = message['pending'];
+  if (pending is List && pending.isNotEmpty) {
+    final projectedHashes = {
+      for (final part in projectedParts) part['resultHash'],
+    };
+    for (final entry in scopeBaselines.entries) {
+      if (!scopeProjected.containsKey(entry.key)) {
+        projectedParts.add(_copyMap(entry.value));
+        scopeProjected[entry.key] = _copyMap(entry.value);
+      }
+    }
+    for (final part in baselines) {
+      if (!projectedHashes.contains(part['resultHash']) &&
+          !projectedParts.any(
+              (projected) => projected['resultHash'] == part['resultHash'])) {
+        projectedParts.add(_copyMap(part));
+      }
+    }
+  }
   final baseline = _mergeRaw(baselines);
   final projected = projectedParts.isEmpty ? null : _mergeRaw(projectedParts);
   return {

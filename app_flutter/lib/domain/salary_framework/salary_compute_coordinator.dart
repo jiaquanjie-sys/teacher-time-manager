@@ -25,6 +25,17 @@ int salaryObligationStamp(Database db) => payrollChangeSeq(db);
 
 enum SalaryPurpose { estimate, ledger, settlement }
 
+enum PayrollApplyOutcome {
+  written,
+  verifiedUnchanged,
+  skippedReadonly,
+  waitingPrimary,
+  unbound,
+  failed,
+  cancelled,
+  superseded,
+}
+
 class SalaryTaskResult {
   const SalaryTaskResult({
     this.state,
@@ -108,6 +119,7 @@ class SalaryComputeOutput {
     this.scopeProjected = const {},
     this.readSessions = 0,
     this.scopeIds = const [],
+    this.locked = const {},
   ]);
 
   final SalaryState baseline;
@@ -118,6 +130,7 @@ class SalaryComputeOutput {
   final Map<String, SalaryState> scopeProjected;
   final int readSessions;
   final List<String> scopeIds;
+  final Set<String> locked;
 }
 
 typedef SalaryComputer = Future<SalaryComputeOutput> Function(
@@ -192,10 +205,16 @@ class _Pending {
 }
 
 class _CachedProjection {
-  _CachedProjection(this.stamp, this.projection, [this.identity = '']);
+  _CachedProjection(
+    this.stamp,
+    this.projection, [
+    this.identity = '',
+    this.pending = const [],
+  ]);
   final int stamp;
   final SalaryProjection projection;
   final String identity;
+  final List<Map<String, Object?>> pending;
 }
 
 class _CachedAmounts {
@@ -235,6 +254,7 @@ class SalaryComputeCoordinator {
   var estimateMisses = 0;
   List<String> lastComputedScopes = const [];
   Object? lastLedgerError;
+  PayrollApplyOutcome? lastApplyOutcome;
   var applyingLedger = false;
   int inputGeneration = 0;
   int? _seenBusiness;
@@ -260,11 +280,16 @@ class SalaryComputeCoordinator {
   final Map<String, _CachedProjection> _projections = {};
   final Map<String, _CachedAmounts> _amounts = {};
   final Map<String, String> _identityMemo = {};
+  int ruleAvailabilityGeneration = 0;
+  String? _seenRuleAvailability;
+  String? _seenAsOfDate;
+  String? _seenTimezone;
 
   static SalaryComputeCoordinator? peek(Database db) => _instances[db];
 
   static SalaryComputeCoordinator of(Database db) {
     _installHooks();
+    recoverPayrollApplying(db);
     return _instances[db] ??= SalaryComputeCoordinator();
   }
 
@@ -281,15 +306,21 @@ class SalaryComputeCoordinator {
     salaryProjectionHit = (db, key) {
       final coord = peek(db);
       if (coord == null) return null;
+      coord._observe(SalaryComputeRequest(
+        purpose: SalaryPurpose.estimate,
+        sourceVersion: salarySourceStamp(db),
+        taskKey: key,
+        db: db,
+      ));
       final cached = coord._projections[key];
-      if (cached == null) return null;
-      if (cached.stamp == salarySourceStamp(db) && cached.identity.isNotEmpty) {
-        return cached.projection;
+      if (cached == null || cached.identity.isEmpty) return null;
+      final current = estimateCacheIdentity(db, cached.pending, key);
+      if (cached.identity != current) return null;
+      if (cached.stamp != salarySourceStamp(db) &&
+          payrollHasPendingChanges(db)) {
+        return null;
       }
-      if (!payrollHasPendingChanges(db) && cached.identity.isNotEmpty) {
-        return cached.projection;
-      }
-      return null;
+      return cached.projection;
     };
     salaryProjectionMiss = (db, pending, sessionIds, start, end, key) {
       peek(db)?.enqueueProjection(
@@ -329,7 +360,8 @@ class SalaryComputeCoordinator {
         _running!.generation == generation &&
         _running!.inputGeneration == observed &&
         _running!.request.purpose == request.purpose &&
-        _running!.request.taskKey == request.taskKey) {
+        _running!.request.taskKey == request.taskKey &&
+        _sameEstimateInput(_running!.request, request)) {
       _running!.waiters.add(waiter);
       _futures[waiter.done.future] = waiter;
       return waiter.done.future;
@@ -357,10 +389,39 @@ class SalaryComputeCoordinator {
           _seenObligation != obligation;
       final graphKey = payrollGraphKey(request.db!);
       final graphChanged = _seenGraphKey != null && _seenGraphKey != graphKey;
+      final ruleKey = officialRuleAvailabilityKey(request.db!);
+      final ruleChanged =
+          _seenRuleAvailability != null && _seenRuleAvailability != ruleKey;
+      if (ruleChanged) {
+        ruleAvailabilityGeneration++;
+        _identityMemo.clear();
+        _amounts.clear();
+        _scopeProjected.clear();
+        _scopeEstimateIds.clear();
+        _projections.clear();
+      }
+      _seenRuleAvailability = ruleKey;
+      final asOf = RulesFramework(request.db!).today;
+      final timezone = RulesFramework(request.db!).accountTimezone;
+      final dateChanged = _seenAsOfDate != null && _seenAsOfDate != asOf;
+      final timezoneChanged =
+          _seenTimezone != null && _seenTimezone != timezone;
+      if (dateChanged || timezoneChanged) {
+        _identityMemo.clear();
+        _amounts.clear();
+        _projections.clear();
+        _scopeProjected.clear();
+        _scopeEstimateIds.clear();
+      }
+      _seenAsOfDate = asOf;
+      _seenTimezone = timezone;
       if (_seenBusiness == null ||
           businessChanged ||
           obligationChanged ||
-          graphChanged) {
+          graphChanged ||
+          ruleChanged ||
+          dateChanged ||
+          timezoneChanged) {
         inputGeneration++;
         _frozenPayload = null;
         _frozenGeneration = null;
@@ -408,15 +469,29 @@ class SalaryComputeCoordinator {
   }
 
   Future<void> ensureBaseline(Database db, {bool write = true}) async {
+    recoverPayrollApplying(db);
     if (payrollDatabaseReadonly(db)) write = false;
     for (var attempt = 0; attempt < 4; attempt++) {
       final stamp = salarySourceStamp(db);
       if (published != null &&
           publishedSource == stamp &&
           (!write || writtenStamp == stamp)) {
+        _restoreVerifiedLedger(db, stamp, write: write);
         return;
       }
-      markPayrollDirty(db);
+      if (write && _publishedSkipHolds(db, stamp)) {
+        return;
+      }
+      if (write &&
+          published != null &&
+          publishedSource == stamp &&
+          writtenStamp == stamp &&
+          !payrollHasPendingChanges(db) &&
+          readPayrollState(db).lastError == null) {
+        _restoreVerifiedLedger(db, stamp, write: true);
+        return;
+      }
+      if (!ledgerReady(db) && write) markPayrollDirty(db);
       final result = await submit(SalaryComputeRequest(
         purpose: write ? SalaryPurpose.ledger : SalaryPurpose.estimate,
         sourceVersion: stamp,
@@ -426,13 +501,41 @@ class SalaryComputeCoordinator {
         payloadBuilder: () => captureForCompute(db),
       ));
       if (result.cancelled || result.error != null) return;
+      if (!write) {
+        lastApplyOutcome = payrollDatabaseReadonly(db)
+            ? PayrollApplyOutcome.skippedReadonly
+            : PayrollApplyOutcome.waitingPrimary;
+        return;
+      }
       if (!result.superseded &&
           published != null &&
           publishedSource == salarySourceStamp(db) &&
-          (!write || writtenStamp == publishedSource)) {
+          writtenStamp == publishedSource) {
+        return;
+      }
+      if (lastApplyOutcome == PayrollApplyOutcome.waitingPrimary ||
+          lastApplyOutcome == PayrollApplyOutcome.skippedReadonly ||
+          lastApplyOutcome == PayrollApplyOutcome.unbound) {
         return;
       }
     }
+  }
+
+  bool _publishedSkipHolds(Database db, int stamp) {
+    if (published == null || publishedSource != stamp) return false;
+    return lastApplyOutcome == PayrollApplyOutcome.waitingPrimary ||
+        lastApplyOutcome == PayrollApplyOutcome.skippedReadonly ||
+        lastApplyOutcome == PayrollApplyOutcome.unbound;
+  }
+
+  void _restoreVerifiedLedger(Database db, int stamp, {required bool write}) {
+    if (!write) return;
+    if (payrollHasPendingChanges(db)) return;
+    if (readPayrollState(db).lastError != null) return;
+    if (writtenStamp != stamp) return;
+    markPayrollChangesApplied(db, stamp);
+    markPayrollClean(db);
+    lastApplyOutcome = PayrollApplyOutcome.verifiedUnchanged;
   }
 
   Future<T> withDeferredReads<T>(Database db, T Function() read) async {
@@ -440,7 +543,13 @@ class SalaryComputeCoordinator {
     var haveLatest = false;
     for (var pass = 0; pass < 3; pass++) {
       await ensureBaseline(db);
-      if (busy) await waitIdle();
+      if (busy) {
+        try {
+          await waitIdle();
+        } on TimeoutException {
+          break;
+        }
+      }
       final stamp = salarySourceStamp(db);
       if (publishedSource != stamp || busy) continue;
       latest = runZoned(read, zoneValues: {salaryDeferZoneKey: true});
@@ -457,9 +566,338 @@ class SalaryComputeCoordinator {
     return latest;
   }
 
-  Future<void> waitIdle() {
+  Future<void> waitIdle({Duration timeout = const Duration(seconds: 30)}) {
     if (!busy) return Future<void>.value();
-    return (_idle ??= Completer<void>()).future;
+    return (_idle ??= Completer<void>()).future.timeout(timeout);
+  }
+
+  Future<SalaryEstimateResult> estimatePending(
+    Database db,
+    SalaryEstimateInput input,
+    SalaryEstimateViewToken viewToken, {
+    bool forceRefresh = false,
+  }) async {
+    final requestId =
+        '${viewToken.viewKey}#${DateTime.now().microsecondsSinceEpoch}';
+    final rules = RulesFramework(db);
+    SalaryEstimateRequestIdentity identityOf(String inputIdentity) =>
+        SalaryEstimateRequestIdentity(
+          inputIdentity: inputIdentity,
+          requestId: requestId,
+          attemptGeneration: forceRefresh ? inputGeneration + 1 : inputGeneration,
+          workspaceKey: viewToken.workspaceKey,
+          viewKey: viewToken.viewKey,
+          viewSerial: viewToken.viewSerial,
+          expectedIds: input.expectedIds,
+          asOfDate: rules.today,
+          timezone: rules.accountTimezone,
+          sourceGeneration: salarySourceStamp(db),
+          ruleAvailabilityGeneration: ruleAvailabilityGeneration,
+        );
+
+    Map<String, SalaryEstimateItem> itemsFromPreflight() => {
+          for (final issue in input.preflightIssues.values)
+            issue.sessionId: SalaryEstimateItem(
+              sessionId: issue.sessionId,
+              state: itemStateForReason(issue.reasonCode),
+              reasonCode: issue.reasonCode,
+              dependencyScopeId: issue.dependencyScopeId,
+            ),
+        };
+
+    if (closed) {
+      return SalaryEstimateResult(
+        identity: identityOf(''),
+        expectedIds: input.expectedIds,
+        items: {
+          for (final id in input.expectedIds)
+            id: SalaryEstimateItem(
+              sessionId: id,
+              state: SalaryEstimateItemState.cancelled,
+              reasonCode: 'E_CANCELLED',
+            ),
+        },
+        outcome: SalaryEstimateOutcome.cancelled,
+        input: input,
+      );
+    }
+
+    if (forceRefresh) {
+      _amounts.remove(viewToken.viewKey);
+      _projections.remove(viewToken.viewKey);
+      _identityMemo.clear();
+      _scopeProjected.clear();
+      _scopeEstimateIds.clear();
+    }
+
+    final items = itemsFromPreflight();
+    if (input.expectedIds.isEmpty) {
+      return SalaryEstimateResult(
+        identity: identityOf('empty'),
+        expectedIds: const [],
+        items: const {},
+        outcome: SalaryEstimateOutcome.complete,
+        input: input,
+      );
+    }
+
+    if (input.computableOverlays.isEmpty) {
+      for (final id in input.expectedIds) {
+        items.putIfAbsent(
+          id,
+          () => SalaryEstimateItem(
+            sessionId: id,
+            state: SalaryEstimateItemState.failed,
+            reasonCode: 'E_RESULT_MISSING',
+          ),
+        );
+      }
+      return SalaryEstimateResult(
+        identity: identityOf(estimateCacheIdentity(
+          db,
+          input.computableOverlays,
+          viewToken.viewKey,
+        )),
+        expectedIds: input.expectedIds,
+        items: items,
+        outcome: salaryEstimateOutcomeOf(
+          cancelled: false,
+          expectedIds: input.expectedIds,
+          items: items,
+          unexplainedIds: const [],
+          captureFailed: false,
+        ),
+        input: input,
+      );
+    }
+
+    try {
+      for (final slice in cachedPayrollScopeGraph(db).slices) {
+        loadScopedSalaryState(
+          db,
+          slice.institutionIds,
+          strict: true,
+        );
+      }
+      if (cachedPayrollScopeGraph(db).slices.isEmpty) {
+        RulesFramework(db).loadState();
+      }
+      captureForCompute(db, pending: input.computableOverlays);
+    } on SalaryReadException catch (error) {
+      WorkspaceDiagnostics.of(db)?.event(
+        'salary.estimate',
+        operation: 'capture',
+        operationId: requestId,
+        reason: error.reason,
+        outcome: 'failed',
+        count: input.expectedIds.length,
+      );
+      return SalaryEstimateResult(
+        identity: identityOf('capture-failed'),
+        expectedIds: input.expectedIds,
+        items: {
+          for (final id in input.expectedIds)
+            id: items[id] ??
+                SalaryEstimateItem(
+                  sessionId: id,
+                  state: SalaryEstimateItemState.failed,
+                  reasonCode: 'E_REQUIRED_READ',
+                ),
+        },
+        outcome: SalaryEstimateOutcome.failed,
+        input: input,
+      );
+    }
+
+    final capturedIdentity = estimateCacheIdentity(
+      db,
+      input.computableOverlays,
+      viewToken.viewKey,
+    );
+    try {
+      final stamp = salarySourceStamp(db);
+      final submitted = await submit(SalaryComputeRequest(
+        purpose: SalaryPurpose.estimate,
+        sourceVersion: stamp,
+        taskKey: viewToken.viewKey,
+        db: db,
+        payloadBuilder: () =>
+            captureForCompute(db, pending: input.computableOverlays),
+        projection: SalaryProjectionSpec(
+          key: viewToken.viewKey,
+          sessionIds: {
+            for (final row in input.computableOverlays) row['id'] as String
+          },
+          startDate: '',
+          endDate: '',
+          pending: input.computableOverlays,
+          locked: lockedSalaryPeriods(db),
+          state: const {},
+          amountsKey: viewToken.viewKey,
+        ),
+      ));
+      if (submitted.cancelled) {
+        return SalaryEstimateResult(
+          identity: identityOf('cancelled'),
+          expectedIds: input.expectedIds,
+          items: {
+            for (final id in input.expectedIds)
+              id: SalaryEstimateItem(
+                sessionId: id,
+                state: SalaryEstimateItemState.cancelled,
+                reasonCode: 'E_CANCELLED',
+              ),
+          },
+          outcome: SalaryEstimateOutcome.cancelled,
+          input: input,
+        );
+      }
+      if (submitted.error != null) {
+        throw submitted.error!;
+      }
+      final projected = submitted.state;
+      final amounts = projected == null
+          ? const <String, int>{}
+          : pendingSessionAmounts(projected);
+      final blockedProjected = <String, Map<String, Object?>>{
+        for (final row in projected?.blocked ?? const <Map<String, Object?>>[])
+          if (row['sessionId'] is String) row['sessionId'] as String: row,
+      };
+      final frozenProjected = {...?projected?.frozen};
+      for (final state in _scopeProjected.values) {
+        for (final row in state.blocked) {
+          final id = row['sessionId'];
+          if (id is String) blockedProjected.putIfAbsent(id, () => row);
+        }
+        frozenProjected.addAll(state.frozen);
+      }
+      final unexplained = <String>[];
+      for (final overlay in input.computableOverlays) {
+        final id = overlay['id'] as String;
+        if (items.containsKey(id)) continue;
+        final block = blockedProjected[id];
+        if (block != null) {
+          items[id] = SalaryEstimateItem(
+            sessionId: id,
+            state: SalaryEstimateItemState.blocked,
+            reasonCode: '${block['code'] ?? 'E_BLOCKED'}',
+            dependencyScopeId: overlay['institution_id'] as String?,
+          );
+          continue;
+        }
+        if (frozenProjected.contains(id)) {
+          items[id] = SalaryEstimateItem(
+            sessionId: id,
+            state: SalaryEstimateItemState.frozen,
+            reasonCode: _frozenReason(db, overlay),
+            dependencyScopeId: overlay['institution_id'] as String?,
+          );
+          continue;
+        }
+        final amount = amounts[id];
+        if (amount != null) {
+          items[id] = SalaryEstimateItem(
+            sessionId: id,
+            state: SalaryEstimateItemState.latest,
+            amountFen: amount,
+            dependencyScopeId: overlay['institution_id'] as String?,
+          );
+          continue;
+        }
+        unexplained.add(id);
+        items[id] = SalaryEstimateItem(
+          sessionId: id,
+          state: SalaryEstimateItemState.failed,
+          reasonCode: 'E_RESULT_MISSING',
+          dependencyScopeId: overlay['institution_id'] as String?,
+        );
+      }
+      for (final id in input.expectedIds) {
+        items.putIfAbsent(
+          id,
+          () => SalaryEstimateItem(
+            sessionId: id,
+            state: SalaryEstimateItemState.failed,
+            reasonCode: 'E_RESULT_MISSING',
+          ),
+        );
+      }
+      final outcome = salaryEstimateOutcomeOf(
+        cancelled: false,
+        expectedIds: input.expectedIds,
+        items: items,
+        unexplainedIds: unexplained,
+        captureFailed: false,
+      );
+      final currentIdentity = estimateCacheIdentity(
+        db,
+        input.computableOverlays,
+        viewToken.viewKey,
+      );
+      if (currentIdentity != capturedIdentity) {
+        return SalaryEstimateResult(
+          identity: identityOf(capturedIdentity),
+          expectedIds: input.expectedIds,
+          items: {
+            for (final id in input.expectedIds)
+              id: SalaryEstimateItem(
+                sessionId: id,
+                state: SalaryEstimateItemState.cancelled,
+                reasonCode: 'E_CANCELLED',
+              ),
+          },
+          outcome: SalaryEstimateOutcome.cancelled,
+          input: input,
+        );
+      }
+      final result = SalaryEstimateResult(
+        identity: identityOf(capturedIdentity),
+        expectedIds: input.expectedIds,
+        items: items,
+        outcome: outcome,
+        unexplainedIds: unexplained,
+        input: input,
+      );
+      _estimateViews[viewToken.viewKey] = SalaryEstimateSnapshot(
+        status: outcome == SalaryEstimateOutcome.complete
+            ? SalaryEstimateStatus.latest
+            : SalaryEstimateStatus.failedWithoutHistory,
+        amounts: result.latestAmounts,
+        result: result,
+      );
+      WorkspaceDiagnostics.of(db)?.event(
+        'salary.estimate',
+        operation: 'publish',
+        operationId: requestId,
+        outcome: outcome.name,
+        count: items.length,
+      );
+      return result;
+    } catch (error) {
+      WorkspaceDiagnostics.of(db)?.event(
+        'salary.estimate',
+        operation: 'compute',
+        operationId: requestId,
+        reason: error.runtimeType.toString(),
+        outcome: 'failed',
+        count: input.expectedIds.length,
+      );
+      return SalaryEstimateResult(
+        identity: identityOf('compute-failed'),
+        expectedIds: input.expectedIds,
+        items: {
+          for (final id in input.expectedIds)
+            id: items[id] ??
+                SalaryEstimateItem(
+                  sessionId: id,
+                  state: SalaryEstimateItemState.failed,
+                  reasonCode: 'E_COMPUTE_FAILED',
+                ),
+        },
+        outcome: SalaryEstimateOutcome.failed,
+        input: input,
+      );
+    }
   }
 
   Future<Map<String, int>> pendingAmounts(
@@ -514,7 +952,7 @@ class SalaryComputeCoordinator {
           startDate: '',
           endDate: '',
           pending: overlays,
-          locked: const {},
+          locked: lockedSalaryPeriods(db),
           state: const {},
           amountsKey: key,
         ),
@@ -622,27 +1060,74 @@ class SalaryComputeCoordinator {
         _coversOverlays(cached.amounts, overlays)) {
       return true;
     }
-    if (cached != null && cached.identity == identity) return true;
-    return _reuseEstimateAmounts(identity, overlays) != null;
+    final reused = _reuseEstimateAmounts(identity, overlays);
+    return reused != null && _coversOverlays(reused, overlays);
   }
 
   SalaryEstimateSnapshot estimateSnapshot(String key) =>
       _estimateViews[key] ??
       const SalaryEstimateSnapshot(status: SalaryEstimateStatus.neverComputed);
 
-  Future<Map<String, int>> retryEstimate(Database db, String key) {
-    final memo = _estimateMemos[key];
-    if (memo == null) {
+  Future<Map<String, int>> retryEstimate(
+    Database db,
+    String key, {
+    List<Map<String, Object?>>? overlays,
+  }) {
+    final current = overlays ?? _estimateMemos[key]?.overlays;
+    if (current == null) {
       throw StateError('没有可重试的预估');
     }
     _amounts.remove(key);
+    _projections.remove(key);
+    _identityMemo.clear();
+    _scopeProjected.clear();
+    _scopeEstimateIds.clear();
+    _estimateMemos[key] = _EstimateMemo(overlays: current, key: key);
     _estimateViews[key] = SalaryEstimateSnapshot(
       status: _estimateViews[key]?.amounts.isNotEmpty == true
           ? SalaryEstimateStatus.updatingWithHistory
           : SalaryEstimateStatus.neverComputed,
       amounts: _estimateViews[key]?.amounts ?? const {},
     );
-    return pendingAmounts(db, memo.overlays, key);
+    return pendingAmounts(db, current, key);
+  }
+
+  Future<SalaryEstimateResult> retryPendingEstimate(
+    Database db,
+    SalaryEstimateInput input,
+    SalaryEstimateViewToken viewToken,
+  ) {
+    _amounts.remove(viewToken.viewKey);
+    _projections.remove(viewToken.viewKey);
+    _identityMemo.clear();
+    _scopeProjected.clear();
+    _scopeEstimateIds.clear();
+    return estimatePending(db, input, viewToken, forceRefresh: true);
+  }
+
+  bool _sameEstimateInput(
+    SalaryComputeRequest left,
+    SalaryComputeRequest right,
+  ) {
+    if (left.purpose != SalaryPurpose.estimate) return true;
+    return _samePending(left.projection?.pending, right.projection?.pending);
+  }
+
+  bool _samePending(
+    List<Map<String, Object?>>? left,
+    List<Map<String, Object?>>? right,
+  ) {
+    if (identical(left, right)) return true;
+    if (left == null || right == null) return left == right;
+    if (left.length != right.length) return false;
+    String keyOf(Map<String, Object?> row) =>
+        '${row['id']}|${row['class_id']}|${row['institution_id']}|${row['scheduled_at']}|${row['duration_minutes']}|${row['lesson_type']}|${row['trial_kind']}';
+    final a = [for (final row in left) keyOf(row)]..sort();
+    final b = [for (final row in right) keyOf(row)]..sort();
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   bool _coversOverlays(
@@ -654,6 +1139,29 @@ class SalaryComputeCoordinator {
       if (id is! String || !amounts.containsKey(id)) return false;
     }
     return true;
+  }
+
+  String _frozenReason(Database db, Map<String, Object?> overlay) {
+    try {
+      final institutionId = overlay['institution_id'] as String?;
+      final start = overlay['scheduled_at'] as String?;
+      if (institutionId == null || start == null) return 'E_RULE_INACTIVE';
+      final date = start.length >= 10 ? start.substring(0, 10) : start;
+      final events = db.select(
+        "SELECT e.revision_id FROM institution_rule_effective_events e "
+        "WHERE e.institution_id = ? AND e.stage = 'session' AND e.effective_from <= ? "
+        "ORDER BY e.effective_from DESC LIMIT 1",
+        [institutionId, date],
+      );
+      if (events.isEmpty) return 'E_REVISION_NONE';
+      final revisionId = events.first['revision_id'];
+      if (revisionId == null || '$revisionId'.isEmpty) {
+        return 'E_REVISION_STOPPED';
+      }
+      return 'E_RULE_INACTIVE';
+    } on SqliteException {
+      return 'E_RULE_INACTIVE';
+    }
   }
 
   bool ledgerReady(Database db) {
@@ -738,7 +1246,8 @@ class SalaryComputeCoordinator {
     if (_running != null &&
         _running!.request.purpose == SalaryPurpose.estimate &&
         _running!.request.taskKey == key &&
-        _running!.request.sourceVersion == stamp) {
+        _running!.request.sourceVersion == stamp &&
+        _samePending(_running!.request.projection?.pending, pending)) {
       return;
     }
     submit(SalaryComputeRequest(
@@ -753,18 +1262,20 @@ class SalaryComputeCoordinator {
         startDate: startDate,
         endDate: endDate,
         pending: pending,
-        locked: const {},
+        locked: lockedSalaryPeriods(db),
         state: const {},
       ),
     ));
   }
 
   void requestLedger(Database db) {
+    recoverPayrollApplying(db);
+    if (ledgerReady(db)) return;
+    if (_publishedSkipHolds(db, salarySourceStamp(db))) return;
     if (payrollDatabaseReadonly(db)) {
       Future<void>(() => ensureBaseline(db, write: false));
       return;
     }
-    markPayrollDirty(db);
     Future<void>(() => ensureBaseline(db));
   }
 
@@ -846,6 +1357,9 @@ class SalaryComputeCoordinator {
       case SalaryPurpose.estimate:
         for (final queued in version.estimates) {
           if (queued.taskKey != request.taskKey) continue;
+          if (!_samePending(queued.projection?.pending, request.projection?.pending)) {
+            continue;
+          }
           queued.waiters.add(waiter);
           return;
         }
@@ -1050,6 +1564,34 @@ class SalaryComputeCoordinator {
         job.obligationStamp = salaryObligationStamp(database);
       }
       final output = await _compute(job.request);
+      if (request.projection != null &&
+          request.projection!.locked.isEmpty &&
+          output.locked.isNotEmpty) {
+        request = SalaryComputeRequest(
+          purpose: request.purpose,
+          sourceVersion: request.sourceVersion,
+          taskKey: request.taskKey,
+          writes: request.writes,
+          seal: request.seal,
+          settleIds: request.settleIds,
+          payload: request.payload,
+          payloadBuilder: request.payloadBuilder,
+          projection: SalaryProjectionSpec(
+            key: request.projection!.key,
+            sessionIds: request.projection!.sessionIds,
+            startDate: request.projection!.startDate,
+            endDate: request.projection!.endDate,
+            pending: request.projection!.pending,
+            locked: output.locked,
+            state: request.projection!.state,
+            amountsKey: request.projection!.amountsKey,
+          ),
+          db: request.db,
+          serial: request.serial,
+          generation: request.generation,
+        );
+        job.request = request;
+      }
       engineCalls += output.engineCalls;
       lastReadSessions = output.readSessions;
       if (output.scopeIds.isNotEmpty) {
@@ -1076,18 +1618,44 @@ class SalaryComputeCoordinator {
         return;
       }
       var applied = false;
-      var stamp = request.sourceVersion;
+      final captured = job.inputStamp ?? request.sourceVersion;
+      var stamp = captured;
+      if (request.writes && applyLedger == null) {
+        lastApplyOutcome = PayrollApplyOutcome.unbound;
+        published = output.baseline;
+        publishedSource = captured;
+        if (database != null) {
+          _rememberScopeResults(database, output, const []);
+        }
+        _complete(job, SalaryTaskResult(state: output.baseline, applied: false));
+        return;
+      }
       if (request.writes && applyLedger != null) {
         applyingLedger = true;
         try {
           final written = applyLedger!(request, output.baseline);
           if (_inputMoved(job)) {
+            lastApplyOutcome = PayrollApplyOutcome.superseded;
             _complete(job, SalaryTaskResult.supersededResult);
             return;
           }
+          if (written == null) {
+            lastApplyOutcome = database != null && payrollDatabaseReadonly(database)
+                ? PayrollApplyOutcome.skippedReadonly
+                : PayrollApplyOutcome.waitingPrimary;
+            published = output.baseline;
+            publishedSource = captured;
+            if (database != null) {
+              _rememberScopeResults(database, output, const []);
+            }
+            _complete(
+                job, SalaryTaskResult(state: output.baseline, applied: false));
+            return;
+          }
           applied = true;
-          if (written != null) stamp = written;
-          writtenStamp = stamp;
+          stamp = captured;
+          writtenStamp = captured;
+          lastApplyOutcome = PayrollApplyOutcome.written;
         } finally {
           applyingLedger = false;
         }
@@ -1098,11 +1666,14 @@ class SalaryComputeCoordinator {
         _rememberScopeResults(database, output, const []);
       }
       lastLedgerError = null;
-      if (database != null) {
+      if (database != null && applied) {
         _seenBusiness = salaryInputStamp(database);
         _seenObligation = salaryObligationStamp(database);
-        markPayrollChangesApplied(database, payrollChangeSeq(database));
-        markPayrollClean(database);
+        markPayrollChangesApplied(database, captured);
+        if (!payrollHasPendingChanges(database) &&
+            salaryInputStamp(database) == captured) {
+          markPayrollClean(database);
+        }
       }
       _complete(
           job, SalaryTaskResult(state: output.baseline, applied: applied));
@@ -1213,6 +1784,7 @@ class SalaryComputeCoordinator {
         request.db == null
             ? ''
             : estimateCacheIdentity(request.db!, spec.pending, spec.key),
+        spec.pending,
       );
     }
     final amountsKey = spec.amountsKey;
@@ -1236,6 +1808,7 @@ class SalaryComputeCoordinator {
     if (identical(_running, job)) _running = null;
     for (final waiter in job.waiters) {
       if (!waiter.done.isCompleted) waiter.done.complete(result);
+      _futures.remove(waiter.done.future);
     }
   }
 
@@ -1298,7 +1871,8 @@ String estimateCacheIdentity(
       '${row['id']}|${row['class_id']}|${row['institution_id']}|${row['scheduled_at']}|${row['duration_minutes']}|${row['lesson_type']}|${row['trial_kind']}',
   ].join(',');
   if (graph.slices.isEmpty) {
-    final memoKey = '$scope|${payrollChangeSeq(db)}|$overlayKey';
+    final memoKey =
+        '$scope|${payrollChangeSeq(db)}|${RulesFramework(db).today}|${RulesFramework(db).accountTimezone}|${SalaryComputeCoordinator.peek(db)?.ruleAvailabilityGeneration ?? 0}|$overlayKey';
     final coord = SalaryComputeCoordinator.peek(db);
     final cached = coord?._identityMemo[memoKey];
     if (cached != null) return cached;
@@ -1320,7 +1894,8 @@ String _cachedSliceEstimateIdentity(
   String overlayKey,
 ) {
   final stamp = payrollSliceStamp(db, slice.institutionIds);
-  final memoKey = '${slice.id}|$stamp|$overlayKey';
+  final memoKey =
+      '${slice.id}|$stamp|${RulesFramework(db).today}|${RulesFramework(db).accountTimezone}|${SalaryComputeCoordinator.peek(db)?.ruleAvailabilityGeneration ?? 0}|$overlayKey';
   final coord = SalaryComputeCoordinator.peek(db);
   final cached = coord?._identityMemo[memoKey];
   if (cached != null) return cached;
@@ -1379,7 +1954,7 @@ Map<String, Object?> captureIncrementalComputeMessage(
     );
   }
 
-  if (!impact.fullRebuild && impact.isEmpty && pending.isNotEmpty) {
+  if (pending.isNotEmpty) {
     return captureScopedComputeMessage(
       db,
       pending: pending,
@@ -1640,6 +2215,9 @@ Map<String, Object?> captureScopedComputeMessage(
 
 Set<String> lockedSalaryPeriods(Database db) {
   try {
+    if (!salaryTableExists(db, 'salary_period_records')) {
+      return {};
+    }
     return db
         .select(
           "SELECT scope_id, period_key, line_id FROM salary_period_records WHERE status IN ('locked', 'settled')",
@@ -1647,8 +2225,10 @@ Set<String> lockedSalaryPeriods(Database db) {
         .map((row) =>
             '${row['scope_id']}\u0000${row['period_key']}\u0000${row['line_id']}')
         .toSet();
-  } on SqliteException {
-    return {};
+  } on SalaryReadException {
+    rethrow;
+  } on SqliteException catch (error) {
+    throw SalaryReadException('locked-query-failed', error);
   }
 }
 
@@ -1806,8 +2386,12 @@ Future<SalaryComputeOutput> _computeOffUi(SalaryComputeRequest request) async {
                   Map<String, Object?>.from(payload['published'] as Map))
               : null,
         );
+        final locked = lockedSalaryPeriods(db);
         db.execute('COMMIT');
-        return runSalaryCompute(captured);
+        return {
+          ...runSalaryCompute(captured),
+          'locked': locked.toList(),
+        };
       } finally {
         db.dispose();
       }
@@ -1839,6 +2423,10 @@ Future<SalaryComputeOutput> _computeOffUi(SalaryComputeRequest request) async {
       for (final id in (raw['scopeIds'] as List? ?? const []))
         if (id is String) id,
     ],
+    {
+      for (final id in (raw['locked'] as List? ?? const []))
+        if (id is String) id,
+    },
   );
 }
 
