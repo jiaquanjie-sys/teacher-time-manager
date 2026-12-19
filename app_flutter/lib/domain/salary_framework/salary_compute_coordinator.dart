@@ -240,6 +240,7 @@ class SalaryComputeCoordinator {
   int? _seenBusiness;
   int? _seenObligation;
   int? _seenToken;
+  String? _seenGraphKey;
   SalaryState? _cachedBaseline;
   int? _cachedBaselineGeneration;
   final Map<String, SalaryState> _scopeBaselines = {};
@@ -270,8 +271,8 @@ class SalaryComputeCoordinator {
   static void _installHooks() {
     if (_hooksReady) return;
     _hooksReady = true;
-    salaryComputeDeferred = (db) =>
-        Zone.current[salaryDeferZoneKey] == true && peek(db) != null;
+    salaryComputeDeferred =
+        (db) => Zone.current[salaryDeferZoneKey] == true && peek(db) != null;
     salaryPublishedPreview = (db) {
       final coord = peek(db);
       if (coord?.published != null) return coord!.published;
@@ -303,7 +304,8 @@ class SalaryComputeCoordinator {
     salaryRecordsWithoutCompute = _recordsWithoutEngine;
   }
 
-  bool get busy => _running != null || _retry != null || (_pending?.hasWork ?? false);
+  bool get busy =>
+      _running != null || _retry != null || (_pending?.hasWork ?? false);
 
   void abandon() {
     generation++;
@@ -348,11 +350,17 @@ class SalaryComputeCoordinator {
     if (request.db != null) {
       final business = payrollChangeSeq(request.db!);
       final obligation = payrollChangeSeq(request.db!);
-      final businessChanged = _seenBusiness != null && _seenBusiness != business;
+      final businessChanged =
+          _seenBusiness != null && _seenBusiness != business;
       final obligationChanged = !applyingLedger &&
           _seenObligation != null &&
           _seenObligation != obligation;
-      if (_seenBusiness == null || businessChanged || obligationChanged) {
+      final graphKey = payrollGraphKey(request.db!);
+      final graphChanged = _seenGraphKey != null && _seenGraphKey != graphKey;
+      if (_seenBusiness == null ||
+          businessChanged ||
+          obligationChanged ||
+          graphChanged) {
         inputGeneration++;
         _frozenPayload = null;
         _frozenGeneration = null;
@@ -360,8 +368,14 @@ class SalaryComputeCoordinator {
           _cachedBaseline = null;
           _cachedBaselineGeneration = null;
         }
+        if (graphChanged) {
+          _dropStaleScopeCaches(request.db!);
+          _cachedBaseline = null;
+          _cachedBaselineGeneration = null;
+        }
       }
       _seenBusiness = business;
+      _seenGraphKey = graphKey;
       if (!applyingLedger) _seenObligation = obligation;
       return inputGeneration;
     }
@@ -374,7 +388,8 @@ class SalaryComputeCoordinator {
     return inputGeneration;
   }
 
-  SalaryComputeRequest _withGeneration(SalaryComputeRequest request, int observed) {
+  SalaryComputeRequest _withGeneration(
+      SalaryComputeRequest request, int observed) {
     return SalaryComputeRequest(
       purpose: request.purpose,
       sourceVersion: request.sourceVersion,
@@ -641,7 +656,8 @@ class SalaryComputeCoordinator {
 
   Set<String>? unreadyInstitutionIds(Database db) {
     if (ledgerReady(db)) return {};
-    final impact = resolvePayrollImpact(db, hasBaseline: _scopeBaselines.isNotEmpty);
+    final impact =
+        resolvePayrollImpact(db, hasBaseline: _scopeBaselines.isNotEmpty);
     if (impact.fullRebuild) return null;
     if (impact.institutionIds.isEmpty) return {};
     return impact.institutionIds;
@@ -739,7 +755,8 @@ class SalaryComputeCoordinator {
     Future<void>(() => ensureBaseline(db));
   }
 
-  Future<int> settle(Database db, List<String> sessionIds, {bool seal = false}) {
+  Future<int> settle(Database db, List<String> sessionIds,
+      {bool seal = false}) {
     final stamp = salarySourceStamp(db);
     return submit(SalaryComputeRequest(
       purpose: SalaryPurpose.settlement,
@@ -779,8 +796,8 @@ class SalaryComputeCoordinator {
         pending.generation = generation;
         pending.inputGeneration = request.generation;
       }
-      final version =
-          pending ?? _Pending(request.sourceVersion, generation, request.generation);
+      final version = pending ??
+          _Pending(request.sourceVersion, generation, request.generation);
       version.sourceVersion = request.sourceVersion;
       version.generation = generation;
       version.inputGeneration = request.generation;
@@ -793,11 +810,13 @@ class SalaryComputeCoordinator {
 
   void _accept(_Pending version, SalaryComputeRequest request, _Waiter waiter) {
     version.db = request.db ?? version.db;
-    if (request.baselinePayload != null) version.baseline = request.baselinePayload;
+    if (request.baselinePayload != null)
+      version.baseline = request.baselinePayload;
     switch (request.purpose) {
       case SalaryPurpose.ledger:
         version.ledger = true;
-        version.baselineBuilder = request.payloadBuilder ?? version.baselineBuilder;
+        version.baselineBuilder =
+            request.payloadBuilder ?? version.baselineBuilder;
         if (request.payloadBuilder == null) version.baseline = request.payload;
         version.ledgerWaiters.add(waiter);
       case SalaryPurpose.settlement:
@@ -805,7 +824,8 @@ class SalaryComputeCoordinator {
         version.seal = request.seal || version.seal;
         version.settleIds =
             request.settleIds.isEmpty ? version.settleIds : request.settleIds;
-        version.baselineBuilder = request.payloadBuilder ?? version.baselineBuilder;
+        version.baselineBuilder =
+            request.payloadBuilder ?? version.baselineBuilder;
         if (request.payloadBuilder == null && request.baselinePayload == null) {
           version.baseline = request.payload;
         }
@@ -1038,7 +1058,8 @@ class SalaryComputeCoordinator {
       _cachedBaselineGeneration = job.inputGeneration;
       if (request.purpose == SalaryPurpose.estimate) {
         _storeEstimate(request, output);
-        _complete(job, SalaryTaskResult(state: output.projected ?? output.baseline));
+        _complete(
+            job, SalaryTaskResult(state: output.projected ?? output.baseline));
         return;
       }
       var applied = false;
@@ -1070,7 +1091,8 @@ class SalaryComputeCoordinator {
         markPayrollChangesApplied(database, payrollChangeSeq(database));
         markPayrollClean(database);
       }
-      _complete(job, SalaryTaskResult(state: output.baseline, applied: applied));
+      _complete(
+          job, SalaryTaskResult(state: output.baseline, applied: applied));
     } catch (error) {
       if (!job.finished &&
           job.retries < 1 &&
@@ -1087,12 +1109,38 @@ class SalaryComputeCoordinator {
       }
     } finally {
       if (identical(_running, job) && job.finished) _running = null;
-      if (identical(_running, job) && job.retries > 0 && identical(_retry, job)) {
+      if (identical(_running, job) &&
+          job.retries > 0 &&
+          identical(_retry, job)) {
         _running = null;
       }
-      _trace(job.request.db, job.request.purpose.name, watch.elapsedMilliseconds);
+      _trace(
+          job.request.db, job.request.purpose.name, watch.elapsedMilliseconds);
       if (!identical(_running, job)) _pump();
     }
+  }
+
+  void _dropStaleScopeCaches(Database db) {
+    final ids = {
+      for (final slice in cachedPayrollScopeGraph(db).slices) slice.id,
+    };
+    _scopeBaselines.removeWhere((id, _) => !ids.contains(id));
+    _scopeActualIds.removeWhere((id, _) => !ids.contains(id));
+    _scopeProjected.removeWhere((id, _) => !ids.contains(id));
+    _scopeEstimateIds.removeWhere((id, _) => !ids.contains(id));
+  }
+
+  bool _scopeStateMatchesSlice(SalaryState state, PayrollScopeSlice slice) {
+    for (final row in state.sessions) {
+      final institutionId =
+          (row['institutionId'] ?? row['institution_id']) as String?;
+      if (institutionId != null &&
+          institutionId.isNotEmpty &&
+          !slice.containsInstitution(institutionId)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   void _rememberScopeResults(
@@ -1101,12 +1149,14 @@ class SalaryComputeCoordinator {
     List<Map<String, Object?>> pending,
   ) {
     final graph = cachedPayrollScopeGraph(db);
+    _dropStaleScopeCaches(db);
     for (final slice in graph.slices) {
       _scopeActualIds[slice.id] = payrollSliceStamp(db, slice.institutionIds);
       final scoped = output.scopeBaselines[slice.id];
-      if (scoped != null) {
+      if (scoped != null && _scopeStateMatchesSlice(scoped, slice)) {
         _scopeBaselines[slice.id] = scoped;
-      } else if (graph.slices.length == 1 || graph.fallbackGlobal) {
+      } else if ((graph.slices.length == 1 || graph.fallbackGlobal) &&
+          _scopeStateMatchesSlice(output.baseline, slice)) {
         _scopeBaselines[slice.id] = output.baseline;
       }
       if (pending.isEmpty) continue;
@@ -1131,7 +1181,8 @@ class SalaryComputeCoordinator {
     }
   }
 
-  void _storeEstimate(SalaryComputeRequest request, SalaryComputeOutput output) {
+  void _storeEstimate(
+      SalaryComputeRequest request, SalaryComputeOutput output) {
     final spec = request.projection;
     if (spec == null || output.projected == null) return;
     if (spec.startDate.isNotEmpty || spec.endDate.isNotEmpty) {
@@ -1210,6 +1261,22 @@ class SalaryComputeCoordinator {
       milliseconds: milliseconds,
     );
   }
+}
+
+bool _sessionsBelongToSlice(
+  List<Map<String, Object?>> sessions,
+  PayrollScopeSlice slice,
+) {
+  for (final row in sessions) {
+    final institutionId =
+        (row['institutionId'] ?? row['institution_id']) as String?;
+    if (institutionId != null &&
+        institutionId.isNotEmpty &&
+        !slice.containsInstitution(institutionId)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 String estimateCacheIdentity(
@@ -1317,6 +1384,11 @@ Map<String, Object?> captureIncrementalComputeMessage(
   }
 
   final graph = cachedPayrollScopeGraph(db);
+  final currentScopeIds = {for (final slice in graph.slices) slice.id};
+  final scopedBaselines = {
+    for (final entry in baselines.entries)
+      if (currentScopeIds.contains(entry.key)) entry.key: entry.value,
+  };
   final jobs = <Map<String, Object?>>[];
   final reuseBaselines = <Map<String, Object?>>[];
   final reuseProjected = <Map<String, Object?>>[];
@@ -1324,20 +1396,24 @@ Map<String, Object?> captureIncrementalComputeMessage(
   final reuseScopeProjected = <String, Map<String, Object?>>{};
   var readSessions = 0;
   for (final slice in graph.slices) {
-    final affected = impact.institutionIds.any(slice.institutionIds.contains);
+    final affected = impact.institutionIds.any(slice.institutionIds.contains) ||
+        impact.fullRebuild ||
+        impact.institutionIds.isEmpty && !impact.isEmpty;
     final slicePending = [
       for (final row in pending)
         if (slice.containsInstitution(row['institution_id'] as String?)) row,
     ];
-    final cachedBaseline = baselines[slice.id] ??
+    final cachedBaseline = scopedBaselines[slice.id] ??
         (graph.slices.length == 1 ? published : null);
-    if (!affected && cachedBaseline != null && slicePending.isEmpty) {
+    final cacheUsable = cachedBaseline != null &&
+        _sessionsBelongToSlice(cachedBaseline.sessions, slice);
+    if (!affected && cacheUsable && slicePending.isEmpty) {
       reuseBaselines.add(cachedBaseline.raw);
       reuseScopeBaselines[slice.id] = cachedBaseline.raw;
       continue;
     }
     if (!affected &&
-        cachedBaseline != null &&
+        cacheUsable &&
         slicePending.isNotEmpty &&
         projected[slice.id] != null) {
       reuseBaselines.add(cachedBaseline.raw);
@@ -1346,7 +1422,30 @@ Map<String, Object?> captureIncrementalComputeMessage(
       reuseScopeProjected[slice.id] = projected[slice.id]!.raw;
       continue;
     }
-    final loaded = loadIncrementalSalaryState(db, impact);
+    if (!cacheUsable) {
+      final payload = captureScopedSalaryPayload(
+        db,
+        slice: slice,
+        pending: slicePending,
+      );
+      readSessions += payload['readSessions'] as int? ?? 0;
+      jobs.add(payload);
+      continue;
+    }
+    final sliceImpact = PayrollImpact(
+      fullRebuild: impact.fullRebuild,
+      reason: impact.reason,
+      institutionIds: slice.institutionIds,
+      studentIds: impact.studentIds,
+      sessionIds: impact.sessionIds,
+      periodMonths: impact.periodMonths,
+      independentSessions: impact.independentSessions,
+      needsHistory: impact.needsHistory,
+      needsPeriod: impact.needsPeriod,
+      needsGroup: impact.needsGroup,
+      needsConversion: impact.needsConversion,
+    );
+    final loaded = loadIncrementalSalaryState(db, sliceImpact);
     readSessions += (loaded['sessions'] as List?)?.length ?? 0;
     final framework = RulesFramework(db);
     final packages = <String, String?>{};
@@ -1367,20 +1466,19 @@ Map<String, Object?> captureIncrementalComputeMessage(
       'pending': slicePending,
       'scopeId': slice.id,
       'readSessions': (loaded['sessions'] as List?)?.length ?? 0,
-      if (cachedBaseline != null) 'mergeBaseline': cachedBaseline.raw,
-      if (cachedBaseline != null)
-        'impact': {
-          'sessionIds': impact.sessionIds.toList(),
-          'studentIds': impact.studentIds.toList(),
-          'institutionIds': impact.institutionIds.toList(),
-          'periodMonths': impact.periodMonths.toList(),
-          'needsPeriod': impact.needsPeriod,
-          'needsHistory': impact.needsHistory,
-          'needsGroup': impact.needsGroup,
-          'needsConversion': impact.needsConversion,
-          'independentSessions': impact.independentSessions,
-          'fullRebuild': impact.fullRebuild,
-        },
+      'mergeBaseline': cachedBaseline.raw,
+      'impact': {
+        'sessionIds': impact.sessionIds.toList(),
+        'studentIds': impact.studentIds.toList(),
+        'institutionIds': slice.institutionIds.toList(),
+        'periodMonths': impact.periodMonths.toList(),
+        'needsPeriod': impact.needsPeriod,
+        'needsHistory': impact.needsHistory,
+        'needsGroup': impact.needsGroup,
+        'needsConversion': impact.needsConversion,
+        'independentSessions': impact.independentSessions,
+        'fullRebuild': impact.fullRebuild,
+      },
     });
   }
   if (jobs.isEmpty) {
@@ -1541,7 +1639,8 @@ Set<String> lockedSalaryPeriods(Database db) {
         .select(
           "SELECT scope_id, period_key, line_id FROM salary_period_records WHERE status IN ('locked', 'settled')",
         )
-        .map((row) => '${row['scope_id']}\u0000${row['period_key']}\u0000${row['line_id']}')
+        .map((row) =>
+            '${row['scope_id']}\u0000${row['period_key']}\u0000${row['line_id']}')
         .toSet();
   } on SqliteException {
     return {};
@@ -1677,8 +1776,8 @@ Future<SalaryComputeOutput> _computeOffUi(SalaryComputeRequest request) async {
             if (payload['baselines'] is Map)
               for (final entry in (payload['baselines'] as Map).entries)
                 if (entry.value is Map)
-                  entry.key.toString():
-                      SalaryState(Map<String, Object?>.from(entry.value as Map)),
+                  entry.key.toString(): SalaryState(
+                      Map<String, Object?>.from(entry.value as Map)),
           },
           actualIds: {
             if (payload['actualIds'] is Map)
@@ -1689,8 +1788,8 @@ Future<SalaryComputeOutput> _computeOffUi(SalaryComputeRequest request) async {
             if (payload['projected'] is Map)
               for (final entry in (payload['projected'] as Map).entries)
                 if (entry.value is Map)
-                  entry.key.toString():
-                      SalaryState(Map<String, Object?>.from(entry.value as Map)),
+                  entry.key.toString(): SalaryState(
+                      Map<String, Object?>.from(entry.value as Map)),
           },
           estimateIds: {
             if (payload['estimateIds'] is Map)
@@ -1698,7 +1797,8 @@ Future<SalaryComputeOutput> _computeOffUi(SalaryComputeRequest request) async {
                 entry.key.toString(): '${entry.value}',
           },
           published: payload['published'] is Map
-              ? SalaryState(Map<String, Object?>.from(payload['published'] as Map))
+              ? SalaryState(
+                  Map<String, Object?>.from(payload['published'] as Map))
               : null,
         );
         db.execute('COMMIT');
@@ -1748,7 +1848,8 @@ Object? _stringValue(Object? value) {
   return value;
 }
 
-List<SalaryRecord>? _recordsWithoutEngine(Database db, List<SalaryRecord> legacy) {
+List<SalaryRecord>? _recordsWithoutEngine(
+    Database db, List<SalaryRecord> legacy) {
   final kept = RulesFramework.keptSessionAmounts(db);
   final scoped = !RulesScope.of(db).isEmpty;
   if (!scoped && kept.isEmpty) return legacy;
@@ -1764,7 +1865,8 @@ List<SalaryRecord>? _recordsWithoutEngine(Database db, List<SalaryRecord> legacy
     };
     return [
       for (final record in legacy)
-        if (!priced.contains(record.sessionId) && !kept.containsKey(record.sessionId))
+        if (!priced.contains(record.sessionId) &&
+            !kept.containsKey(record.sessionId))
           record,
       if (scoped) ...rules.salaryRecords(salaries: salaries),
       for (final entry in kept.entries)
@@ -1801,7 +1903,8 @@ List<SalaryRecord>? _recordsWithoutEngine(Database db, List<SalaryRecord> legacy
   }
   return [
     for (final record in legacy)
-      if (!sums.containsKey(record.sessionId) && !kept.containsKey(record.sessionId))
+      if (!sums.containsKey(record.sessionId) &&
+          !kept.containsKey(record.sessionId))
         record,
     for (final entry in sums.entries)
       if (!kept.containsKey(entry.key))
