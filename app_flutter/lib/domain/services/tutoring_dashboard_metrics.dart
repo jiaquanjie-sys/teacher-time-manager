@@ -1280,12 +1280,8 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
         '${issue['message'] ?? '规则预估失败'}（${issue['code'] ?? 'E_SALARY_PROJECTION'}）',
     }.toList(),
     currency: 'CNY',
-    projectedSalary: projectedSalaryTotal > earnedSalaryTotal
-        ? projectedSalaryTotal
-        : earnedSalaryTotal,
-    projectedHours: projectedHoursTotal > earnedHoursTotal
-        ? projectedHoursTotal
-        : earnedHoursTotal,
+    projectedSalary: projectedSalaryTotal,
+    projectedHours: projectedHoursTotal,
     earnedSalary: earnedSalaryTotal,
     earnedHours: earnedHoursTotal,
     projectedSalaryBreakdown: _flatten(projectedSalaryMap),
