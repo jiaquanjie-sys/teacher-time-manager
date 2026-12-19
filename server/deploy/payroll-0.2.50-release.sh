@@ -1,0 +1,60 @@
+set -eu
+# 0.2.50: client-authoritative payroll. Deletion switches stay off.
+EXPECTED_TAR_SHA256=3dd3676c0afd0077b628c1f7e154eb1e8741393e6fa8fdceac75eed7a1bd4009
+node=/opt/node-v24.16.0-linux-x64/bin/node
+app=/opt/teacher-time-cloud/current
+tarball=/root/teacher-time-payroll-0.2.50.tar
+stamp=$(date -u +%Y%m%d-%H%M%S)
+rollback=/opt/teacher-time-cloud/before-payroll-0.2.50-$stamp.tar
+dbbackup=/var/backups/teacher-time-cloud/before-payroll-0.2.50-$stamp.sqlite
+
+test "$(sha256sum "$tarball" | cut -d ' ' -f 1)" = "$EXPECTED_TAR_SHA256"
+
+systemctl start teacher-time-backup.service
+test "$(systemctl show teacher-time-backup.service -p Result --value)" = success
+latest=$(ls -1t /var/backups/teacher-time-cloud/cloud-*.sqlite | head -n 1)
+install -m 600 -o teacher-time-cloud -g teacher-time-cloud "$latest" "$dbbackup"
+
+parts=""
+for p in src test tool package.json; do if [ -e "$app/$p" ]; then parts="$parts $p"; fi; done
+tar -cf "$rollback" -C "$app" $parts
+rollback_upgrade() {
+  trap - EXIT
+  systemctl stop teacher-time-cloud || true
+  tar -xf "$rollback" -C "$app"
+  systemctl start teacher-time-cloud
+  printf '\n已恢复旧代码（%s）。数据库备份：%s\n' "$rollback" "$dbbackup"
+}
+trap rollback_upgrade EXIT
+
+systemctl stop teacher-time-cloud
+tar -xf "$tarball" -C "$app"
+chown -R root:root "$app"
+systemctl start teacher-time-cloud
+for attempt in 1 2 3 4 5 6 7 8 9 10; do if curl -fsS http://127.0.0.1:8080/health; then break; fi; sleep 1; done
+curl -fsS http://127.0.0.1:8080/health
+
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+test "$(code -X POST http://127.0.0.1:8080/v1/login)" = 426
+test "$(code -X POST http://127.0.0.1:8080/v2/sync/push)" = 401
+test "$(code -X POST http://127.0.0.1:8080/v2/payroll/device)" = 401
+test "$(code -X POST http://127.0.0.1:8080/v2/payroll/device/switch)" = 401
+headers=$(curl -sI http://127.0.0.1:8080/health)
+printf '%s' "$headers" | grep -qi 'x-ttm-server-now'
+"$node" --input-type=module <<'JS'
+import {DatabaseSync} from 'node:sqlite';
+const db=new DatabaseSync('/var/lib/teacher-time-cloud/cloud.sqlite',{readOnly:true});
+for (const name of ['payroll_devices','institution_deletion_control']) {
+  if (!db.prepare('SELECT 1 FROM sqlite_master WHERE type=? AND name=?').get('table', name)) throw Error('missing '+name);
+}
+const control=db.prepare('SELECT enabled, auto_clean_enabled FROM institution_deletion_control WHERE id=1').get();
+if (!control || Number(control.enabled)!==1 || Number(control.auto_clean_enabled??0)!==0) throw Error('deletion switches changed');
+if (db.prepare('PRAGMA quick_check').get().quick_check!=='ok') throw Error('integrity');
+console.log(JSON.stringify({payrollDevices:true,deletionEnabled:true,autoCleanDisabled:true}));
+db.close();
+JS
+
+curl -fsS https://api.teacherdesk.top/health
+systemctl is-active teacher-time-cloud caddy teacher-time-backup.timer
+trap - EXIT
+printf '\n发布完成。代码回退包：%s；发布前数据库备份：%s\n' "$rollback" "$dbbackup"
