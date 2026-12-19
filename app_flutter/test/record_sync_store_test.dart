@@ -153,6 +153,39 @@ void main() {
       expect(record['baseVersion'],2);
       expect(record['row'],{'id':'a','name':'local','note':'remote','weight':2.0});
     });
+    test('a mixed conflict keeps the whole rejected batch together', () {
+      fdb.execute(
+          "INSERT INTO sync_base VALUES('tasks','[\"b\"]',1,'{\"id\":\"b\",\"name\":\"base\",\"note\":\"base\",\"weight\":2}')");
+      fdb.execute("INSERT INTO tasks VALUES('b','base','base',2.0)");
+      fdb.execute("UPDATE tasks SET name='local-a' WHERE id='a'");
+      fdb.execute("UPDATE tasks SET note='local-b' WHERE id='b'");
+      final op = fstore.prepare()!;
+      expect((op['records'] as List), hasLength(2));
+      fstore.accept({
+        'generation': 'g',
+        'operationId': op['operationId'],
+        'conflicts': [
+          conflict(2, {...remote('remote', 'base'), 'weight': 2}),
+          {
+            'table': 'tasks',
+            'key': '["b"]',
+            'version': 2,
+            'row': {'id': 'b', 'name': 'remote-b', 'note': 'base', 'weight': 2}
+          },
+        ],
+      });
+      expect(fstore.conflicts, isNotEmpty);
+      expect(
+        fdb.select('SELECT blocked FROM sync_pending WHERE id=?', [op['operationId']]),
+        isNotEmpty,
+      );
+      final next = fstore.prepare();
+      expect(next, isNull);
+      expect(
+        fdb.select("SELECT note FROM tasks WHERE id='b'").single['note'],
+        'local-b',
+      );
+    });
     test('the same field changed on both sides goes to the conflict guide',() {
       fdb.execute("UPDATE tasks SET name='local' WHERE id='a'");
       final op=fstore.prepare()!;
@@ -244,5 +277,141 @@ void main() {
     expect(sync.prepare(),isNull);
     expect(db.select("SELECT count(*) n FROM sync_journal").single['n'],0);
     expect(db.select('SELECT id FROM tutoring_schedules').single['id'],'sch');
+  });
+  test('payrollSkipped success does not clear unconfirmed salary rows', () {
+    final salaryDb = sqlite3.openInMemory();
+    addTearDown(salaryDb.dispose);
+    salaryDb.execute('CREATE TABLE tasks(id TEXT PRIMARY KEY,name TEXT NOT NULL)');
+    salaryDb.execute(
+        'CREATE TABLE salary_ledger_entries(id TEXT PRIMARY KEY, amount_fen INTEGER NOT NULL)');
+    final salary = RecordSyncStore(salaryDb)
+      ..install({
+        'tasks': ['id'],
+        'salary_ledger_entries': ['id'],
+      }, serverColumns: {
+        'tasks': ['id', 'name'],
+        'salary_ledger_entries': ['id', 'amount_fen'],
+      });
+    salary.initialize({
+      'generation': 'g',
+      'cursor': 0,
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'row': {'id': 'a', 'name': 'first'}
+        },
+      ]
+    });
+    salaryDb.execute("INSERT INTO tasks VALUES('a','first')");
+    salaryDb.execute("UPDATE tasks SET name='local' WHERE id='a'");
+    salaryDb.execute("INSERT INTO salary_ledger_entries VALUES('pay', 100)");
+    final op = salary.prepare()!;
+    salary.accept({
+      'generation': 'g',
+      'operationId': op['operationId'],
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 2,
+          'row': {'id': 'a', 'name': 'local'}
+        }
+      ],
+      'payrollSkipped': [
+        {
+          'table': 'salary_ledger_entries',
+          'key': '["pay"]',
+          'reason': 'not_primary'
+        }
+      ],
+    });
+    expect(salary.pendingCount, greaterThan(0));
+    expect(salary.uploadPaused, isTrue);
+    expect(
+      salaryDb
+          .select('SELECT amount_fen FROM salary_ledger_entries')
+          .single['amount_fen'],
+      100,
+    );
+  });
+  test('repeated no-progress conflicts pause upload across restart', () {
+    db.execute("INSERT INTO tasks VALUES('a','local')");
+    for (var i = 0; i < 8; i++) {
+      store.accept({
+        'generation': 'g',
+        'operationId': 'missing',
+        'conflicts': [
+          {
+            'table': 'tasks',
+            'key': '["a"]',
+            'version': 2,
+            'row': {'id': 'a', 'name': 'remote'}
+          }
+        ],
+      });
+    }
+    expect(store.uploadPaused, isTrue);
+    final restarted = RecordSyncStore(db)..install({'tasks': ['id']});
+    expect(restarted.uploadPaused, isTrue);
+    restarted.resumeUpload();
+    expect(restarted.uploadPaused, isTrue);
+    restarted.resumeUpload(userResolved: true);
+    expect(restarted.uploadPaused, isFalse);
+  });
+  test('mergeable conflict replies and later pulls do not reset the upload budget', () {
+    final mergeDb = sqlite3.openInMemory();
+    addTearDown(mergeDb.dispose);
+    mergeDb.execute(
+        'CREATE TABLE tasks(id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT)');
+    mergeDb.execute("INSERT INTO tasks VALUES('a','base','base')");
+    final merge = RecordSyncStore(mergeDb)..install({'tasks': ['id']});
+    merge.initialize({
+      'generation': 'g',
+      'cursor': 0,
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'row': {'id': 'a', 'name': 'base', 'note': 'base'}
+        },
+      ]
+    });
+    mergeDb.execute("UPDATE tasks SET name='local' WHERE id='a'");
+    for (var i = 0; i < 8; i++) {
+      final op = merge.prepare();
+      expect(op, isNotNull);
+      merge.accept({
+        'generation': 'g',
+        'operationId': op!['operationId'],
+        'conflicts': [
+          {
+            'table': 'tasks',
+            'key': '["a"]',
+            'version': 2 + i,
+            'row': {'id': 'a', 'name': 'base', 'note': 'remote-$i'}
+          }
+        ],
+      });
+      expect(merge.conflicts, isEmpty);
+      expect(
+        mergeDb.select("SELECT name FROM tasks WHERE id='a'").single['name'],
+        'local',
+      );
+      merge.accept({
+        'generation': 'g',
+        'cursor': 10 + i,
+        'records': const [],
+      }, pull: true);
+      expect(merge.uploadPaused, i >= 7);
+    }
+    expect(merge.uploadPaused, isTrue);
+    expect(merge.pendingCount, greaterThan(0));
+    expect(
+      mergeDb.select("SELECT name FROM tasks WHERE id='a'").single['name'],
+      'local',
+    );
   });
 }

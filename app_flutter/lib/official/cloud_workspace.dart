@@ -1466,19 +1466,23 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
         importing ||
         resolvingConflicts ||
         !mounted ||
-        authRequired ||
-        blocked) return;
+        authRequired) return;
+    final conflictHold = store.conflicts.isNotEmpty;
+    final uploadPaused = store.uploadPaused;
+    if (blocked && !conflictHold && !uploadPaused) return;
     if (!force && DateTime.now().isBefore(retryAt)) return;
     busy = true;
     var surfaceChanged = false;
     final db = widget.bootstrap.database;
     final beforeConflicts = store.conflicts.length;
     final restoreQueryOnly = holdReadOnly || !membership.canWrite ? 1 : 0;
-    final mayPush = holdReadOnly
-        ? (membership.entitled &&
-            !membership.offline &&
-            !membership.updateReadOnly)
-        : membership.canWrite;
+    final mayPush = (holdReadOnly
+            ? (membership.entitled &&
+                !membership.offline &&
+                !membership.updateReadOnly)
+            : membership.canWrite) &&
+        !conflictHold &&
+        !uploadPaused;
     Future<void> pullChanges() async {
       if (!(ignoreEditors || !editorActive)) return;
       if (!(force || DateTime.now().difference(lastPull).inSeconds >= 30)) {
@@ -1570,7 +1574,9 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
             db.execute('PRAGMA query_only=$restoreQueryOnly');
           }
           surfaceChanged = true;
-          if (receipt['conflicts'] == null) {
+          if (receipt['conflicts'] == null &&
+              receipt['payrollSkipped'] == null &&
+              receipt['salary'] is! Map) {
             if (receipt['revision'] is int) {
               revision = receipt['revision'] as int;
             }
@@ -1578,10 +1584,22 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
             _cleanupOperationId = null;
             if (store.pendingCount == 0) savedDigest = digest(export());
             saveState();
+          } else if (receipt['payrollSkipped'] != null ||
+              (receipt['salary'] is Map &&
+                  (receipt['salary'] as Map)['status'] == 'pending_primary')) {
+            status = '课次已保存，薪资等待主设备核算';
           }
           diagnostics.event(
               receipt['conflicts'] == null ? 'sync.ack' : 'sync.conflict',
-              operation: operation['operationId'] as String);
+              operation: operation['operationId'] as String,
+              count: (operation['records'] as List).length,
+              reason: store.uploadPaused ? store.pauseReason : null,
+              budget: store.uploadPaused ? 0 : null);
+          if (store.uploadPaused) {
+            status = store.pauseReason == 'waiting_primary'
+                ? '上传已暂停，等待主设备核算薪资'
+                : '同步冲突反复出现且没有进展，已暂停自动上传';
+          }
           break;
         }
       }
@@ -1589,7 +1607,13 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       failures = 0;
       retryAt = DateTime.fromMillisecondsSinceEpoch(0);
       if (membership.offline) unawaited(membership.refresh());
-      if (status.isNotEmpty && mounted) setState(() => status = '');
+      if (store.uploadPaused) {
+        status = store.pauseReason == 'waiting_primary'
+            ? '上传已暂停，等待主设备核算薪资'
+            : '同步冲突反复出现且没有进展，已暂停自动上传';
+      } else if (status.isNotEmpty && mounted) {
+        setState(() => status = '');
+      }
     } catch (e) {
       final transient = _isTransientCloudFailure(e);
       if (e is CloudFailure && e.status == 401) {
@@ -2009,6 +2033,22 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
           MaterialBanner(
               content: SelectableText('同步已暂停，当前仅可查看。$status'),
               actions: recoveryActions()),
+        if (ready &&
+            recordSync?.uploadPaused == true &&
+            !blocked &&
+            !connectionOffline)
+          MaterialBanner(
+              content: SelectableText(status.isEmpty
+                  ? '同步上传已暂停，本地修改仍保留。可查看原因后安全重试。'
+                  : status),
+              actions: [
+                TextButton(
+                    onPressed: () {
+                      recordSync?.resumeUpload(userResolved: true);
+                      unawaited(upload(force: true));
+                    },
+                    child: const Text('安全重试')),
+              ]),
         if (ready && migrationMessage != null)
           MaterialBanner(content: Text(migrationMessage!), actions: [
             TextButton(

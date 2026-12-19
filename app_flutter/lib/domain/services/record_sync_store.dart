@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:teacher_time_manager/domain/services/salary_write_guard.dart';
+import 'package:teacher_time_manager/domain/services/sync_progress_guard.dart';
 import 'package:teacher_time_manager/domain/services/sync_schema_view.dart';
 
 /// The journal is written by SQLite triggers in the business write transaction.
@@ -68,6 +69,7 @@ class RecordSyncStore {
       CREATE TABLE IF NOT EXISTS editing_drafts(editor_key TEXT PRIMARY KEY,payload TEXT NOT NULL,updated INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sync_resources(name TEXT PRIMARY KEY,content TEXT NOT NULL);
     ''');
+    SyncProgressGuard(db).install();
     if (!db.select('PRAGMA table_info(sync_meta)').any((row) => row['name'] == 'writer_id')) {
       db.execute('ALTER TABLE sync_meta ADD COLUMN writer_id TEXT');
     }
@@ -132,6 +134,44 @@ class RecordSyncStore {
   }
   int get pendingCount => db.select('SELECT count(*) n FROM sync_journal').first['n'] as int;
   List<Map<String,dynamic>> get conflicts => db.select('SELECT * FROM sync_conflicts').map((r)=>Map<String,dynamic>.from(r)).toList();
+  SyncProgressGuard get progress => SyncProgressGuard(db);
+  bool get uploadPaused => progress.paused;
+  String? get pauseReason => progress.reason;
+
+  String progressFingerprint() {
+    final records = <String>[];
+    final values = <String>[];
+    final versions = <String>[];
+    final types = <String>[];
+    for (final row in db.select(
+        'SELECT table_name, record_key, payload FROM sync_journal ORDER BY table_name, record_key, seq')) {
+      records.add('${row['table_name']}:${row['record_key']}');
+      values.add('${row['payload']}');
+    }
+    for (final row in conflicts) {
+      types.add('${row['table_name']}:${row['record_key']}:${row['version']}');
+      versions.add('${row['version']}');
+    }
+    return progress.fingerprint(
+      recordIds: records,
+      businessValues: values,
+      remoteVersions: versions,
+      conflictTypes: types,
+    );
+  }
+
+  bool noteSyncAttempt({required bool progressed}) => progress.noteAttempt(
+        fingerprint: progressFingerprint(),
+        progressed: progressed,
+        generation: generation,
+      );
+
+  void resumeUpload({bool userResolved = false}) {
+    progress.resumeIfProgress(
+      fingerprint: progressFingerprint(),
+      userResolved: userResolved,
+    );
+  }
 
   /// Applying server-confirmed records may rewrite guarded salary history.
   T atomic<T>(T Function() action) {
@@ -177,26 +217,6 @@ class RecordSyncStore {
     final rows=db.select('SELECT payload FROM sync_base WHERE table_name=? AND record_key=?',[table,key]);
     if(rows.isEmpty||rows.first['payload']==null) return null;
     return Map<String,dynamic>.from(jsonDecode(rows.first['payload'] as String) as Map);
-  }
-  /// Moves a rejected local edit onto the newer server version when the two
-  /// changed different fields, and requeues it under a fresh operation.
-  bool _rebase(Map<String,dynamic> item) {
-    final table=item['table'] as String, key=item['key'] as String;
-    final local=localRow(table,key);
-    final merged=_merge(_baseRow(table,key),local,item['row'] as Map?);
-    if(merged==null) return false;
-    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
-    _base(item);
-    final batches=db.select('SELECT DISTINCT batch_id FROM sync_journal WHERE table_name=? AND record_key=? AND batch_id IS NOT NULL',[table,key]);
-    for(final batch in batches) {
-      db.execute('UPDATE sync_journal SET batch_id=NULL WHERE batch_id=?',[batch['batch_id']]);
-      db.execute('DELETE FROM sync_pending WHERE id=?',[batch['batch_id']]);
-    }
-    db.execute('DELETE FROM sync_journal WHERE table_name=? AND record_key=?',[table,key]);
-    if(!_same(local,merged)) _write({'table':table,'key':key,'row':merged});
-    db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,jsonEncode(merged)]);
-    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
-    return true;
   }
   /// The record as the server sees it: only the captured columns, unless
   /// [all] asks for every local column.
@@ -467,20 +487,74 @@ class RecordSyncStore {
     final pending=db.select('SELECT * FROM sync_pending WHERE id=?',[response['operationId']??'']);
     final maxSeq=pending.isEmpty?-1:pending.first['max_seq'] as int;
     if(response['conflicts'] is List) {
-      final unresolved=[
-        for(final raw in response['conflicts'] as List)
-          if(!_rebase(Map<String,dynamic>.from(raw as Map))) raw,
+      final items = [
+        for (final raw in response['conflicts'] as List)
+          Map<String, dynamic>.from(raw as Map),
       ];
-      if(unresolved.isEmpty) return;
-      if(response['operationId']!=null) db.execute('UPDATE sync_pending SET blocked=1 WHERE id=?',[response['operationId']]);
-      for(final item in unresolved) {
-        db.execute('INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
-          [item['table'],item['key'],item['version'],item['row']==null?null:jsonEncode(item['row'])]);
+      final unresolved = [
+        for (final item in items)
+          if (_merge(_baseRow(item['table'] as String, item['key'] as String),
+                  localRow(item['table'] as String, item['key'] as String),
+                  item['row'] as Map?) ==
+              null)
+            item,
+      ];
+      if (unresolved.isNotEmpty) {
+        if (response['operationId'] != null) {
+          db.execute('UPDATE sync_pending SET blocked=1 WHERE id=?',
+              [response['operationId']]);
+        }
+        for (final item in unresolved) {
+          db.execute(
+              'INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
+              [
+                item['table'],
+                item['key'],
+                item['version'],
+                item['row'] == null ? null : jsonEncode(item['row'])
+              ]);
+        }
+        noteSyncAttempt(progressed: false);
+        return;
       }
+      for (final item in items) {
+        _rebaseKeepingBatch(item);
+      }
+      if (response['operationId'] != null) {
+        db.execute('UPDATE sync_journal SET batch_id=NULL WHERE batch_id=?',
+            [response['operationId']]);
+        db.execute(
+            'DELETE FROM sync_pending WHERE id=?', [response['operationId']]);
+      }
+      // 服务端 conflicts 表示整批未提交。本地可合并也不算上传进展。
+      noteSyncAttempt(progressed: false);
       return;
     }
     db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
-    if(maxSeq>=0) db.execute('DELETE FROM sync_journal WHERE batch_id=?',[response['operationId']]);
+    final skipped = [
+      for (final raw in response['payrollSkipped'] as List? ?? const [])
+        if (raw is Map) Map<String, dynamic>.from(raw),
+    ];
+    final skippedKeys = {
+      for (final item in skipped) '${item['table']}:${item['key']}',
+    };
+    if(maxSeq>=0) {
+      if (skippedKeys.isEmpty) {
+        db.execute('DELETE FROM sync_journal WHERE batch_id=?',[response['operationId']]);
+      } else {
+        for (final row in db.select(
+            'SELECT seq, table_name, record_key FROM sync_journal WHERE batch_id=?',
+            [response['operationId']])) {
+          final id = '${row['table_name']}:${row['record_key']}';
+          if (skippedKeys.contains(id)) {
+            db.execute('UPDATE sync_journal SET batch_id=NULL WHERE seq=?',
+                [row['seq']]);
+          } else {
+            db.execute('DELETE FROM sync_journal WHERE seq=?', [row['seq']]);
+          }
+        }
+      }
+    }
     for(final raw in response['records'] as List? ?? []) {
       final item=Map<String,dynamic>.from(raw as Map);
       if((item['version'] as int)<_version(item['table'] as String,item['key'] as String)) continue;
@@ -499,9 +573,56 @@ class RecordSyncStore {
       }
     }
     if(maxSeq>=0) db.execute('DELETE FROM sync_pending WHERE id=?',[response['operationId']]);
+    if (skipped.isNotEmpty) {
+      for (final item in skipped) {
+        final table = item['table'] as String?;
+        final key = item['key'] as String?;
+        if (table == null || key == null || !keys.containsKey(table)) continue;
+        final exists = db.select(
+            'SELECT 1 FROM sync_journal WHERE table_name=? AND record_key=? LIMIT 1',
+            [table, key]).isNotEmpty;
+        if (exists) continue;
+        final local = localRow(table, key);
+        db.execute(
+            'INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',
+            [table, key, local == null ? null : jsonEncode(local)]);
+      }
+      final reason = skipped
+          .map((item) => '${item['reason'] ?? 'payroll_skipped'}')
+          .toSet()
+          .join(',');
+      progress.pause(
+        reason.contains('not_primary') || reason.contains('pending_primary')
+            ? 'waiting_primary'
+            : 'payroll_skipped',
+        generation: generation,
+      );
+    } else if (!pull) {
+      noteSyncAttempt(progressed: true);
+      resumeUpload();
+    }
     if(pull) db.execute('UPDATE sync_meta SET cursor=max(cursor,?) WHERE id=1',[response['cursor']]);
     db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
   });
+
+  void _rebaseKeepingBatch(Map<String, dynamic> item) {
+    final table = item['table'] as String, key = item['key'] as String;
+    final local = localRow(table, key);
+    final merged = _merge(_baseRow(table, key), local, item['row'] as Map?);
+    if (merged == null) return;
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    _base(item);
+    db.execute(
+        'DELETE FROM sync_journal WHERE table_name=? AND record_key=?',
+        [table, key]);
+    if (!_same(local, merged)) {
+      _write({'table': table, 'key': key, 'row': merged});
+    }
+    db.execute(
+        'INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',
+        [table, key, jsonEncode(merged)]);
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+  }
   void _write(Map<String,dynamic> item) {
     final table=item['table'] as String;
     final pk=keys[table];
@@ -556,5 +677,6 @@ class RecordSyncStore {
       _write({'table':table,'key':key,'row':remote});
     }
     db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+    if (conflicts.isEmpty) resumeUpload(userResolved: true);
   });
 }
