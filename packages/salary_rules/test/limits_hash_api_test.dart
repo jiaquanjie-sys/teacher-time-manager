@@ -63,6 +63,27 @@ void main() {
       expect(() => load('"tests":[$tests]'), throwsRule('E_LIMIT_TESTS'));
     });
 
+    test('raw payroll lesson batches are not capped by fixture expansion', () {
+      final engine = engineFor(regularOnly('1'));
+      final lessons = [
+        for (var i = 0; i < 10001; i++)
+          {
+            'id': 'l$i',
+            'studentId': 's',
+            'type': 'regular',
+            'minutes': 60,
+            'utc': '2026-11-01T00:00:00Z',
+          }
+      ];
+      final result = engine.sessions({
+        'students': {
+          's': <String, Object?>{},
+        },
+        'lessons': lessons,
+      });
+      expect((result['lessons'] as List).length, 10001);
+    });
+
     test('step budget aborts long collection iteration', () {
       final body = pkg(
           '"monthly":[{"lineId":"m","line":"月","settlement":"realtime",'

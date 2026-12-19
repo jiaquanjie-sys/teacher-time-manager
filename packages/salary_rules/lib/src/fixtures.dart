@@ -21,13 +21,13 @@ List<Object?> expandLessons(
     if (item is String) {
       result.addAll(
           _fixture(item, pointer(path, i), package, limits, result.length));
+      if (result.length > limits.maxFixtureLessons) {
+        throw RuleError(
+            'E_LIMIT_FIXTURE', '课次数量超过上限 ${limits.maxFixtureLessons} 条',
+            path: path);
+      }
     } else {
       result.add(item);
-    }
-    if (result.length > limits.maxFixtureLessons) {
-      throw RuleError(
-          'E_LIMIT_FIXTURE', '课次数量超过上限 ${limits.maxFixtureLessons} 条',
-          path: path);
     }
   }
   return result;

@@ -8,10 +8,10 @@
   "artifact": {
     "file": "salary-rules.js",
     "bytes": 365034,
-    "sha256": "0aef47e4051fc3e3b4d175df4df520ba0e5d3900a61a431debcf3f4d0a120c0f"
+    "sha256": "919495e327c570b945d524dc37a78746478926078afef2649f0906b3272ce07e"
   },
   "sources": {
-    "sha256": "5a98afe4723cf45f4b7209c177ea00ccb19c0b39ea9629742b182a4a2b1ef35c",
+    "sha256": "9886af369a88d855d61753d990c508521de5a424de839fbcfeb017f5292ff1e9",
     "files": [
       {
         "path": "bin/salary_rules_js.dart",
@@ -67,7 +67,7 @@
       },
       {
         "path": "lib/src/fixtures.dart",
-        "sha256": "9c81ac11149a97e8153e7f6fac62ceb58ae3dc285c72439bd6ffe4476b55eaf1"
+        "sha256": "9f4cfd7c7c83a1e320da2179df7f2665f854dea80b1d0390a56bded274f58d81"
       },
       {
         "path": "lib/src/gates.dart",
