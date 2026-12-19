@@ -3,6 +3,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'dart:math';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/services/salary_write_guard.dart';
 import 'package:teacher_time_manager/domain/services/sync_progress_guard.dart';
 import 'package:teacher_time_manager/domain/services/sync_schema_view.dart';
@@ -80,6 +81,12 @@ class RecordSyncStore {
     }
     if (!db.select('PRAGMA table_info(sync_journal)').any((row) => row['name'] == 'edited_at')) {
       db.execute('ALTER TABLE sync_journal ADD COLUMN edited_at INTEGER');
+    }
+    if (!db.select('PRAGMA table_info(sync_pending)').any((row) => row['name'] == 'operation_kind')) {
+      db.execute('ALTER TABLE sync_pending ADD COLUMN operation_kind TEXT');
+    }
+    if (!db.select('PRAGMA table_info(sync_pending)').any((row) => row['name'] == 'route')) {
+      db.execute('ALTER TABLE sync_pending ADD COLUMN route TEXT');
     }
     // The row JSON is frozen into each trigger, so a trigger built before a
     // column was added would never capture it. SQLite stores trigger text
@@ -333,8 +340,18 @@ class RecordSyncStore {
       'records': [_pushRecord(latest)],
     };
     final maxSeq = latest['seq'] as int;
-    db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',
-        [id, jsonEncode(body), maxSeq]);
+    final completedLesson = table == 'tutoring_sessions' &&
+        latest['payload'] != null &&
+        (jsonDecode(latest['payload'] as String) as Map)['status'] == 'completed';
+    db.execute(
+        'INSERT INTO sync_pending(id,body,max_seq,operation_kind,route) VALUES(?,?,?,?,?)',
+        [
+          id,
+          jsonEncode(body),
+          maxSeq,
+          completedLesson ? 'lesson' : 'sync',
+          completedLesson ? '/v2/lessons/complete' : '/v2/sync/push'
+        ]);
     _freshPending.add(id);
     db.execute(
         'UPDATE sync_journal SET batch_id=? WHERE batch_id IS NULL AND table_name=? AND record_key=? AND seq<=?',
@@ -380,7 +397,7 @@ class RecordSyncStore {
     final body=<String,dynamic>{'generation':generation,'operationId':id,'records':[
       for(final row in rows) _pushRecord(row),
     ]};
-    db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',[body['operationId'],jsonEncode(body),maxSeq]);
+    db.execute('INSERT INTO sync_pending(id,body,max_seq,operation_kind,route) VALUES(?,?,?,?,?)',[body['operationId'],jsonEncode(body),maxSeq,'sync','/v2/sync/push']);
     _freshPending.add(id);
     for(final row in rows) {
       db.execute('UPDATE sync_journal SET batch_id=? WHERE batch_id IS NULL AND seq<=? AND table_name=? AND record_key=?',
@@ -417,6 +434,22 @@ class RecordSyncStore {
     }
     _frozenPending.add(id);
     return stored;
+  }
+  String operationRoute(String operationId) {
+    final rows = db.select('SELECT route FROM sync_pending WHERE id=?', [operationId]);
+    final route = rows.isEmpty ? null : rows.first['route'] as String?;
+    return (route == null || route.isEmpty) ? '/v2/sync/push' : route;
+  }
+  Map<String, dynamic> dispatchPayload(Map<String, dynamic> operation) {
+    final id = operation['operationId'] as String?;
+    if (id == null || operationRoute(id) != '/v2/lessons/complete') {
+      return operation;
+    }
+    return {
+      'generation': operation['generation'],
+      'operationId': id,
+      'record': (operation['records'] as List).single,
+    };
   }
   Map<String,dynamic> _pushRecord(Map row) {
     final captured=row['payload']==null?null:_captured(row['table_name'] as String,jsonDecode(row['payload'] as String) as Map);
@@ -693,6 +726,10 @@ class RecordSyncStore {
     if (merged == null) return;
     db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
     _base(item);
+    final previousEdit = db.select(
+        'SELECT edited_at FROM sync_journal WHERE table_name=? AND record_key=? ORDER BY seq DESC LIMIT 1',
+        [table, key]);
+    final editedAt = previousEdit.isEmpty ? null : previousEdit.first['edited_at'];
     db.execute(
         'DELETE FROM sync_journal WHERE table_name=? AND record_key=?',
         [table, key]);
@@ -700,8 +737,8 @@ class RecordSyncStore {
       _write({'table': table, 'key': key, 'row': merged});
     }
     db.execute(
-        'INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',
-        [table, key, jsonEncode(merged)]);
+        'INSERT INTO sync_journal(table_name,record_key,payload,edited_at) VALUES(?,?,?,?)',
+        [table, key, jsonEncode(merged), editedAt]);
     db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
   }
   void _write(Map<String,dynamic> item) {
@@ -759,5 +796,8 @@ class RecordSyncStore {
     }
     db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
     if (conflicts.isEmpty) resumeUpload(userResolved: true);
+    if (!keepLocal && table == 'tutoring_sessions') {
+      ClientPayroll.schedule(db);
+    }
   });
 }

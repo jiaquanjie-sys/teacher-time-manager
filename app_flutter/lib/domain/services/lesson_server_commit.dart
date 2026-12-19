@@ -33,7 +33,7 @@ class LessonServerCommit {
     if (operation == null) return;
     final operationId = operation['operationId'] as String;
     try {
-      final receipt = await _post(client, operation);
+      final receipt = await _post(client, store, operation);
       try {
         requireSaved(receipt);
       } on LessonAmountPending {
@@ -42,13 +42,13 @@ class LessonServerCommit {
       }
       store.accept({...receipt, 'operationId': operationId});
     } on CloudFailure catch (error) {
-      if (_notSaved(error)) {
-        store.recoverRejectedOperation(operationId);
-        throw const AppException('本机已记为完成，云端尚未接受，修改已保留并等待处理');
+      if (error.unknown || error.status == 0) {
+        throw const AppException('尚未确认是否已保存，请稍后查看；不会重复记课');
       }
-      if (error.status == 0 && error.message.contains('无法连接')) {
-        store.recoverRejectedOperation(operationId);
-        throw const AppException('无法连接云端，本次记课没有保存');
+      if (_notSaved(error) ||
+          error.code == 'E_LESSON_CONFLICT' ||
+          error.code == 'E_LESSON_UNPRICED') {
+        throw const AppException('本机已记为完成，云端尚未接受，修改已保留并等待处理');
       }
       rethrow;
     } on TimeoutException {
@@ -60,17 +60,16 @@ class LessonServerCommit {
       error.message.contains('本次记课没有保存') ||
       error.message.contains('记课金额暂时无法确认');
 
-  static Future<Map<String, dynamic>> _post(
-      CloudClient client, Map<String, dynamic> operation) async {
-    final complete = {
-      'generation': operation['generation'],
-      'operationId': operation['operationId'],
-      'record': (operation['records'] as List).single,
-    };
+  static Future<Map<String, dynamic>> _post(CloudClient client,
+      RecordSyncStore store, Map<String, dynamic> operation) async {
+    final operationId = operation['operationId'] as String;
+    final route = store.operationRoute(operationId);
+    final payload = store.dispatchPayload(operation);
     try {
-      return await client.request('POST', '/v2/lessons/complete', complete);
+      return await client.request('POST', route, payload);
     } on CloudFailure catch (error) {
-      if (error.status == 404 || error.status == 405) {
+      if (route == '/v2/lessons/complete' &&
+          (error.status == 404 || error.status == 405)) {
         return client.request('POST', '/v2/sync/push', operation);
       }
       rethrow;

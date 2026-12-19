@@ -396,46 +396,56 @@ class MemoryCloud extends CloudClient {
   Future<Map<String, dynamic>> request(String method, String path,
       [Map<String, dynamic>? payload]) async {
     declared.add('$appVersion/$schemaVersion');
-    if (path == '/v2/sync/push') {
+    var requestPath = path;
+    var requestPayload = payload;
+    if (requestPath == '/v2/lessons/complete' && requestPayload != null) {
+      requestPayload = {
+        'generation': requestPayload['generation'],
+        'operationId': requestPayload['operationId'],
+        'records': [requestPayload['record']],
+      };
+      requestPath = '/v2/sync/push';
+    }
+    if (requestPath == '/v2/sync/push') {
       pushRequests++;
-      if (payload != null) pushBodies.add(jsonEncode(payload));
+      if (requestPayload != null) pushBodies.add(jsonEncode(requestPayload));
       if (pushFailure != null) throw pushFailure!;
       if (conflictReply != null) {
         return {
           ...conflictReply!,
           'generation': generation,
-          'operationId': payload!['operationId'],
+          'operationId': requestPayload!['operationId'],
         };
       }
     }
-    if (path == '/v2/sync/pull' && pullFailure != null) throw pullFailure!;
-    if (path == '/v2/sync/bootstrap' && bootstrapFailure != null) {
+    if (requestPath == '/v2/sync/pull' && pullFailure != null) throw pullFailure!;
+    if (requestPath == '/v2/sync/bootstrap' && bootstrapFailure != null) {
       throw bootstrapFailure!;
     }
-    if (method == 'GET' && path == '/v1/snapshot') {
+    if (method == 'GET' && requestPath == '/v1/snapshot') {
       snapshotRequests++;
       await snapshotGate?.future;
       beforeSnapshot?.call();
     }
-    if (path == '/v2/sync/pull') {
+    if (requestPath == '/v2/sync/pull') {
       pullRequests++;
       await pullGate?.future;
     }
-    if (path == '/v2/sync/bootstrap') bootstrapRequests++;
-    if (method == 'GET' && path == '/v1/snapshot' && snapshotFailure != null) {
+    if (requestPath == '/v2/sync/bootstrap') bootstrapRequests++;
+    if (method == 'GET' && requestPath == '/v1/snapshot' && snapshotFailure != null) {
       throw snapshotFailure!;
     }
-    if (path == '/v1/legacy-migration') {
+    if (requestPath == '/v1/legacy-migration') {
       migrationAttempts++;
       throw migrationFailure ?? CloudFailure('迁移失败', 500);
     }
-    if (path == '/v1/profile')
+    if (requestPath == '/v1/profile')
       return {
         'phone': '13800000001',
         'realName': '张三',
         'email': emailBound ? 'bound@example.com' : ''
       };
-    if (path == '/v1/membership') {
+    if (requestPath == '/v1/membership') {
       membershipRequests++;
       if (membershipFailure != null) throw membershipFailure!;
       return {
@@ -445,9 +455,9 @@ class MemoryCloud extends CloudClient {
       };
     }
     if (method == 'GET') return {'revision': revision, 'pack': pack};
-    if (path == '/v2/sync/bootstrap') return _bootstrap(payload!);
-    if (path == '/v2/sync/push') return _push(payload!);
-    if (path == '/v2/sync/pull') return _pull(payload!);
+    if (requestPath == '/v2/sync/bootstrap') return _bootstrap(requestPayload!);
+    if (requestPath == '/v2/sync/push') return _push(requestPayload!);
+    if (requestPath == '/v2/sync/pull') return _pull(requestPayload!);
     return {'ok': true};
   }
 }

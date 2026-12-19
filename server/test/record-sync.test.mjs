@@ -321,3 +321,80 @@ test('duplicate_operation_has_code', async () => {
     await account.close();
   }
 });
+
+test('complete_then_push_same_business_content_returns_receipt', async () => {
+  const account = openSyncAccount();
+  try {
+    const created = scheduledLesson('lesson-envelope');
+    pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'create-lesson-envelope1',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 0, row: created,
+        stamps: {scheduled_at: {updatedAt: 100}, status: {updatedAt: 100}, updated_at: {updatedAt: 100}},
+      }],
+    }, 100, undefined, 'pc', 'session-a');
+    const before = storedLesson(account.service, created.id);
+    const doneRow = completedLesson(created);
+    const record = {
+      table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: before.version, row: doneRow,
+      stamps: {
+        actual_start: {updatedAt: 200}, actual_end: {updatedAt: 200},
+        status: {updatedAt: 200}, updated_at: {updatedAt: 200}, completion_snapshot: {updatedAt: 200},
+      },
+    };
+    const complete = completeLesson(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-then-push-0001',
+      record,
+    }, 200, 'pc', undefined, 'session-a');
+    const replay = pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-then-push-0001',
+      records: [record],
+    }, 201, undefined, 'pc', 'session-a');
+    assert.equal(replay.operationId, complete.operationId);
+    assert.equal(replay.records[0].row.status, 'completed');
+    const after = storedLesson(account.service, created.id);
+    assert.equal(after.version, complete.records[0].version);
+  } finally {
+    await account.close();
+  }
+});
+
+test('same_id_different_business_content_still_rejected', async () => {
+  const account = openSyncAccount();
+  try {
+    const created = scheduledLesson('lesson-envelope-diff');
+    pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'create-lesson-diff-0001',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 0, row: created,
+        stamps: {scheduled_at: {updatedAt: 100}, status: {updatedAt: 100}, updated_at: {updatedAt: 100}},
+      }],
+    }, 100, undefined, 'pc', 'session-a');
+    const before = storedLesson(account.service, created.id);
+    const doneRow = completedLesson(created);
+    completeLesson(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-then-diff-0001',
+      record: {
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: before.version, row: doneRow,
+      },
+    }, 200, 'pc', undefined, 'session-a');
+    assert.throws(
+      () => pushSync(account.service.db, 'a', {
+        generation: account.boot.generation,
+        operationId: 'complete-then-diff-0001',
+        records: [{
+          table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: before.version,
+          row: {...doneRow, notes: 'changed'},
+        }],
+      }, 201, undefined, 'pc', 'session-a'),
+      error => error.status === 409 && error.code === 'E_OPERATION_REUSED' && error.message === '重复操作内容不一致',
+    );
+  } finally {
+    await account.close();
+  }
+});

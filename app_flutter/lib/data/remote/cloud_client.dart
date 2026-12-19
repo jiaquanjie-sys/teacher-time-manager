@@ -13,10 +13,12 @@ String get devicePlatform {
 }
 
 class CloudFailure implements Exception {
-  CloudFailure(this.message, [this.status = 0, this.code]);
+  CloudFailure(this.message, [this.status = 0, this.code, this.unknown = false]);
   final String message;
   final int status;
   final String? code;
+  /// True when the request may already have reached the server.
+  final bool unknown;
   @override
   String toString() => message;
 }
@@ -167,15 +169,15 @@ class CloudClient {
       if (!opened && relay == null && base.scheme == 'https') {
         throw const HandshakeException('Cloud connection establishment failed');
       }
-      throw CloudFailure('无法连接云端，请检查网络后重试');
+      throw CloudFailure('无法连接云端，请检查网络后重试', 0, null, opened);
     } on TimeoutException {
-      throw CloudFailure('云端连接超时，请检查网络后重试');
+      throw CloudFailure('云端连接超时，请检查网络后重试', 0, null, opened);
     } on FormatException {
-      throw CloudFailure('云端响应格式无效，请稍后重试');
+      throw CloudFailure('云端响应格式无效，请稍后重试', 0, null, opened);
     } on HttpException {
-      throw CloudFailure('云端连接中断，请稍后重试');
+      throw CloudFailure('云端连接中断，请稍后重试', 0, null, opened);
     } catch (_) {
-      throw CloudFailure('无法连接云端，请检查网络后重试');
+      throw CloudFailure('无法连接云端，请检查网络后重试', 0, null, opened);
     } finally {
       client.close(force: true);
     }

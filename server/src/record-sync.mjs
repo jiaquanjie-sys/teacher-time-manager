@@ -30,6 +30,21 @@ const canonical = v => Array.isArray(v) ? v.map(canonical) : v && typeof v === '
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v;
 export const encode = v => JSON.stringify(canonical(v));
 const hash = v => createHash('sha256').update(encode(v)).digest('hex');
+function alternateOperationInput(input, kind) {
+  if (kind === 'complete' && input?.record) {
+    return {generation: input.generation, operationId: input.operationId, records: [input.record]};
+  }
+  if (kind === 'push' && Array.isArray(input?.records) && input.records.length === 1 && input.cleanup == null
+      && input.records[0]?.table === 'tutoring_sessions' && input.records[0]?.row?.status === 'completed') {
+    return {generation: input.generation, operationId: input.operationId, record: input.records[0]};
+  }
+  return null;
+}
+function receiptMatches(receipt, input, kind) {
+  if (receipt.digest === hash(input)) return true;
+  const alternate = alternateOperationInput(input, kind);
+  return alternate != null && receipt.digest === hash(alternate);
+}
 function sharedRow(table,row) {
   return table==='user_preferences' ? Object.fromEntries(Object.entries(row).filter(([k])=>!localPreferences.has(k))) : row;
 }
@@ -151,7 +166,7 @@ export function completeLesson(db,id,input,now,deviceClass=null,view=current,wri
     const digest = hash(input);
     const receipt = db.prepare('SELECT * FROM sync_receipts WHERE user_id=? AND operation_id=?').get(id,input.operationId);
     if (receipt) {
-      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
+      if (!receiptMatches(receipt, input, 'complete')) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
       return reply(view,JSON.parse(receipt.result));
     }
     const {conflicts, accepted} = acceptRecords(db,id,[input.record],view,deviceClass,writerId,deviceId);
@@ -174,7 +189,7 @@ export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=
     const digest = hash(input);
     const receipt = db.prepare('SELECT * FROM sync_receipts WHERE user_id=? AND operation_id=?').get(id,input.operationId);
     if (receipt) {
-      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
+      if (!receiptMatches(receipt, input, 'push')) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
       return reply(view,JSON.parse(receipt.result));
     }
     const {conflicts, accepted, derived, skipped} = acceptRecords(db,id,input.records,view,deviceClass,writerId,deviceId);
@@ -245,6 +260,11 @@ export function mergeStampedFields(storedRow, sent, storedStampsJson, incomingSt
       next[field] = incoming.value;
       stamps[field] = { updatedAt: incoming.updatedAt, deviceClass, writerId };
       changes.push({ field, before: null, after: incoming.value, deviceClass, updatedAt: incoming.updatedAt, reason: 'first' });
+      continue;
+    }
+    if (encode(storedRow ? storedRow[field] : undefined) === encode(incoming.value)
+        && previous.updatedAt === incoming.updatedAt) {
+      next[field] = storedRow ? storedRow[field] : incoming.value;
       continue;
     }
     const winner = compareField(

@@ -38,6 +38,7 @@ void main() {
     final tempDir = await Directory.systemTemp.createTemp('ttm-choose-remote-');
     addTearDown(() {
       officialRuleCache = null;
+      rulesFrameworkNow = DateTime.now;
       tempDir.deleteSync(recursive: true);
     });
     final db = sqlite3.open(p.join(tempDir.path, 'data.db'));
@@ -58,6 +59,7 @@ void main() {
         'INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
     db.execute('UPDATE sync_meta SET payroll_primary=1 WHERE id=1');
     final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
+    rulesFrameworkNow = clock.now;
     final repo =
         AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     final service = TutoringService(repo,

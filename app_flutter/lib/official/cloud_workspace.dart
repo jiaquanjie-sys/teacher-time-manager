@@ -790,8 +790,10 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
           if (operation == null) break;
           final Map<String, dynamic> receipt;
           try {
-            receipt = await widget.client
-                .request('POST', '/v2/sync/push', operation);
+            receipt = await widget.client.request(
+                'POST',
+                store.operationRoute(operation['operationId'] as String),
+                store.dispatchPayload(operation));
           } on CloudFailure catch (e) {
             if (e.status == 409 && _isLessonReject(e)) {
               status = _lessonConflictCopy;
@@ -1580,12 +1582,12 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               count: (operation['records'] as List).length);
           final Map<String, dynamic> receipt;
           try {
-            receipt = await widget.client
-                .request('POST', '/v2/sync/push', operation);
+            receipt = await widget.client.request(
+                'POST',
+                store.operationRoute(operation['operationId'] as String),
+                store.dispatchPayload(operation));
           } on CloudFailure catch (e) {
             if (e.status == 409 && _isLessonReject(e)) {
-              _recoverRejectedPush(
-                  store, operation['operationId'] as String);
               if (mounted) {
                 setState(() => status = _lessonConflictCopy);
               } else {

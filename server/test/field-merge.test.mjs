@@ -51,6 +51,17 @@ test('a later edit of only one lesson time is rejected', () => {
   }, 'pc', 'pc-session'), error => error.code === 'E_FIELD_GROUP');
 });
 
+test('equal_value_equal_stamp_is_compatible', () => {
+  const first = mergeStampedFields(null, { name: '甲' }, null, {
+    name: { updatedAt: 10 },
+  }, 'phone', 'phone-a');
+  const merged = mergeStampedFields(first.row, { name: '甲' }, JSON.stringify(first.stamps), {
+    name: { updatedAt: 10 },
+  }, 'phone', 'phone-b');
+  assert.equal(merged.row.name, '甲');
+  assert.equal(merged.stamps.name.updatedAt, 10);
+});
+
 test('schedule_single_end_edit_with_matching_base_is_accepted', () => {
   const stored = mergeStampedFields(null, { start: '1', end: '2' }, null, {
     start: { updatedAt: 10 },

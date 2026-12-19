@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
@@ -68,6 +70,65 @@ void main() {
             }),
         throwsA(isA<LessonAmountPending>()));
     LessonServerCommit.requireSaved({'records': const []});
+  });
+  test('rebase_keeps_original_edit_time', () {
+    db.execute('ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT ""');
+    store.install({'tasks': ['id']});
+    store.initialize({
+      'generation': 'g',
+      'cursor': 1,
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'row': {'id': 'a', 'name': 'first', 'note': ''}
+        }
+      ]
+    });
+    db.execute("INSERT INTO tasks VALUES('a','first','')");
+    db.execute("UPDATE tasks SET name='local' WHERE id='a'");
+    db.execute(
+        'UPDATE sync_journal SET edited_at=2500 WHERE seq=(SELECT max(seq) FROM sync_journal)');
+    final operation = store.prepare()!;
+    store.accept({
+      'generation': 'g',
+      'operationId': operation['operationId'],
+      'conflicts': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 2,
+          'row': {'id': 'a', 'name': 'first', 'note': 'remote'}
+        }
+      ],
+    });
+    expect(store.conflicts, isEmpty);
+    expect(store.localRow('tasks', '["a"]')!['name'], 'local');
+    expect(store.localRow('tasks', '["a"]')!['note'], 'remote');
+    final edited = db
+        .select(
+            'SELECT edited_at FROM sync_journal WHERE table_name=? AND record_key=? ORDER BY seq DESC LIMIT 1',
+            ['tasks', '["a"]'])
+        .single['edited_at'];
+    expect(edited, 2500);
+    final stamps =
+        ((store.prepare()!['records'] as List).single as Map)['stamps'] as Map;
+    expect(stamps['name']['updatedAt'], 2500);
+  });
+  test('pending_operation_migration_is_restart_safe', () {
+    db.execute("INSERT INTO tasks VALUES('a','first')");
+    final sealed = store.prepare()!;
+    final body = jsonEncode(sealed);
+    db.execute(
+        'INSERT OR REPLACE INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',
+        [sealed['operationId'], body, 1]);
+    final restarted = RecordSyncStore(db)..install({'tasks': ['id']});
+    final again = restarted.prepare()!;
+    expect(again['operationId'], sealed['operationId']);
+    expect(jsonEncode(again['records']), jsonEncode(sealed['records']));
+    expect(restarted.operationRoute(sealed['operationId'] as String),
+        '/v2/sync/push');
   });
   test('journal commits and rolls back with business data',() {
     expect(()=>store.atomic(() {

@@ -180,6 +180,33 @@ void main() {
       await server.close(force: true);
     }
   });
+  test('timeout_after_send_is_marked_unknown', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final listener = server.listen((request) async {
+      if (request.uri.path == '/health') {
+        request.response.headers.set('X-TTM-Server-Now', '1000');
+        request.response.write(jsonEncode({'ok': true}));
+        await request.response.close();
+        return;
+      }
+      await utf8.decoder.bind(request).join();
+      await Future<void>.delayed(const Duration(seconds: 2));
+      request.response.write(jsonEncode({'ok': true}));
+      await request.response.close();
+    });
+    final client = CloudClient('http://127.0.0.1:${server.port}')
+      ..token = 'test-token'
+      ..requestTimeout = const Duration(milliseconds: 200);
+    try {
+      await expectLater(
+          client.request('POST', '/v2/sync/push', {'operationId': 'abcdefghijklmnop'}),
+          throwsA(isA<CloudFailure>()
+              .having((e) => e.unknown, 'unknown', isTrue)));
+    } finally {
+      await listener.cancel();
+      await server.close(force: true);
+    }
+  });
   test('preserves_server_code', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final listener = server.listen((request) async {
