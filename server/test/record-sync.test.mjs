@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createService} from '../src/server.mjs';
-import {bootstrapSync,configureSalaryLedger,pushSync,pullSync} from '../src/record-sync.mjs';
+import {bootstrapSync,completeLesson,configureSalaryLedger,pushSync,pullSync} from '../src/record-sync.mjs';
 import {replaceSnapshot} from '../src/data-transfers.mjs';
 
 const semester = (id,name) => ({id,name,start_date:'2026-08-31',end_date:'2027-01-17',total_teaching_weeks:18,week1_start_date:'2026-08-31',is_active:0});
@@ -90,4 +90,234 @@ test('deleting a schedule without clearing lesson links is rejected and does not
     assert.equal(after.tables.salary_records[0].calculated_amount,120);
     assert.equal(after.tables.salary_records[0].session_id,'lesson-1');
   } finally {await s.close();rmSync(directory,{recursive:true,force:true});}
+});
+
+const lessonStamp = '2026-12-19T02:00:00.000Z';
+const scheduledLesson = (id, extra = {}) => ({
+  id, class_id: null, scheduled_at: lessonStamp, actual_start: null, actual_end: null, status: 'scheduled',
+  duration_minutes: 60, lesson_type: 'regular', notes: '', completion_snapshot: null, trial_kind: null,
+  institution_id: null, pricing_order_key: `${lessonStamp}|000000|${id}`, occurrence_timezone: 'Asia/Shanghai',
+  occurrence_local_date: '2026-12-19', linked_schedule_id: null, occurrence_key: null,
+  created_at: lessonStamp, updated_at: lessonStamp, ...extra,
+});
+const completedLesson = (row) => ({
+  ...row, actual_start: row.scheduled_at, actual_end: '2026-12-19T03:00:00.000Z', status: 'completed',
+  completion_snapshot: '{}', updated_at: '2026-12-19T03:00:00.000Z',
+});
+
+function openSyncAccount() {
+  const directory = mkdtempSync(join(tmpdir(), 'ttm-field-group-hotfix-'));
+  const service = createService({directory});
+  configureSalaryLedger(service.db, {enabled: false});
+  service.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run('a', 'a@example.com', 's', 'h');
+  const boot = bootstrapSync(service.db, 'a', {revision: 0});
+  return {
+    service, boot, directory,
+    close: async () => { await service.close(); rmSync(directory, {recursive: true, force: true}); },
+  };
+}
+
+function storedLesson(service, id) {
+  const row = service.db.prepare(
+    "SELECT version, payload, field_stamps FROM sync_records WHERE user_id='a' AND table_name='tutoring_sessions' AND record_key=?",
+  ).get(JSON.stringify([id]));
+  return {version: row.version, row: JSON.parse(row.payload), stamps: JSON.parse(row.field_stamps)};
+}
+
+test('relogin_completion_with_matching_base_is_accepted', async () => {
+  const account = openSyncAccount();
+  try {
+    const created = scheduledLesson('lesson-relogin');
+    const first = pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'create-lesson-relogin1',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 0, row: created,
+        stamps: {scheduled_at: {updatedAt: 100}, status: {updatedAt: 100}, updated_at: {updatedAt: 100}},
+      }],
+    }, 100, undefined, 'pc', 'session-a');
+    assert.equal(first.conflicts, undefined);
+    const before = storedLesson(account.service, created.id);
+    const doneRow = completedLesson(created);
+    const done = pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-lesson-relogin',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: before.version, row: doneRow,
+        stamps: {
+          actual_start: {updatedAt: 200}, actual_end: {updatedAt: 200},
+          status: {updatedAt: 200}, updated_at: {updatedAt: 200}, completion_snapshot: {updatedAt: 200},
+        },
+      }],
+    }, 200, undefined, 'pc', 'session-b');
+    assert.equal(done.conflicts, undefined);
+    const after = storedLesson(account.service, created.id);
+    assert.equal(after.row.scheduled_at, created.scheduled_at);
+    assert.equal(after.row.status, 'completed');
+    assert.equal(after.stamps.scheduled_at.writerId, 'session-b');
+    assert.equal(after.stamps.actual_start.writerId, 'session-b');
+    assert.equal(after.stamps.actual_end.writerId, 'session-b');
+    const audit = account.service.db.prepare(
+      "SELECT field_name FROM field_change_audit WHERE user_id='a' AND operation_id='complete-lesson-relogin'",
+    ).all().map(item => item.field_name);
+    assert.equal(audit.includes('scheduled_at'), false);
+  } finally {
+    await account.close();
+  }
+});
+
+test('relogin_completion_via_complete_endpoint_is_accepted', async () => {
+  const account = openSyncAccount();
+  try {
+    const created = scheduledLesson('lesson-complete');
+    pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'create-lesson-complete1',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 0, row: created,
+        stamps: {scheduled_at: {updatedAt: 100}, status: {updatedAt: 100}, updated_at: {updatedAt: 100}},
+      }],
+    }, 100, undefined, 'pc', 'session-a');
+    const before = storedLesson(account.service, created.id);
+    const doneRow = completedLesson(created);
+    const done = completeLesson(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-via-endpoint1',
+      record: {
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: before.version, row: doneRow,
+        stamps: {
+          actual_start: {updatedAt: 200}, actual_end: {updatedAt: 200},
+          status: {updatedAt: 200}, updated_at: {updatedAt: 200}, completion_snapshot: {updatedAt: 200},
+        },
+      },
+    }, 200, 'pc', undefined, 'session-b');
+    assert.equal(done.records[0].row.status, 'completed');
+    const after = storedLesson(account.service, created.id);
+    assert.equal(after.row.scheduled_at, created.scheduled_at);
+    assert.equal(after.stamps.scheduled_at.writerId, 'session-b');
+    assert.equal(after.stamps.actual_start.writerId, 'session-b');
+    assert.equal(after.stamps.actual_end.writerId, 'session-b');
+  } finally {
+    await account.close();
+  }
+});
+
+test('stale_base_group_edit_still_conflicts', async () => {
+  const account = openSyncAccount();
+  try {
+    const created = scheduledLesson('lesson-stale');
+    pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'create-lesson-stale-01',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 0, row: created,
+        stamps: {scheduled_at: {updatedAt: 100}, status: {updatedAt: 100}, updated_at: {updatedAt: 100}},
+      }],
+    }, 100, undefined, 'pc', 'session-a');
+    const moved = {...created, scheduled_at: '2026-12-19T04:00:00.000Z', status: 'rescheduled', updated_at: '2026-12-19T04:00:00.000Z'};
+    const remote = pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'reschedule-lesson-stale',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 1, row: moved,
+        stamps: {scheduled_at: {updatedAt: 150}, status: {updatedAt: 150}, updated_at: {updatedAt: 150}},
+      }],
+    }, 150, undefined, 'pc', 'session-a');
+    assert.equal(remote.conflicts, undefined);
+    const stale = pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-lesson-stale1',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 1, row: completedLesson(created),
+        stamps: {
+          actual_start: {updatedAt: 200}, actual_end: {updatedAt: 200},
+          status: {updatedAt: 200}, updated_at: {updatedAt: 200}, completion_snapshot: {updatedAt: 200},
+        },
+      }],
+    }, 200, undefined, 'pc', 'session-b');
+    assert.ok(stale.conflicts?.length);
+    const after = storedLesson(account.service, created.id);
+    assert.equal(after.row.scheduled_at, moved.scheduled_at);
+    assert.equal(after.row.status, 'rescheduled');
+    assert.equal(after.stamps.scheduled_at.writerId, 'session-a');
+  } finally {
+    await account.close();
+  }
+});
+
+test('concurrent_reschedule_and_completion_conflicts_on_server', async () => {
+  const account = openSyncAccount();
+  try {
+    const created = scheduledLesson('lesson-concurrent');
+    pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'create-lesson-conc-001',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 0, row: created,
+        stamps: {scheduled_at: {updatedAt: 100}, status: {updatedAt: 100}, updated_at: {updatedAt: 100}},
+      }],
+    }, 100, undefined, 'pc', 'session-a');
+    const moved = {...created, scheduled_at: '2026-12-19T06:00:00.000Z', status: 'rescheduled', updated_at: '2026-12-19T05:00:00.000Z'};
+    pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'reschedule-concurrent1',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 1, row: moved,
+        stamps: {scheduled_at: {updatedAt: 180}, status: {updatedAt: 180}, updated_at: {updatedAt: 180}},
+      }],
+    }, 180, undefined, 'pc', 'session-phone');
+    const localDone = completedLesson(created);
+    const conflicted = pushSync(account.service.db, 'a', {
+      generation: account.boot.generation,
+      operationId: 'complete-concurrent-01',
+      records: [{
+        table: 'tutoring_sessions', key: JSON.stringify([created.id]), baseVersion: 1, row: localDone,
+        stamps: {
+          actual_start: {updatedAt: 200}, actual_end: {updatedAt: 200},
+          status: {updatedAt: 200}, updated_at: {updatedAt: 200}, completion_snapshot: {updatedAt: 200},
+        },
+      }],
+    }, 200, undefined, 'pc', 'session-b');
+    assert.ok(conflicted.conflicts?.length);
+    const after = storedLesson(account.service, created.id);
+    assert.equal(after.row.status, 'rescheduled');
+    assert.equal(after.row.scheduled_at, moved.scheduled_at);
+  } finally {
+    await account.close();
+  }
+});
+
+test('duplicate_operation_has_code', async () => {
+  const account = openSyncAccount();
+  try {
+    const first = {generation: account.boot.generation, operationId: 'duplicate-op-000001', records: [{
+      table: 'semesters', key: JSON.stringify(['s1']), baseVersion: 0,
+      row: {id: 's1', name: '秋', start_date: '2026-08-31', end_date: '2027-01-17', total_teaching_weeks: 18, week1_start_date: '2026-08-31', is_active: 0},
+    }]};
+    pushSync(account.service.db, 'a', first, 2);
+    assert.throws(
+      () => pushSync(account.service.db, 'a', {...first, records: [{...first.records[0], row: {...first.records[0].row, name: '春'}}]}, 3),
+      error => error.status === 409 && error.code === 'E_OPERATION_REUSED' && error.message === '重复操作内容不一致',
+    );
+    assert.throws(
+      () => pullSync(account.service.db, 'a', {generation: 'old', cursor: 0}),
+      error => error.status === 409 && error.code === 'E_GENERATION' && error.message === '同步基准已变化，请重新连接并保留待提交资料',
+    );
+    assert.throws(
+      () => pullSync(account.service.db, 'a', {generation: account.boot.generation, cursor: 999}),
+      error => error.status === 409 && error.code === 'E_CURSOR' && error.message === '同步游标无效，需要恢复基准',
+    );
+    const completeBody = {
+      generation: account.boot.generation,
+      operationId: 'duplicate-complete-0001',
+      record: {table: 'tutoring_sessions', key: JSON.stringify(['lesson-dup']), baseVersion: 0, row: completedLesson(scheduledLesson('lesson-dup'))},
+    };
+    completeLesson(account.service.db, 'a', completeBody, 4, 'pc', undefined, 'session-a');
+    assert.throws(
+      () => completeLesson(account.service.db, 'a', {...completeBody, record: {...completeBody.record, row: {...completeBody.record.row, notes: 'changed'}}}, 5, 'pc', undefined, 'session-a'),
+      error => error.status === 409 && error.code === 'E_OPERATION_REUSED' && error.message === '重复操作内容不一致',
+    );
+  } finally {
+    await account.close();
+  }
 });

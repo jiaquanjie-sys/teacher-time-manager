@@ -25,7 +25,7 @@ probe.close();
 syncTables.push('sync_resources');
 syncKeys.sync_resources=['name'];
 syncColumns.sync_resources=['name','content'];
-const failure = (message, status=400) => Object.assign(new Error(message), {status});
+const failure = (message, status=400, code) => Object.assign(new Error(message), {status, ...(code ? {code} : {})});
 const canonical = v => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v;
 export const encode = v => JSON.stringify(canonical(v));
@@ -77,7 +77,7 @@ const transaction = (db, action) => {
 };
 function account(db, id, generation) {
   const state = db.prepare('SELECT * FROM sync_accounts WHERE user_id=?').get(id);
-  if (!state || state.generation !== generation) throw failure('同步基准已变化，请重新连接并保留待提交资料', 409);
+  if (!state || state.generation !== generation) throw failure('同步基准已变化，请重新连接并保留待提交资料', 409, 'E_GENERATION');
   return state;
 }
 function records(db, id) {
@@ -116,7 +116,7 @@ export function bootstrapSync(db, id, input, view=current) {
 }
 export function pullSync(db,id,input,view=current) {
   let state = account(db,id,input.generation);
-  if (!Number.isSafeInteger(input.cursor) || input.cursor < 0 || input.cursor > state.cursor) throw failure('同步游标无效，需要恢复基准',409);
+  if (!Number.isSafeInteger(input.cursor) || input.cursor < 0 || input.cursor > state.cursor) throw failure('同步游标无效，需要恢复基准',409,'E_CURSOR');
   // Deferred recomputation and due period locks run lazily when a device next syncs.
   const config = salaryConfig(db);
   if (config.enabled && serverCalculates(db)) {
@@ -151,7 +151,7 @@ export function completeLesson(db,id,input,now,deviceClass=null,view=current,wri
     const digest = hash(input);
     const receipt = db.prepare('SELECT * FROM sync_receipts WHERE user_id=? AND operation_id=?').get(id,input.operationId);
     if (receipt) {
-      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409);
+      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
       return reply(view,JSON.parse(receipt.result));
     }
     const {conflicts, accepted} = acceptRecords(db,id,[input.record],view,deviceClass,writerId,deviceId);
@@ -174,7 +174,7 @@ export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=
     const digest = hash(input);
     const receipt = db.prepare('SELECT * FROM sync_receipts WHERE user_id=? AND operation_id=?').get(id,input.operationId);
     if (receipt) {
-      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409);
+      if (receipt.digest !== digest) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
       return reply(view,JSON.parse(receipt.result));
     }
     const {conflicts, accepted, derived, skipped} = acceptRecords(db,id,input.records,view,deviceClass,writerId,deviceId);
@@ -224,7 +224,7 @@ const fieldGroups = [
   ['scheduled_at', 'actual_start', 'actual_end'],
 ];
 
-export function mergeStampedFields(storedRow, sent, storedStampsJson, incomingStamps, deviceClass, writerId) {
+export function mergeStampedFields(storedRow, sent, storedStampsJson, incomingStamps, deviceClass, writerId, confirmedVersion = false) {
   if (deviceClass !== 'pc' && deviceClass !== 'phone') {
     throw new ProtocolError(400, '无法确认设备类别', 'E_DEVICE_CLASS');
   }
@@ -259,6 +259,27 @@ export function mergeStampedFields(storedRow, sent, storedStampsJson, incomingSt
         ? 'pc_tie'
         : winner.updatedAt > previous.updatedAt ? 'newer' : 'kept';
       changes.push({ field, before, after: winner.value, deviceClass: winner.deviceClass, updatedAt: winner.updatedAt, reason });
+    }
+  }
+  if (confirmedVersion && storedRow && sent) {
+    for (const group of fieldGroups) {
+      if (!group.some(name => Object.prototype.hasOwnProperty.call(incomingStamps, name))) continue;
+      const incomingTimes = group
+        .filter(name => Object.prototype.hasOwnProperty.call(incomingStamps, name))
+        .map(name => incomingStamps[name].updatedAt);
+      const groupMax = Math.max(...incomingTimes);
+      const untouched = group.filter(name => !Object.prototype.hasOwnProperty.call(incomingStamps, name));
+      const confirmed = untouched.every(name => Object.prototype.hasOwnProperty.call(sent, name)
+        && encode(sent[name]) === encode(storedRow[name]));
+      if (!confirmed) continue;
+      for (const name of untouched) {
+        const previous = stamps[name];
+        stamps[name] = {
+          updatedAt: previous ? Math.max(groupMax, previous.updatedAt) : groupMax,
+          deviceClass,
+          writerId,
+        };
+      }
     }
   }
   for (const group of fieldGroups) {
@@ -314,7 +335,7 @@ function acceptRecords(db,id,records,view,deviceClass=null,writerId=null,deviceI
       let changes = [];
       if (sent && item.stamps && typeof item.stamps === 'object' && !Array.isArray(item.stamps)) {
         try {
-          const merged = mergeStampedFields(row, sent, old?.field_stamps ?? null, item.stamps, deviceClass, writerId);
+          const merged = mergeStampedFields(row, sent, old?.field_stamps ?? null, item.stamps, deviceClass, writerId, item.baseVersion === version);
           incoming = merged.row;
           stamps = merged.stamps;
           changes = merged.changes;

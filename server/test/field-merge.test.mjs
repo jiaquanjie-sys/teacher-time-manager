@@ -50,3 +50,34 @@ test('a later edit of only one lesson time is rejected', () => {
     actual_start: { updatedAt: 12 },
   }, 'pc', 'pc-session'), error => error.code === 'E_FIELD_GROUP');
 });
+
+test('schedule_single_end_edit_with_matching_base_is_accepted', () => {
+  const stored = mergeStampedFields(null, { start: '1', end: '2' }, null, {
+    start: { updatedAt: 10 },
+    end: { updatedAt: 10 },
+  }, 'pc', 'session-a');
+  const merged = mergeStampedFields(stored.row, { start: '1', end: '3' }, JSON.stringify(stored.stamps), {
+    end: { updatedAt: 20 },
+  }, 'pc', 'session-b', true);
+  assert.equal(merged.row.start, '1');
+  assert.equal(merged.row.end, '3');
+  assert.equal(merged.stamps.start.writerId, 'session-b');
+  assert.equal(merged.stamps.end.writerId, 'session-b');
+  assert.equal(merged.changes.some(change => change.field === 'start'), false);
+});
+
+test('untouched_group_value_mismatch_still_rejected', () => {
+  const stored = mergeStampedFields(null, {
+    scheduled_at: '1', actual_start: null, actual_end: null, status: 'scheduled',
+  }, null, {
+    scheduled_at: { updatedAt: 10 },
+    status: { updatedAt: 10 },
+  }, 'pc', 'session-a');
+  assert.throws(() => mergeStampedFields(stored.row, {
+    scheduled_at: '9', actual_start: '2', actual_end: '3', status: 'completed',
+  }, JSON.stringify(stored.stamps), {
+    actual_start: { updatedAt: 20 },
+    actual_end: { updatedAt: 20 },
+    status: { updatedAt: 20 },
+  }, 'pc', 'session-b', true), error => error.code === 'E_FIELD_GROUP');
+});
