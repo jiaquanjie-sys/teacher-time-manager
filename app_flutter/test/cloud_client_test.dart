@@ -180,4 +180,35 @@ void main() {
       await server.close(force: true);
     }
   });
+  test('preserves_server_code', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final listener = server.listen((request) async {
+      if (request.uri.path == '/health') {
+        request.response.headers.set('X-TTM-Server-Now', '1000');
+        request.response.write(jsonEncode({'ok': true}));
+        await request.response.close();
+        return;
+      }
+      await utf8.decoder.bind(request).join();
+      request.response.statusCode = 409;
+      request.response.write(jsonEncode({
+        'message': '重复操作内容不一致',
+        'code': 'E_OPERATION_REUSED',
+      }));
+      await request.response.close();
+    });
+    final client = CloudClient('http://127.0.0.1:${server.port}')
+      ..token = 'test-token';
+    try {
+      await expectLater(
+          client.request('POST', '/v2/sync/push', {'operationId': 'abcdefghijklmnop'}),
+          throwsA(isA<CloudFailure>()
+              .having((e) => e.status, 'status', 409)
+              .having((e) => e.message, 'message', '重复操作内容不一致')
+              .having((e) => e.code, 'code', 'E_OPERATION_REUSED')));
+    } finally {
+      await listener.cancel();
+      await server.close(force: true);
+    }
+  });
 }

@@ -13,9 +13,10 @@ String get devicePlatform {
 }
 
 class CloudFailure implements Exception {
-  CloudFailure(this.message, [this.status = 0]);
+  CloudFailure(this.message, [this.status = 0, this.code]);
   final String message;
   final int status;
+  final String? code;
   @override
   String toString() => message;
 }
@@ -137,7 +138,9 @@ class CloudClient {
         final result = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         if (res.statusCode >= 400) {
           throw CloudFailure(
-              result['message'] as String? ?? '云端请求失败', res.statusCode);
+              result['message'] as String? ?? '云端请求失败',
+              res.statusCode,
+              result['code'] as String?);
         }
         return result;
       } finally {

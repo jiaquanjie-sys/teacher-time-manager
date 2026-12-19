@@ -488,7 +488,9 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       reconnectFailures = 0;
       membership.syncReadOnly = false;
       blocked = recordSync!.conflicts.isNotEmpty;
-      status = blocked ? '本机与云端都有不同的修改，请先处理冲突' : '';
+      status = blocked
+          ? '本机与云端都有不同的修改，请先处理冲突'
+          : (recordSync!.uploadPaused ? _pauseStatus(recordSync!.pauseReason) : '');
       authRequired = false;
       retryAt = DateTime.fromMillisecondsSinceEpoch(0);
       if (!blocked) unawaited(promptEmailBinding());
@@ -740,10 +742,21 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
         more = response['hasMore'] == true;
       }
     } on CloudFailure catch (e) {
-      if (e.status == 409) {
+      if (e.status == 409 && _isBaselineConflict(e)) {
         throw _SyncBaselineRecovery(
             _baselineRecoveryReason(e.message),
             '云端同步基准已变化或游标无效，本机资料已保留。请先备份，再选择恢复方式。');
+      }
+      if (e.status == 409 && _isOperationReused(e)) {
+        db.execute('PRAGMA query_only=OFF');
+        try {
+          recordSync?.progress.pause('operation_reused',
+              generation: recordSync?.generation);
+        } finally {
+          db.execute('PRAGMA query_only=ON');
+        }
+        status = _pauseStatus('operation_reused');
+        return;
       }
       rethrow;
     }
@@ -764,14 +777,12 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       var relationRetries = 0;
       try {
         while (mounted && store.conflicts.isEmpty) {
-          late final Map<String, dynamic>? operation;
+          late Map<String, dynamic>? operation;
           db.execute('PRAGMA query_only=OFF');
           try {
             operation = store.prepare();
-            if (operation != null &&
-                DataIntegrityCleaner.changed(pendingCleanup)) {
-              operation['cleanup'] =
-                  Map<String, dynamic>.from(pendingCleanup);
+            if (operation != null) {
+              operation = store.freezeDispatch(operation, pendingCleanup);
             }
           } finally {
             db.execute('PRAGMA query_only=ON');
@@ -783,13 +794,28 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
                 .request('POST', '/v2/sync/push', operation);
           } on CloudFailure catch (e) {
             if (e.status == 409 && _isLessonReject(e)) {
-              status = e.message;
+              status = _lessonConflictCopy;
               break;
             }
-            if (e.status == 409) {
+            if (e.status == 409 && _isOperationReused(e)) {
+              db.execute('PRAGMA query_only=OFF');
+              try {
+                store.progress.pause('operation_reused',
+                    generation: store.generation);
+              } finally {
+                db.execute('PRAGMA query_only=ON');
+              }
+              status = _pauseStatus('operation_reused');
+              break;
+            }
+            if (e.status == 409 && _isBaselineConflict(e)) {
               throw _SyncBaselineRecovery(
                   _baselineRecoveryReason(e.message),
                   '云端同步基准已变化或游标无效，本机资料已保留。请先备份，再选择恢复方式。');
+            }
+            if (e.status == 409) {
+              status = '尚未保存到云端：${userErrorMessage(e)}';
+              break;
             }
             if (e.status == 426) {
               // Keep the unsent queue. A later save can proceed once the
@@ -1537,7 +1563,16 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
             };
           }
           if (operation == null) break;
-          if (DataIntegrityCleaner.changed(pendingCleanup)) {
+          if (operation['records'] is List &&
+              (operation['records'] as List).isNotEmpty) {
+            db.execute('PRAGMA query_only=OFF');
+            try {
+              operation = store.freezeDispatch(operation, pendingCleanup);
+            } finally {
+              db.execute('PRAGMA query_only=$restoreQueryOnly');
+            }
+          } else if (!operation.containsKey('cleanup') &&
+              DataIntegrityCleaner.changed(pendingCleanup)) {
             operation['cleanup'] = Map<String, dynamic>.from(pendingCleanup);
           }
           diagnostics.event('sync.dispatch',
@@ -1552,10 +1587,23 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               _recoverRejectedPush(
                   store, operation['operationId'] as String);
               if (mounted) {
-                setState(() => status = e.message);
+                setState(() => status = _lessonConflictCopy);
               } else {
-                status = e.message;
+                status = _lessonConflictCopy;
               }
+              break;
+            }
+            if (e.status == 409 && _isOperationReused(e)) {
+              db.execute('PRAGMA query_only=OFF');
+              try {
+                store.progress.pause('operation_reused',
+                    generation: store.generation);
+              } finally {
+                db.execute('PRAGMA query_only=$restoreQueryOnly');
+              }
+              status = _pauseStatus('operation_reused');
+              diagnostics.event('sync.failure',
+                  status: e.status, reason: 'operation_reused');
               break;
             }
             if (e.status == 422 &&
@@ -1593,12 +1641,16 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               receipt['conflicts'] == null ? 'sync.ack' : 'sync.conflict',
               operation: operation['operationId'] as String,
               count: (operation['records'] as List).length,
+              conflicts: receipt['conflicts'] is List
+                  ? (receipt['conflicts'] as List).length
+                  : null,
+              codes: receipt['conflicts'] is List
+                  ? _conflictCodeSummary(receipt['conflicts'] as List)
+                  : null,
               reason: store.uploadPaused ? store.pauseReason : null,
               budget: store.uploadPaused ? 0 : null);
           if (store.uploadPaused) {
-            status = store.pauseReason == 'waiting_primary'
-                ? '上传已暂停，等待主设备核算薪资'
-                : '同步冲突反复出现且没有进展，已暂停自动上传';
+            status = _pauseStatus(store.pauseReason);
           }
           break;
         }
@@ -1608,9 +1660,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       retryAt = DateTime.fromMillisecondsSinceEpoch(0);
       if (membership.offline) unawaited(membership.refresh());
       if (store.uploadPaused) {
-        status = store.pauseReason == 'waiting_primary'
-            ? '上传已暂停，等待主设备核算薪资'
-            : '同步冲突反复出现且没有进展，已暂停自动上传';
+        status = _pauseStatus(store.pauseReason);
       } else if (status.isNotEmpty && mounted) {
         setState(() => status = '');
       }
@@ -2298,8 +2348,46 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
 
 /// Incremental startup cannot safely continue; local business data is kept.
 bool _isLessonReject(CloudFailure error) =>
+    error.code == 'E_LESSON_CONFLICT' ||
+    error.code == 'E_LESSON_UNPRICED' ||
     error.message.contains('本次记课没有保存') ||
     error.message.contains('记课金额暂时无法确认');
+
+bool _isOperationReused(CloudFailure error) =>
+    error.code == 'E_OPERATION_REUSED' ||
+    error.message.contains('重复操作内容不一致');
+
+bool _isBaselineConflict(CloudFailure error) {
+  if (_isOperationReused(error) || _isLessonReject(error)) return false;
+  if (error.code == 'E_GENERATION' || error.code == 'E_CURSOR') return true;
+  if (error.code != null && error.code!.isNotEmpty) return false;
+  return error.message.contains('基准') || error.message.contains('游标');
+}
+
+String _pauseStatus(String? reason) {
+  if (reason == 'waiting_primary') return '上传已暂停，等待主设备核算薪资';
+  if (reason == 'rejected_field_group' || reason == 'rejected_field_tie') {
+    return '有修改被云端规则拒绝，本地修改已保留';
+  }
+  if (reason == 'operation_reused') {
+    return '同一操作内容不一致，已暂停自动上传，本地修改已保留';
+  }
+  return '同步冲突反复出现且没有进展，已暂停自动上传';
+}
+
+String _conflictCodeSummary(List conflicts) {
+  final counts = <String, int>{};
+  for (final raw in conflicts) {
+    if (raw is! Map) continue;
+    final code = raw['code'];
+    final key = code is String && code.isNotEmpty ? code : 'none';
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  final keys = counts.keys.toList()..sort();
+  return [for (final key in keys) '$key:${counts[key]}'].join(',');
+}
+
+const _lessonConflictCopy = '本机已记为完成，云端尚未接受，修改已保留并等待处理';
 
 class _SyncBaselineRecovery implements Exception {
   _SyncBaselineRecovery(this.reason, this.message);

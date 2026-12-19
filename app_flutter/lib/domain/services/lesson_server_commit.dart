@@ -15,7 +15,7 @@ class LessonAmountPending implements Exception {
 class LessonServerCommit {
   static void requireSaved(Map<dynamic, dynamic> receipt) {
     if (receipt['conflicts'] != null) {
-      throw const AppException('云端资料已变化，本次记课没有保存');
+      throw const AppException('本机已记为完成，云端尚未接受，修改已保留并等待处理');
     }
     final salary = receipt['salary'];
     if (salary is Map && salary['status'] == 'deferred') {
@@ -44,7 +44,7 @@ class LessonServerCommit {
     } on CloudFailure catch (error) {
       if (_notSaved(error)) {
         store.recoverRejectedOperation(operationId);
-        throw AppException(error.message);
+        throw const AppException('本机已记为完成，云端尚未接受，修改已保留并等待处理');
       }
       if (error.status == 0 && error.message.contains('无法连接')) {
         store.recoverRejectedOperation(operationId);

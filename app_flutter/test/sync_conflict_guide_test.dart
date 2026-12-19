@@ -64,4 +64,15 @@ void main() {
     expect(db.select('PRAGMA query_only').single.values.first,1);
     expect(find.textContaining('请先联网验证账号权限'),findsOneWidget);
   });
+  testWidgets('conflict options explain whole-row keep and remote reschedule',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: SyncConflictGuide(store: store, canWrite: () => true)));
+    await tester.pump();
+    expect(find.textContaining('保留本机记课'), findsOneWidget);
+    expect(find.textContaining('采用本机整行'), findsOneWidget);
+    expect(find.textContaining('采用云端改期'), findsOneWidget);
+    expect(find.textContaining('请按新时间重新记课'), findsOneWidget);
+    expect(find.textContaining('拼合两边'), findsNothing);
+  });
 }

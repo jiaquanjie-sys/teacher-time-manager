@@ -48,6 +48,8 @@ class WorkspaceDiagnostics {
     int? queue,
     int? budget,
     int? droppedCount,
+    int? conflicts,
+    String? codes,
   }) {
     if (_highFrequency.contains(name) && !_allow(name)) {
       dropped++;
@@ -74,6 +76,8 @@ class WorkspaceDiagnostics {
       if (waiters != null) 'waiters': waiters,
       if (queue != null) 'queue': queue,
       if (budget != null) 'budget': budget,
+      if (conflicts != null) 'conflicts': conflicts,
+      if (codes != null) 'codes': codes,
       if (droppedCount != null || dropped > 0) 'dropped': droppedCount ?? dropped,
     });
     _timer ??= Timer(const Duration(seconds: 1), () {
@@ -100,19 +104,19 @@ class WorkspaceDiagnostics {
     _queue.clear();
     try {
       final dir = Directory('$directory/diagnostics');
-      await dir.create(recursive: true);
+      dir.createSync(recursive: true);
       final file = File('${dir.path}/runtime.jsonl');
-      if (await file.exists()) {
-        final oversize = await file.length() > 20 * 1024 * 1024;
+      if (file.existsSync()) {
+        final oversize = file.lengthSync() > 20 * 1024 * 1024;
         final expired =
-            DateTime.now().difference(await file.lastModified()) > const Duration(days: 30);
+            DateTime.now().difference(file.lastModifiedSync()) > const Duration(days: 30);
         if (oversize || expired) {
           final old = File('${dir.path}/runtime.previous.jsonl');
-          if (await old.exists()) await old.delete();
-          await file.rename(old.path);
+          if (old.existsSync()) old.deleteSync();
+          file.renameSync(old.path);
         }
       }
-      await file.writeAsString(
+      file.writeAsStringSync(
           '${entries.map(jsonEncode).join('\n')}\n',
           mode: FileMode.append);
     } catch (_) {

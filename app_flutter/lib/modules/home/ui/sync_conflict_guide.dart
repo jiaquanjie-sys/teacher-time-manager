@@ -80,6 +80,8 @@ class _SyncConflictGuideState extends State<SyncConflictGuide> {
     return Dialog(child:SizedBox(width:1180,child:ConstrainedBox(constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height-64),child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text('处理冲突 · 已选择 $completed 条 · 剩余 ${conflicts.length} 条',style:Theme.of(context).textTheme.titleLarge),
       const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('点击要保留的任务卡，再确认当前选择。可稍后处理，进度会保留。')),
+      const Padding(padding:EdgeInsets.only(bottom:8),child:Text('保留本机记课：采用本机整行（含已完成状态与实际时间），提交时由服务端按当前版本整组确认。')),
+      const Padding(padding:EdgeInsets.only(bottom:12),child:Text('采用云端改期：采用云端整行，本机这次记课撤回，请按新时间重新记课。')),
       Flexible(child:SingleChildScrollView(child:week(table,local,remote))),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       Row(mainAxisAlignment:MainAxisAlignment.end,children:[

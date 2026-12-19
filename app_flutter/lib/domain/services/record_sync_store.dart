@@ -18,6 +18,8 @@ class RecordSyncStore {
     'home_sidebar_collapsed',
   };
   Map<String,List<String>> keys = {};
+  final Set<String> _freshPending = {};
+  final Set<String> _frozenPending = {};
   /// Columns captured per synced table: what the server declared, or the
   /// oldest schema when it declared nothing. A server is never sent a table or
   /// column it would reject, and rebuilt triggers stay safe for older clients.
@@ -202,8 +204,41 @@ class RecordSyncStore {
   }
   /// Three-way field merge. Null when either side deleted the record or both
   /// sides changed the same field differently; those go to the user.
-  Map<String,dynamic>? _merge(Map? base,Map? local,Map? remote) {
+  static const _sessionTimeGroup = ['scheduled_at','actual_start','actual_end'];
+  static const _scheduleStartEndGroup = ['start','end'];
+  static const _scheduleStartTimeGroup = ['start_time','end_time'];
+  List<List<String>> _fieldGroups(String table) {
+    if (table == 'tutoring_sessions') return const [_sessionTimeGroup];
+    if (table == 'schedule_entries' || table == 'tutoring_schedules') {
+      return const [_scheduleStartEndGroup, _scheduleStartTimeGroup];
+    }
+    return const [];
+  }
+  bool _groupChanged(List<String> group, Map base, Map side) {
+    for (final column in group) {
+      if (_cell(base, column) != _cell(side, column)) return true;
+    }
+    return false;
+  }
+  bool _groupDiffers(List<String> group, Map local, Map remote) {
+    for (final column in group) {
+      if (_cell(local, column) != _cell(remote, column)) return true;
+    }
+    return false;
+  }
+  bool _groupGuardRejects(String table, Map base, Map local, Map remote) {
+    for (final group in _fieldGroups(table)) {
+      if (_groupChanged(group, base, local) &&
+          _groupChanged(group, base, remote) &&
+          _groupDiffers(group, local, remote)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  Map<String,dynamic>? _merge(Map? base,Map? local,Map? remote,{String table=''}) {
     if(base==null||local==null||remote==null) return null;
+    if (_groupGuardRejects(table, base, local, remote)) return null;
     final merged=<String,dynamic>{};
     for(final column in {...base.keys,...local.keys,...remote.keys}.map((k)=>'$k')) {
       final b=_cell(base,column),l=_cell(local,column),r=_cell(remote,column);
@@ -255,7 +290,7 @@ class RecordSyncStore {
           if(localClean || (baselineTables!=null && _same(local,baseline[key]))) {
             _write(item);
           } else {
-            final merged=baselineTables==null?null:_merge(baseline[key] as Map?,local,row as Map?);
+            final merged=baselineTables==null?null:_merge(baseline[key] as Map?,local,row as Map?,table:table);
             if(merged!=null && !_same(local,merged)) _write({'table':table,'key':key,'row':merged});
             final pending=merged??local;
             db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,pending==null?null:jsonEncode(pending)]);
@@ -300,6 +335,7 @@ class RecordSyncStore {
     final maxSeq = latest['seq'] as int;
     db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',
         [id, jsonEncode(body), maxSeq]);
+    _freshPending.add(id);
     db.execute(
         'UPDATE sync_journal SET batch_id=? WHERE batch_id IS NULL AND table_name=? AND record_key=? AND seq<=?',
         [id, table, recordKey, maxSeq]);
@@ -345,12 +381,43 @@ class RecordSyncStore {
       for(final row in rows) _pushRecord(row),
     ]};
     db.execute('INSERT INTO sync_pending(id,body,max_seq) VALUES(?,?,?)',[body['operationId'],jsonEncode(body),maxSeq]);
+    _freshPending.add(id);
     for(final row in rows) {
       db.execute('UPDATE sync_journal SET batch_id=? WHERE batch_id IS NULL AND seq<=? AND table_name=? AND record_key=?',
         [id,maxSeq,row['table_name'],row['record_key']]);
     }
     return body;
   });
+  /// Freeze cleanup into a newly prepared pending body before the first send.
+  /// Already frozen bodies, and older pending rows whose first send cannot be
+  /// confirmed, are returned unchanged.
+  Map<String, dynamic> freezeDispatch(
+      Map<String, dynamic> operation, Map<String, dynamic>? cleanup) {
+    final id = operation['operationId'] as String?;
+    if (id == null) return operation;
+    final pending = db.select('SELECT body FROM sync_pending WHERE id=?', [id]);
+    if (pending.isEmpty) return operation;
+    final stored =
+        Map<String, dynamic>.from(jsonDecode(pending.first['body'] as String) as Map);
+    if (stored.containsKey('cleanup')) return stored;
+    if (!_freshPending.contains(id) || _frozenPending.contains(id)) {
+      return stored;
+    }
+    if (cleanup != null &&
+        ['removed', 'detached'].any((key) =>
+            cleanup[key] is Map && (cleanup[key] as Map).isNotEmpty)) {
+      stored['cleanup'] = {
+        for (final entry in cleanup.entries)
+          entry.key: entry.value is Map
+              ? Map<String, dynamic>.from(entry.value as Map)
+              : entry.value
+      };
+      db.execute(
+          'UPDATE sync_pending SET body=? WHERE id=?', [jsonEncode(stored), id]);
+    }
+    _frozenPending.add(id);
+    return stored;
+  }
   Map<String,dynamic> _pushRecord(Map row) {
     final captured=row['payload']==null?null:_captured(row['table_name'] as String,jsonDecode(row['payload'] as String) as Map);
     final record=<String,dynamic>{
@@ -491,11 +558,25 @@ class RecordSyncStore {
         for (final raw in response['conflicts'] as List)
           Map<String, dynamic>.from(raw as Map),
       ];
+      final rejectedCodes = {
+        for (final item in items)
+          if (item['code'] == 'E_FIELD_GROUP' || item['code'] == 'E_FIELD_TIE')
+            item['code'] as String,
+      };
+      if (rejectedCodes.isNotEmpty) {
+        final reason = rejectedCodes.contains('E_FIELD_GROUP')
+            ? 'rejected_field_group'
+            : 'rejected_field_tie';
+        progress.pause(reason, generation: generation);
+        noteSyncAttempt(progressed: false);
+        return;
+      }
       final unresolved = [
         for (final item in items)
           if (_merge(_baseRow(item['table'] as String, item['key'] as String),
                   localRow(item['table'] as String, item['key'] as String),
-                  item['row'] as Map?) ==
+                  item['row'] as Map?,
+                  table: item['table'] as String) ==
               null)
             item,
       ];
@@ -563,7 +644,7 @@ class RecordSyncStore {
         final table=item['table'] as String, key=item['key'] as String;
         // Field-disjoint edits stay queued on the old base: the next push meets
         // the newer server version and _rebase merges the conflict reply.
-        if((item['version'] as int)>_version(table,key) && _merge(_baseRow(table,key),localRow(table,key),item['row'] as Map?)==null) {
+        if((item['version'] as int)>_version(table,key) && _merge(_baseRow(table,key),localRow(table,key),item['row'] as Map?,table:table)==null) {
           db.execute('INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
             [item['table'],item['key'],item['version'],item['row']==null?null:jsonEncode(item['row'])]);
         }
@@ -608,7 +689,7 @@ class RecordSyncStore {
   void _rebaseKeepingBatch(Map<String, dynamic> item) {
     final table = item['table'] as String, key = item['key'] as String;
     final local = localRow(table, key);
-    final merged = _merge(_baseRow(table, key), local, item['row'] as Map?);
+    final merged = _merge(_baseRow(table, key), local, item['row'] as Map?, table: table);
     if (merged == null) return;
     db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
     _base(item);

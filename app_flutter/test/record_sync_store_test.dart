@@ -56,8 +56,12 @@ void main() {
     expect((again['records'] as List), hasLength(1));
   });
   test('a conflict or a deferred amount is not a saved lesson', () {
-    expect(() => LessonServerCommit.requireSaved({'conflicts': const []}),
-        throwsA(isA<AppException>()));
+    expect(
+        () => LessonServerCommit.requireSaved({'conflicts': const []}),
+        throwsA(isA<AppException>().having(
+            (e) => e.message,
+            'message',
+            contains('本机已记为完成，云端尚未接受，修改已保留并等待处理'))));
     expect(
         () => LessonServerCommit.requireSaved({
               'salary': {'status': 'deferred'}
@@ -413,5 +417,229 @@ void main() {
       mergeDb.select("SELECT name FROM tasks WHERE id='a'").single['name'],
       'local',
     );
+  });
+  test('field_group_rejection_is_not_auto_rebased', () {
+    final gdb = sqlite3.openInMemory();
+    addTearDown(gdb.dispose);
+    gdb.execute(
+        'CREATE TABLE tasks(id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT)');
+    gdb.execute("INSERT INTO tasks VALUES('a','base','base')");
+    final gstore = RecordSyncStore(gdb)..install({'tasks': ['id']});
+    gstore.initialize({
+      'generation': 'g',
+      'cursor': 0,
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'row': {'id': 'a', 'name': 'base', 'note': 'base'}
+        },
+      ]
+    });
+    gdb.execute("UPDATE tasks SET name='local' WHERE id='a'");
+    final op = gstore.prepare()!;
+    gstore.accept({
+      'generation': 'g',
+      'operationId': op['operationId'],
+      'conflicts': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'code': 'E_FIELD_GROUP',
+          'row': {'id': 'a', 'name': 'base', 'note': 'base'}
+        }
+      ],
+    });
+    expect(gstore.conflicts, isEmpty);
+    expect(gstore.uploadPaused, isTrue);
+    expect(gstore.pauseReason, 'rejected_field_group');
+    expect(
+      gdb.select('SELECT id FROM sync_pending WHERE id=?', [op['operationId']]),
+      isNotEmpty,
+    );
+    expect(gstore.prepare()!['operationId'], op['operationId']);
+    expect(
+      gdb.select("SELECT name FROM tasks WHERE id='a'").single['name'],
+      'local',
+    );
+  });
+  test('field_tie_rejection_is_not_auto_rebased', () {
+    final gdb = sqlite3.openInMemory();
+    addTearDown(gdb.dispose);
+    gdb.execute(
+        'CREATE TABLE tasks(id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT)');
+    gdb.execute("INSERT INTO tasks VALUES('a','base','base')");
+    final gstore = RecordSyncStore(gdb)..install({'tasks': ['id']});
+    gstore.initialize({
+      'generation': 'g',
+      'cursor': 0,
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'row': {'id': 'a', 'name': 'base', 'note': 'base'}
+        },
+      ]
+    });
+    gdb.execute("UPDATE tasks SET name='local' WHERE id='a'");
+    final op = gstore.prepare()!;
+    gstore.accept({
+      'generation': 'g',
+      'operationId': op['operationId'],
+      'conflicts': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'code': 'E_FIELD_TIE',
+          'row': {'id': 'a', 'name': 'base', 'note': 'base'}
+        }
+      ],
+    });
+    expect(gstore.uploadPaused, isTrue);
+    expect(gstore.pauseReason, 'rejected_field_tie');
+    expect(
+      gdb.select('SELECT id FROM sync_pending WHERE id=?', [op['operationId']]),
+      isNotEmpty,
+    );
+  });
+  group('session field groups', () {
+    late Database sdb;
+    late RecordSyncStore sstore;
+    Map<String, dynamic> session({
+      required String scheduledAt,
+      String? actualStart,
+      String? actualEnd,
+      required String status,
+      required String updatedAt,
+      String notes = '',
+    }) =>
+        {
+          'id': 's1',
+          'scheduled_at': scheduledAt,
+          'actual_start': actualStart,
+          'actual_end': actualEnd,
+          'status': status,
+          'notes': notes,
+          'updated_at': updatedAt,
+        };
+    setUp(() {
+      sdb = sqlite3.openInMemory();
+      sdb.execute('''CREATE TABLE tutoring_sessions(
+        id TEXT PRIMARY KEY,
+        scheduled_at TEXT NOT NULL,
+        actual_start TEXT,
+        actual_end TEXT,
+        status TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      )''');
+      sdb.execute(
+          "INSERT INTO tutoring_sessions VALUES('s1','2026-12-19T02:00:00.000Z',NULL,NULL,'scheduled','','2026-12-19T01:00:00.000Z')");
+      sstore = RecordSyncStore(sdb)..install({'tutoring_sessions': ['id']});
+      sstore.initialize({
+        'generation': 'g',
+        'cursor': 0,
+        'records': [
+          {
+            'table': 'tutoring_sessions',
+            'key': '["s1"]',
+            'version': 1,
+            'row': session(
+              scheduledAt: '2026-12-19T02:00:00.000Z',
+              status: 'scheduled',
+              updatedAt: '2026-12-19T01:00:00.000Z',
+            )
+          },
+        ]
+      });
+    });
+    tearDown(() => sdb.dispose());
+    Map<String, dynamic> localSession() =>
+        Map<String, dynamic>.from(sdb.select('SELECT * FROM tutoring_sessions').single);
+
+    test('concurrent_reschedule_and_completion_needs_resolution', () {
+      sdb.execute(
+          "UPDATE tutoring_sessions SET actual_start='2026-12-19T02:00:00.000Z', actual_end='2026-12-19T04:00:00.000Z', status='completed', updated_at='2026-12-19T04:01:00.000Z' WHERE id='s1'");
+      final op = sstore.prepare()!;
+      sstore.accept({
+        'generation': 'g',
+        'operationId': op['operationId'],
+        'conflicts': [
+          {
+            'table': 'tutoring_sessions',
+            'key': '["s1"]',
+            'version': 2,
+            'row': session(
+              scheduledAt: '2026-12-19T06:00:00.000Z',
+              status: 'rescheduled',
+              updatedAt: '2026-12-19T03:00:00.000Z',
+            )
+          }
+        ],
+      });
+      expect(sstore.conflicts, hasLength(1));
+      expect(localSession()['status'], 'completed');
+      expect(localSession()['actual_start'], '2026-12-19T02:00:00.000Z');
+      expect(
+        sdb.select('SELECT blocked FROM sync_pending WHERE id=?', [op['operationId']]).single['blocked'],
+        1,
+      );
+      expect(sstore.prepare(), isNull);
+    });
+    test('group_guard_without_updated_at_change', () {
+      sdb.execute(
+          "UPDATE tutoring_sessions SET actual_start='2026-12-19T02:00:00.000Z', actual_end='2026-12-19T04:00:00.000Z', status='completed' WHERE id='s1'");
+      final op = sstore.prepare()!;
+      sstore.accept({
+        'generation': 'g',
+        'operationId': op['operationId'],
+        'conflicts': [
+          {
+            'table': 'tutoring_sessions',
+            'key': '["s1"]',
+            'version': 2,
+            'row': session(
+              scheduledAt: '2026-12-19T06:00:00.000Z',
+              status: 'scheduled',
+              updatedAt: '2026-12-19T01:00:00.000Z',
+            )
+          }
+        ],
+      });
+      expect(sstore.conflicts, hasLength(1));
+      expect(localSession()['status'], 'completed');
+      expect(localSession()['scheduled_at'], '2026-12-19T02:00:00.000Z');
+      expect(sstore.prepare(), isNull);
+    });
+    test('disjoint_group_edits_still_merge', () {
+      sdb.execute("UPDATE tutoring_sessions SET notes='本机备注' WHERE id='s1'");
+      final op = sstore.prepare()!;
+      sstore.accept({
+        'generation': 'g',
+        'operationId': op['operationId'],
+        'conflicts': [
+          {
+            'table': 'tutoring_sessions',
+            'key': '["s1"]',
+            'version': 2,
+            'row': session(
+              scheduledAt: '2026-12-19T06:00:00.000Z',
+              status: 'rescheduled',
+              updatedAt: '2026-12-19T03:00:00.000Z',
+            )
+          }
+        ],
+      });
+      expect(sstore.conflicts, isEmpty);
+      expect(localSession()['notes'], '本机备注');
+      expect(localSession()['scheduled_at'], '2026-12-19T06:00:00.000Z');
+      expect(localSession()['status'], 'rescheduled');
+      final next = sstore.prepare()!;
+      expect(next['operationId'], isNot(op['operationId']));
+    });
   });
 }

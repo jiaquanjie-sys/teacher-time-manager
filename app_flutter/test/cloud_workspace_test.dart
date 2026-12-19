@@ -22,6 +22,7 @@ import 'package:teacher_time_manager/domain/models/data_pack.dart';
 import 'package:teacher_time_manager/domain/services/data_pack_service.dart';
 import 'package:teacher_time_manager/domain/services/local_snapshot_replace.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
+import 'package:teacher_time_manager/domain/services/workspace_diagnostics.dart';
 import 'package:teacher_time_manager/domain/services/agenda_shortcuts.dart';
 import 'package:teacher_time_manager/data/repositories/user_settings_repository.dart';
 import 'package:teacher_time_manager/core/paths/account_paths.dart';
@@ -102,6 +103,8 @@ class MemoryCloud extends CloudClient {
   int bootstrapRequests = 0;
   int pullRequests = 0;
   int pushRequests = 0;
+  final pushBodies = <String>[];
+  Map<String, dynamic>? conflictReply;
   void Function()? beforeSnapshot;
   final declared = <String>{};
   // A server that declares capture columns; null emulates the old server.
@@ -393,7 +396,18 @@ class MemoryCloud extends CloudClient {
   Future<Map<String, dynamic>> request(String method, String path,
       [Map<String, dynamic>? payload]) async {
     declared.add('$appVersion/$schemaVersion');
-    if (path == '/v2/sync/push' && pushFailure != null) throw pushFailure!;
+    if (path == '/v2/sync/push') {
+      pushRequests++;
+      if (payload != null) pushBodies.add(jsonEncode(payload));
+      if (pushFailure != null) throw pushFailure!;
+      if (conflictReply != null) {
+        return {
+          ...conflictReply!,
+          'generation': generation,
+          'operationId': payload!['operationId'],
+        };
+      }
+    }
     if (path == '/v2/sync/pull' && pullFailure != null) throw pullFailure!;
     if (path == '/v2/sync/bootstrap' && bootstrapFailure != null) {
       throw bootstrapFailure!;
@@ -1485,6 +1499,146 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('同步尚未恢复'), findsOneWidget);
     expect(find.textContaining('会员已到期'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('startup_operation_reused_does_not_offer_baseline_recovery',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute("UPDATE user_preferences SET wake_time='07:21'");
+    api.pushFailure = CloudFailure('无法连接云端，请检查网络后重试');
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+    api.pushFailure =
+        CloudFailure('重复操作内容不一致', 409, 'E_OPERATION_REUSED');
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(find.text('备份后使用云端资料'), findsNothing);
+    expect(find.textContaining('请先备份，再选择恢复方式'), findsNothing);
+    expect(find.textContaining('本机资料已保留'), findsNothing);
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    expect(
+        db.select('SELECT paused, reason FROM sync_pause WHERE id=1').single,
+        containsPair('reason', 'operation_reused'));
+    expect(
+        db.select("SELECT wake_time FROM user_preferences").single['wake_time'],
+        '07:21');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('generation_mismatch_still_offers_baseline_recovery',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute(
+        "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('keep-gen','保留本机','2026-01-01','2026-06-01',20,'2026-01-01',1)");
+    await tester.pumpWidget(const SizedBox());
+    api.generation = 'other-generation';
+    api.pullFailure =
+        CloudFailure('同步基准已变化，请重新连接并保留待提交资料', 409, 'E_GENERATION');
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本机资料已保留'), findsWidgets);
+    expect(find.text('备份后使用云端资料'), findsOneWidget);
+    expect(
+        db.select("SELECT name FROM semesters WHERE id='keep-gen'").single['name'],
+        '保留本机');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pending_operation_body_is_immutable_after_first_dispatch',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    final file = File('${directory.path}/cloud-state.json');
+    final state = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    state['cleanup'] = {
+      'removed': {'orphan_a': 1},
+      'detached': <String, int>{},
+    };
+    file.writeAsStringSync(jsonEncode(state));
+    db.execute("UPDATE user_preferences SET wake_time='07:22'");
+    api.pushFailure = CloudFailure('无法连接云端，请检查网络后重试');
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.pushBodies, isNotEmpty);
+    final first = api.pushBodies.last;
+    expect(jsonDecode(first)['cleanup'], isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    final again = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    again['cleanup'] = {
+      'removed': {'orphan_b': 2},
+      'detached': <String, int>{},
+    };
+    file.writeAsStringSync(jsonEncode(again));
+    api.pushBodies.clear();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.pushBodies, isNotEmpty);
+    expect(api.pushBodies.last, first);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('conflict_diagnostics_include_codes_and_are_redacted',
+      (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute("UPDATE user_preferences SET wake_time='07:23'");
+    api.conflictReply = {
+      'conflicts': [
+        {
+          'table': 'user_preferences',
+          'key': '["default"]',
+          'version': 2,
+          'code': 'E_FIELD_GROUP',
+          'row': {'id': 1, 'wake_time': '06:00'}
+        }
+      ]
+    };
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    await WorkspaceDiagnostics.of(db)?.flush();
+    final log = File('${directory.path}/diagnostics/runtime.jsonl');
+    expect(log.existsSync(), isTrue);
+    final text = log.readAsStringSync();
+    expect(text, contains('sync.conflict'));
+    expect(text, contains('E_FIELD_GROUP'));
+    expect(text, isNot(contains('07:23')));
+    expect(text, isNot(contains('wake_time')));
+    expect(text, isNot(contains('user_preferences')));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('field group pause uses dedicated copy', (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute("UPDATE user_preferences SET wake_time='07:24'");
+    api.conflictReply = {
+      'conflicts': [
+        {
+          'table': 'user_preferences',
+          'key': '["default"]',
+          'version': 1,
+          'code': 'E_FIELD_GROUP',
+          'row': db.select('SELECT * FROM user_preferences').single
+        }
+      ]
+    };
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('有修改被云端规则拒绝，本地修改已保留'), findsWidgets);
+    expect(find.textContaining('同步冲突反复出现'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }
