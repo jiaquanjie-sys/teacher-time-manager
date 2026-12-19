@@ -1,3 +1,5 @@
+import '../../app/account_offline_access.dart';
+import '../../core/app_identity.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -7,13 +9,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../data/remote/cloud_client.dart';
 import 'offline_lease_trust.dart';
 
-class OfflineLease {
+class OfflineLease implements AccountOfflineAccess {
   OfflineLease(String address,{FlutterSecureStorage? storage})
       : origin=Uri.parse(address).origin,
         storage=storage??const FlutterSecureStorage();
   final String origin;
   final FlutterSecureStorage storage;
-  String get prefix=>'ttm.offline.${sha256.convert(utf8.encode(origin))}';
+  String get prefix=>'${frameworkStoragePrefix}.offline.${sha256.convert(utf8.encode(origin))}';
   Future<String> device() async {
     final saved=await storage.read(key:'$prefix.device');
     if(saved!=null) return saved;
@@ -63,3 +65,4 @@ class OfflineLease {
   }
   Future<void> revoke(String userId)=>storage.delete(key:'$prefix.$userId');
 }
+

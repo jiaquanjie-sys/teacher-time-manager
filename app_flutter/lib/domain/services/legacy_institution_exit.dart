@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/db/transaction.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 
@@ -595,7 +596,7 @@ class LegacyInstitutionExitService {
       reasons.add(rulesInstitutionUnconfirmedMessage);
     } else {
       final usable = RulesInstitutionService.usableForNewStudents(
-        AgendaRepository(db),
+        AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),
       );
       if (!usable.any((item) => item.id == targetInstitutionId)) {
         reasons.add('目标机构规则绑定不可用');

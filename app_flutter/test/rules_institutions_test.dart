@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -55,8 +57,8 @@ void main() {
     rulesFrameworkProbe = () => true;
     sync = OfficialRuleSync(db, cache, OfficialCatalogClient(CloudClient(server.base)..token = 't'));
     service = RulesInstitutionService(db, now: () => now);
-    repo = AgendaRepository(db);
-    tutoring = TutoringService(repo, clock: FixedAppClock(now));
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    tutoring = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(now));
   });
   tearDown(() async {
     officialRuleCache = null;

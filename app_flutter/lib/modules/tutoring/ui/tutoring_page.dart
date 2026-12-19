@@ -1,12 +1,13 @@
 import 'dart:async';
-
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/material.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
 
 import 'package:teacher_time_manager/app/app_services.dart';
 import 'package:teacher_time_manager/app/appearance_scope.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/db/write_access.dart';
@@ -30,7 +31,7 @@ import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/time_slot_utils.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_service.dart';
-import 'package:teacher_time_manager/modules/settings/ui/license_panel.dart';
+import 'package:teacher_time_manager/app/workspace_write_gate.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/custom_field_form.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/institution_salary_panel.dart';
@@ -115,8 +116,8 @@ class _TutoringPageState extends State<TutoringPage> {
   @override
   void initState() {
     super.initState();
-    _repo = AgendaRepository(widget.database);
-    _service = TutoringService(_repo, clock: widget.clock);
+    _repo = AgendaRepository(widget.database, salaryWritePolicy: OfficialSalaryWritePolicy(widget.database));
+    _service = TutoringService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock);
     _selectedClassId = _TutoringPageSession.selectedClassId;
     _reload();
   }
@@ -367,8 +368,8 @@ class _TutoringPageState extends State<TutoringPage> {
   }) async {
     final services = AppServicesScope.maybeOf(context);
     if (services != null &&
-        !await ensureLicenseCanWrite(
-            context: context, license: services.license)) {
+        !await ensureWorkspaceCanWrite(
+            context: context, access: services.access, onDenied: services.onWriteDenied)) {
       return;
     }
     try {
@@ -3086,3 +3087,4 @@ class _SessionFormDialogState extends State<_SessionFormDialog> {
     );
   }
 }
+

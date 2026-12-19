@@ -1,3 +1,4 @@
+import 'basic_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/data/db/transaction.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
@@ -149,7 +150,7 @@ void dropUnsettledConversionRewardsWithoutCourses(AgendaRepository repo) {
       )) {
         continue;
       }
-      if (settled.contains(session.id)) continue;
+      if (settled.contains(session.id) || FixedSalaryGuard(repo.db).isFixedSession(session.id)) continue;
       repo.deleteSessionPermanently(session.id);
     }
     if (tutoringClass == null) continue;
@@ -174,6 +175,7 @@ void repairMissingConversionRewards(AgendaRepository repo, String nowIso) {
       byClass.putIfAbsent(session.classId, () => []).add(session);
     }
     for (final trial in all) {
+      if (FixedSalaryGuard(repo.db).isFixedSession(trial.id)) continue;
       final classId = extractConvertedClassId(trial.notes);
       if (trial.lessonType != LessonType.trial ||
           classId == null ||
@@ -237,7 +239,7 @@ void reconcileExpandConversionRewards(AgendaRepository repo, String nowIso) {
     if (trials == null ||
         trials.any((t) => normalizeTrialKind(t.trialKind) != trialKindExpand))
       continue;
-    if (settled.contains(reward.id)) continue;
+    if (settled.contains(reward.id) || FixedSalaryGuard(repo.db).isFixedSession(reward.id)) continue;
     // Retain the record for traceability; cancelled sessions do not count as salary or hours.
     repo.upsertSession(
         id: reward.id,
@@ -252,6 +254,7 @@ void reconcileExpandConversionRewards(AgendaRepository repo, String nowIso) {
         nowIso: nowIso);
     repo.deleteSalaryRecordForSession(reward.id);
     for (final trial in trials) {
+      if (FixedSalaryGuard(repo.db).isFixedSession(trial.id)) continue;
       repo.updateSessionNotes(
           id: trial.id,
           notes: trial.notes

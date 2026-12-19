@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:salary_rules/salary_rules.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
 import 'package:teacher_time_manager/data/db/migration_source.dart';
@@ -173,8 +175,8 @@ void main() {
   });
 
   testWidgets('legacy institutions cannot be edited; rules institutions show their source', (tester) async {
-    final repo = AgendaRepository(db);
-    final service = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
     final id = join();
     await pump(
         tester,
@@ -203,8 +205,8 @@ void main() {
   });
 
   Future<void> pumpPanel(WidgetTester tester, CloudClient? client) async {
-    final repo = AgendaRepository(db);
-    final service = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
     tester.view.physicalSize = const Size(1600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

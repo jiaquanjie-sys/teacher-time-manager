@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -17,7 +18,7 @@ void main() {
     addTearDown(db.dispose);
     const MigrationRunner()
         .run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
-    final repo = AgendaRepository(db), now = DateTime(2026, 10, 14, 8);
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)), now = DateTime(2026, 10, 14, 8);
     void task(String id, int hour, CustomTaskStatus status) =>
         repo.upsertCustomTask(
             id: id,

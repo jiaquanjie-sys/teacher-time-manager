@@ -1,8 +1,9 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:salary_rules/salary_rules.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
@@ -1128,7 +1129,7 @@ Future<bool> ensureRulesOnboarding(BuildContext context, Database db) async {
 /// 新增学生前：必须已有可见、有效且已绑定计薪规则的规则机构。
 /// 没有可用机构时引导创建或加入；服务器无法确认规则框架时只提示，不回退旧机构。
 Future<bool> ensureCanAddStudent(BuildContext context, Database db) async {
-  bool ready() => RulesInstitutionService.usableForNewStudents(AgendaRepository(db)).isNotEmpty;
+  bool ready() => RulesInstitutionService.usableForNewStudents(AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db))).isNotEmpty;
   if (ready()) return true;
   if (!RulesInstitutionService.frameworkSupported) {
     await showDialog<void>(
@@ -1206,3 +1207,4 @@ class RulesSourcesSection extends StatelessWidget {
     }
   }
 }
+

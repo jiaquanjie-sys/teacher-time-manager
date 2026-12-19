@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/services.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/db/write_access.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
@@ -961,3 +961,4 @@ class _RuleShareUpdateNoticeState extends State<RuleShareUpdateNotice> {
     );
   }
 }
+

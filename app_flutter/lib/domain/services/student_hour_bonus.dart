@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'salary_storage_codec.dart';
+export 'salary_storage_codec.dart';
 import 'dart:math' as math;
 
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
@@ -38,78 +39,6 @@ StudentHourBonusRule defaultRuixueStudentHourBonusRule() {
       expandUnconverted: 30,
     ),
   );
-}
-
-double _jsonDouble(dynamic value, [double fallback = 0]) {
-  if (value is num) return value.toDouble();
-  return double.tryParse('$value') ?? fallback;
-}
-
-StudentHourBonusRule? parseStudentHourBonusRule(String? raw) {
-  final text = (raw ?? '').trim();
-  if (text.isEmpty) return null;
-  try {
-    final decoded = jsonDecode(text);
-    if (decoded is! Map) return null;
-    final tiers = <StudentHourBonusTier>[];
-    final tiersRaw = decoded['tiers'];
-    if (tiersRaw is List) {
-      for (final row in tiersRaw) {
-        if (row is! Map) continue;
-        final afterHours = _jsonDouble(row['afterHours']);
-        final addPerHour = _jsonDouble(row['addPerHour']);
-        if (afterHours < 0 || addPerHour < 0) continue;
-        tiers.add(
-          StudentHourBonusTier(afterHours: afterHours, addPerHour: addPerHour),
-        );
-      }
-    }
-    tiers.sort((a, b) => a.afterHours.compareTo(b.afterHours));
-    StudentHourBonusTrialFlat? trialFlat;
-    final flatRaw = decoded['trialFlat'];
-    if (flatRaw is Map) {
-      trialFlat = StudentHourBonusTrialFlat(
-        newSignConverted: _jsonDouble(flatRaw['newSignConverted']),
-        newSignUnconverted: _jsonDouble(flatRaw['newSignUnconverted']),
-        expandConverted: _jsonDouble(flatRaw['expandConverted']),
-        expandUnconverted: _jsonDouble(flatRaw['expandUnconverted']),
-      );
-    }
-    return StudentHourBonusRule(
-      enabled: decoded['enabled'] == true,
-      tiers: tiers,
-      trialFlat: trialFlat,
-    );
-  } catch (_) {
-    return null;
-  }
-}
-
-Map<String, dynamic>? studentHourBonusRuleToJsonMap(
-    StudentHourBonusRule? rule) {
-  if (rule == null) return null;
-  return {
-    'enabled': rule.enabled,
-    'tiers': [
-      for (final tier in rule.tiers)
-        {
-          'afterHours': tier.afterHours,
-          'addPerHour': tier.addPerHour,
-        },
-    ],
-    if (rule.trialFlat != null)
-      'trialFlat': {
-        'newSignConverted': rule.trialFlat!.newSignConverted,
-        'newSignUnconverted': rule.trialFlat!.newSignUnconverted,
-        'expandConverted': rule.trialFlat!.expandConverted,
-        'expandUnconverted': rule.trialFlat!.expandUnconverted,
-      },
-  };
-}
-
-String encodeStudentHourBonusRule(StudentHourBonusRule? rule) {
-  final json = studentHourBonusRuleToJsonMap(rule);
-  return json == null ? '' : jsonEncode(json);
 }
 
 double trialFlatAmountFor({

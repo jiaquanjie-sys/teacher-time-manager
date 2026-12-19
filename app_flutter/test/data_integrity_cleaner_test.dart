@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,7 +121,7 @@ void main() {
         "INSERT INTO salary_institution_grade_rates(institution_id,grade_level,hourly_rate) VALUES('custom','junior_high',90)");
     db.execute(
         "INSERT INTO institution_staff_reviews(id,institution_id,staff_name,role,rating,comment,created_at,updated_at) VALUES('review','custom','Test','consultant',5,'','0','0')");
-    AgendaRepository(db).deleteSalaryInstitution('custom');
+    AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)).deleteSalaryInstitution('custom');
     expect(
         db.select(
             "SELECT 1 FROM salary_institution_grade_rates WHERE institution_id='custom'"),
@@ -136,7 +137,7 @@ void main() {
     db.execute(
         "CREATE TRIGGER reject_rate BEFORE INSERT ON salary_institution_grade_rates BEGIN SELECT RAISE(ABORT,'test failure');END");
     expect(
-        () => AgendaRepository(db).upsertSalaryInstitution(
+        () => AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)).upsertSalaryInstitution(
                 id: 'custom',
                 name: 'New name',
                 nowIso: '1',
@@ -171,7 +172,7 @@ void main() {
         "INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('p','s',90,'0')");
     db.execute(
         "INSERT INTO lesson_feedback_records(id,session_id,created_at,updated_at) VALUES('f','s','0','0')");
-    AgendaRepository(db).deleteSessionPermanently('s');
+    AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)).deleteSessionPermanently('s');
     expect(db.select('SELECT 1 FROM tutoring_sessions'), isEmpty);
     expect(db.select('SELECT 1 FROM salary_records'), isEmpty);
     expect(db.select('SELECT 1 FROM lesson_feedback_records'), isEmpty);

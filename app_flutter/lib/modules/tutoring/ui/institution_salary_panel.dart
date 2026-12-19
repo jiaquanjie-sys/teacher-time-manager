@@ -1,4 +1,4 @@
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/material.dart';
@@ -1376,3 +1376,4 @@ class _ComplexTrialTile extends StatelessWidget {
     );
   }
 }
+

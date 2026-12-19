@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
@@ -30,10 +32,10 @@ void main() {
     final scripts = await FilesystemMigrationSource(repoRoot!).loadAll();
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, scripts);
-    repo = AgendaRepository(db);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     final clock = FixedAppClock(DateTime(2026, 3, 10, 9));
     custom = CustomTaskService(repo, clock: clock);
-    dashboard = HomeDashboardService(repo, clock: clock);
+    dashboard = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     UserSettingsService(UserSettingsRepository(db), clock: clock).upsertSemester(
       const UpsertSemesterInput(
         name: '2026春',

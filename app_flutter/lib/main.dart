@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/core/app_identity.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:path/path.dart' as p;
@@ -17,7 +18,7 @@ Future<void> main() async {
     if (ack != null &&
         local != null &&
         p.isWithin(
-            p.join(local, 'TeacherTimeManagerUpdates'), p.normalize(ack)) &&
+            p.join(local, frameworkUpdatesFolder), p.normalize(ack)) &&
         p.basename(ack) == 'boot-ok') {
       try {
         File(ack).writeAsStringSync('loaded', flush: true);
@@ -41,3 +42,4 @@ Future<void> main() async {
   await desktop.setWindowTitle('时间工作台');
   runApp(TeacherTimeApp(desktop: desktop));
 }
+

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/app/routes.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 
 const sidebarWidth = 60.0;
 
@@ -349,3 +349,4 @@ class _RailButtonState extends State<_RailButton>
                                         ]))))))))));
   }
 }
+

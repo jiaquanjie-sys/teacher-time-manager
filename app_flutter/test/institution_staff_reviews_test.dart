@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 import 'package:teacher_time_manager/modules/tutoring/ui/review_feed.dart';
 import 'package:flutter/material.dart';
@@ -103,7 +104,7 @@ void main() {
   testWidgets(
       'builtin institutions are fixed and private lessons remain editable without reviews',
       (tester) async {
-    final agenda = AgendaRepository(db);
+    final agenda = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     final names = agenda.listSalaryInstitutions().map((i) => i.name);
     expect(names, containsAll(['文小星', '睿学']));
     for (final id in ['inst-default', 'inst-ruixue']) {

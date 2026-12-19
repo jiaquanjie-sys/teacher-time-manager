@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/services/home_dashboard_service.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -43,9 +45,9 @@ void main() {
         .readAsStringSync();
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
-    repo = AgendaRepository(db);
-    service = TutoringService(repo, clock: clock);
-    commands = TutoringCommands(repo, clock: clock);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
+    commands = TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     rules = RulesFramework(db);
     rulesFrameworkProbe = () => true;
   });
@@ -109,7 +111,7 @@ void main() {
         status: TutoringSessionStatus.scheduled, durationMinutes: 120,
         lessonType: LessonType.regular, nowIso: clock.now().toIso8601String());
     final before = db.select('SELECT total_changes() AS n').first['n'];
-    final home = HomeDashboardService(repo, clock: clock);
+    final home = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     final week = home.loadWeek(anchor: clock.now());
     final month = home.loadMonth(yearMonth: '2026-11');
     final weekly = week.days.expand((d) => d.blocks).firstWhere((b) => b.meta?.sessionId == pending.id);

@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -31,9 +33,9 @@ void main() {
     addTearDown(db.dispose);
     final scripts = await FilesystemMigrationSource(findRepoRoot()!).loadAll();
     const MigrationRunner().run(db, scripts);
-    final repo = AgendaRepository(db);
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     final clock = FixedAppClock(DateTime.utc(2026, 11, 5, 7));
-    final service = TutoringService(repo, clock: clock);
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     final nowIso = clock.now().toUtc().toIso8601String();
     withSalaryConsistency(repo, nowIso, () {});
 

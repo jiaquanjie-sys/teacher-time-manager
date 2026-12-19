@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -71,7 +73,8 @@ void main() {
 
   testWidgets('institution settings show rule fields and the pending field migration banner', (tester) async {
     institution('inst-f', 'fixture.ledger.fields', '私课');
-    final s = TutoringService(AgendaRepository(db), clock: FixedAppClock(now))
+    final scopedRepo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final s = TutoringService(scopedRepo, salary: OfficialSalaryOperations(scopedRepo), clock: FixedAppClock(now))
         .upsertStudent(name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: 'inst-f');
     db.execute(
         "INSERT INTO custom_field_definitions VALUES('fixture.ledger.fields:allowance:1', 'fixture.ledger.fields', 'allowance', 1, 'student', 'text', '', '{}', 'retired', ?, ?)",
@@ -117,8 +120,8 @@ void main() {
   testWidgets('student reclassification requires a grade mapping, previews and moves', (tester) async {
     institution('inst-a', 'fixture.ledger.cumulative', '文小星 · 一对一', grades: ['senior_1', 'senior_2']);
     institution('inst-b', 'fixture.ledger.cumulative', '文小星 · 班课');
-    final repo = AgendaRepository(db);
-    final s = TutoringService(repo, clock: FixedAppClock(now))
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final s = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(now))
         .upsertStudent(name: '戊', subject: '数学', gradeLevel: 'senior_2', institutionId: 'inst-a');
     repo.upsertSession(
         classId: s.id,

@@ -28,6 +28,7 @@ class NotificationScheduler {
   Timer? _timer;
   DateTime? _lastRebuild;
   var _ticking = false;
+  int _generation = 0;
 
   bool get isRunning => _timer != null;
 
@@ -38,6 +39,7 @@ class NotificationScheduler {
   }
 
   void stop() {
+    _generation++;
     _timer?.cancel();
     _timer = null;
   }
@@ -45,6 +47,7 @@ class NotificationScheduler {
   Future<void> runTick({bool forceRebuild = false}) async {
     if (_ticking) return;
     _ticking = true;
+    final generation = _generation;
     try {
       final now = clock.now();
       final prefs = settings.getPreferences();
@@ -75,6 +78,7 @@ class NotificationScheduler {
             title: job.payload.title,
             body: job.payload.body,
           );
+          if (generation != _generation) return;
           service.jobs.markJobSent(job.id, now.toUtc().toIso8601String());
         }
       }

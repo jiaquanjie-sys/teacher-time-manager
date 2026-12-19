@@ -1,3 +1,7 @@
+import '../official/official_migration_source.dart';
+import '../domain/services/local_snapshot_replace.dart';
+import '../domain/services/offline_lease.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/services.dart';
@@ -71,6 +75,7 @@ class TeacherTimeApp extends StatelessWidget {
               body: Center(child: CircularProgressIndicator()));
         }
         return CloudGate(
+            offlineAccess: OfflineLease(address),
             address: address,
             paths: snapshot.data!,
             builder: (account, client, logout) => AppBootstrap(
@@ -121,11 +126,12 @@ class _AppBootstrapState extends State<AppBootstrap> {
 
   Future<void> _start() async {
     final paths = widget.paths ?? await createDefaultAppPaths();
-    final source = widget.migrationSource ?? createDefaultMigrationSource();
+    final source = widget.migrationSource ?? OfficialMigrationSource(createDefaultMigrationSource(), rootBundle);
     try {
       _seedJson = await rootBundle.loadString('assets/curriculum_seed.json');
     } catch (_) {}
     final result = await DatabaseBootstrap(
+      beforeOpen: LocalSnapshotReplace.commitIfStaged,
       paths: paths,
       migrationSource: source,
     ).run();
@@ -172,7 +178,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
             bootstrap: result.value,
             legacyPaths: widget.legacyPaths,
             migrationSource:
-                widget.migrationSource ?? createDefaultMigrationSource(),
+                widget.migrationSource ?? OfficialMigrationSource(createDefaultMigrationSource(), rootBundle),
             client: widget.cloud!,
             logout: widget.logout!,
             builder: shell);
@@ -197,3 +203,4 @@ class _AppBootstrapState extends State<AppBootstrap> {
     );
   }
 }
+

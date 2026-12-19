@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/domain/services/builtin_institutions.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
@@ -22,7 +23,7 @@ class _InstitutionReviewsPageState extends State<InstitutionReviewsPage> {
       return SharedReviewsPage(
           database: widget.database, client: widget.cloud!);
     }
-    final institutions = AgendaRepository(widget.database)
+    final institutions = AgendaRepository(widget.database, salaryWritePolicy: OfficialSalaryWritePolicy(widget.database))
         .listSalaryInstitutions()
         .where((i) => isBuiltinInstitution(i.id))
         .toList();

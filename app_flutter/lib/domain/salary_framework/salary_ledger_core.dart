@@ -540,6 +540,25 @@ SalaryState computeSalaryState(Map<String, Object?> state,
   }
   lessons.sort((a, b) => a.occurrence.key.compareTo(b.occurrence.key));
 
+  final fixedIds = (state['fixedSessionIds'] as List? ?? const []).cast<String>().toSet();
+  final fixedPeriods = rowsOf('fixedPeriods');
+  bool isFixed(_Lesson l) {
+    if (fixedIds.contains(l.id)) return true;
+    for (final period in fixedPeriods) {
+      final date = salaryLocalParts(l.occurrence.key.utc,
+          period['period_timezone'] as String).date;
+      if (date.compareTo(period['period_start'] as String) < 0 ||
+          date.compareTo(period['period_end'] as String) >= 0) continue;
+      final scope = period['calculation_scope'];
+      if (scope == 'institution' && period['scope_id'] == l.institutionId ||
+          scope == 'group' && period['scope_id'] == groupAt(l.institutionId, date)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  final fixedLessons = {for (final l in lessons) if (isFixed(l)) l.id};
+
   Map<String, Object?> lessonInput(_Lesson l, SalaryRow revision) {
     final o = l.occurrence;
     final group = groupAt(l.institutionId, o.date);
@@ -592,6 +611,10 @@ SalaryState computeSalaryState(Map<String, Object?> state,
   final frozen = <String>[];
   for (final l in lessons) {
     if (!l.rules) continue;
+    if (fixedLessons.contains(l.id)) {
+      frozen.add(l.id);
+      continue;
+    }
     final r = index.resolve(l.institutionId, 'session', l.occurrence.date);
     if (r.status == 'none' || r.status == 'stopped') {
       frozen.add(l.id);
@@ -830,6 +853,16 @@ SalaryState computeSalaryState(Map<String, Object?> state,
         (group ? groupAt(l.institutionId, l.occurrence.date) == g.scopeId : l.institutionId == g.scopeId) &&
         l.occurrence.date.compareTo(start) >= 0 &&
         l.occurrence.date.compareTo(end) < 0;
+    // A period must never be recomputed using only its unfixed subset.
+    // Persisted period results remain available through the history reader.
+    if (lessons.any((l) => fixedLessons.contains(l.id) && inScope(l))) {
+      problems.add({
+        'scope': 'period', 'calculationScope': g.scope,
+        'scopeId': g.scopeId, 'periodKey': g.window['key'],
+        'code': 'E_FIXED_HISTORY',
+      });
+      continue;
+    }
     final members = [
       for (final l in lessons)
         if (sessions.containsKey(l.id) && inScope(l)) l
@@ -975,12 +1008,32 @@ SalaryState computeSalaryState(Map<String, Object?> state,
   // 延迟权益：每次从业务事件重放；已存在的权益沿用其创建时的修订与计价资料（D42）。
   final storedObligations = rowsOf('obligations');
   final stored = {for (final o in storedObligations) o['source_event_id']: o};
+  final preservedObligations = <Object?>{};
+  for (final obligation in storedObligations) {
+    final sourceId = obligation['source_event_id'] as String? ?? '';
+    final sourceSession = sourceId.startsWith('conv:') ? sourceId.substring(5) : null;
+    final hasFixedHistory = fixedLessons.contains(sourceSession) ||
+        rowsOf('obligationEvents').any((event) =>
+          event['obligation_id'] == obligation['id'] && fixedLessons.contains(event['session_id']));
+    if (!hasFixedHistory) continue;
+    final hasOpenTrigger = lessons.any((lesson) =>
+      lesson.studentId == obligation['student_id'] &&
+      !fixedLessons.contains(lesson.id) &&
+      lesson.occurrence.key.text.compareTo(obligation['created_order_key'] as String? ?? '') > 0);
+    if (!hasOpenTrigger) preservedObligations.add(obligation['id']);
+  }
   final revisionsById = {for (final r in rowsOf('revisions')) r['id']: r};
   final sources = <String>{};
   final events = <({String revisionId, bool creates, Map<String, Object?> event})>[];
   for (final l in lessons) {
     final c = l.conversion;
     if (l.kind != 'trial' || c == null) continue;
+    final existing = stored['conv:${l.id}'];
+    if (preservedObligations.contains(existing?['id']) ||
+        fixedLessons.contains(l.id) && existing == null) {
+      sources.add('conv:${l.id}');
+      continue;
+    }
     // 回退「改回旧算法」时这笔奖励已交给旧算法另记的奖励课（legacyRewardSessionId，任务 12）：来源仍在，
     // 已存权益与事件保持原状、不再重放；那节奖励课按单节课计价，奖励只付一次。
     final handover = c['legacyRewardSessionId'];
@@ -1126,7 +1179,7 @@ SalaryState computeSalaryState(Map<String, Object?> state,
   final storedSorted = [...storedObligations]
     ..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
   for (final o in storedSorted) {
-    if (sources.contains(o['source_event_id'])) continue;
+    if (sources.contains(o['source_event_id']) || preservedObligations.contains(o['id'])) continue;
     final saved = _objectExact(o['snapshot']);
     final savedState = saved['state'];
     final source = saved['source'];
@@ -1369,6 +1422,11 @@ SalaryState computeSalaryState(Map<String, Object?> state,
   for (final o in sortedStored) {
     if (produced.contains(o['id'])) continue;
     final picked = {for (final c in salaryObligationColumns) c: o[c]};
+    if (preservedObligations.contains(o['id'])) {
+      obligations.add(Map<String,Object?>.of(o));
+      obligationEvents.addAll(history[o['id']] ?? const <SalaryRow>[]);
+      continue;
+    }
     if (sources.contains(o['source_event_id'])) {
       obligations.add(picked);
       for (final e in history[o['id']] ?? const <SalaryRow>[]) {

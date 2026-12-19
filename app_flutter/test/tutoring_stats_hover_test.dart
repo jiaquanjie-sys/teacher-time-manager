@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +29,7 @@ void main() {
       child: SizedBox(
           width: 300,
           child: TutoringStatsCard(
-              repo: AgendaRepository(db),
+              repo: AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),
               clock: FixedAppClock(DateTime(2026, 11, 14)))),
     ))));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

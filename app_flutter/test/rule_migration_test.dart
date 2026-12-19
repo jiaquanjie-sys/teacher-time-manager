@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
@@ -18,7 +20,7 @@ void main() {
   setUp(() async {
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
-    repo = AgendaRepository(db);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     rulesFrameworkProbe = () => true;
   });
   tearDown(() {
@@ -54,7 +56,7 @@ void main() {
     expect(repo.listSalaryRecords().single.calculatedAmount, 90);
     expect(repo.listSalaryRecords().single.isSettled, isFalse);
 
-    final tutoring = TutoringService(repo);
+    final tutoring = TutoringService(repo, salary: OfficialSalaryOperations(repo));
     expect(
       () => tutoring.upsertStudent(
         name: '新学生',

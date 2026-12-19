@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/core/app_identity.dart';
 import 'dart:async';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'dart:convert';
@@ -58,7 +59,7 @@ class AppUpdateController extends ChangeNotifier {
   String lastResult = '';
   Timer? timer;
   Directory get work => Directory(p.join(Platform.environment['LOCALAPPDATA']!,
-      'TeacherTimeManagerUpdates', 'build-${release!.build}'));
+      frameworkUpdatesFolder, 'build-${release!.build}'));
   void changed() {
     if (!disposed) notifyListeners();
   }
@@ -67,7 +68,7 @@ class AppUpdateController extends ChangeNotifier {
     if (!Platform.isWindows) return;
     try {
       final root = Directory(p.join(
-          Platform.environment['LOCALAPPDATA']!, 'TeacherTimeManagerUpdates'));
+          Platform.environment['LOCALAPPDATA']!, frameworkUpdatesFolder));
       if (root.existsSync()) {
         final results = root
             .listSync(followLinks: false)
@@ -345,3 +346,4 @@ class ForcedUpdateBarrier extends StatelessWidget {
         ]);
       });
 }
+

@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1085,7 +1086,7 @@ class RuleMigrationService {
     }
 
     // 期间明细：旧代码只有月度超课时奖励（首页与本月汇总实时计算）。
-    final repo = AgendaRepository(real);
+    final repo = AgendaRepository(real, salaryWritePolicy: OfficialSalaryWritePolicy(real));
     final institutions = repo.listSalaryInstitutions();
     final classes = repo.listClasses();
     final sessions = repo.listSessions().where((s) => s.status == TutoringSessionStatus.completed).toList();

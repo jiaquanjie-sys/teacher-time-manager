@@ -1,6 +1,6 @@
+import 'occurrence_key.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
-import 'package:teacher_time_manager/domain/services/grade_salary.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 
 const occurrenceSkipNote = '单次取消';

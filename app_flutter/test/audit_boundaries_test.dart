@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -45,8 +47,8 @@ void main() {
   }
 
   test('changing earlier lesson cannot alter settled downstream salary', () {
-    final repo = AgendaRepository(db);
-    final service = TutoringService(repo);
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
     final student = service.upsertStudent(
         name: 'Settled',
         gradeLevel: 'junior_high',
@@ -82,8 +84,8 @@ void main() {
 
   test('backfilled lesson updates bonus without adopting a later price change',
       () {
-    final repo = AgendaRepository(db);
-    final service = TutoringService(repo);
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
     final student = repo.upsertClass(
       name: 'Backfill',
       subject: '',

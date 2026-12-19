@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -20,7 +21,7 @@ void main() {
   setUp(() async {
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
-    repo = AgendaRepository(db);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     rulesFrameworkProbe = () => true;
     repo.upsertClass(
       name: '学生甲',

@@ -1,10 +1,13 @@
+import 'support/pump_salary_workspace.dart';
+import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/app/shell.dart';
 import 'package:teacher_time_manager/app/animated_sidebar.dart';
 import 'package:teacher_time_manager/modules/settings/ui/app_update_panel.dart';
@@ -488,19 +491,23 @@ void main() {
                     license: CloudLicenseService(
                         membership: membership,
                         storeFile: File('${directory.path}/license'))))));
+    await tester.runAsync(() async {
+      ClientPayroll.bind(db);
+      await SalaryComputeCoordinator.of(db).ensureBaseline(db);
+    });
     await tester.pumpWidget(shell(0));
-    await tester.pumpAndSettle();
+    await settleSalaryWorkspace(tester, db);
     await tester.tap(find.byTooltip('账号与设置')); await tester.pump(); await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.byIcon(Icons.settings_outlined).first);
-    await tester.pumpAndSettle();
+    await settleSalaryWorkspace(tester, db);
     expect(find.text('保存偏好').hitTestable(), findsNothing);
     await tester.tap(find.widgetWithText(ChoiceChip, '教学'));
-    await tester.pumpAndSettle();
+    await settleSalaryWorkspace(tester, db);
     expect(find.text('学期管理'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, '常用'));
-    await tester.pumpAndSettle();
+    await settleSalaryWorkspace(tester, db);
     await tester.tap(find.text('作息与偏好'));
-    await tester.pumpAndSettle();
+    await settleSalaryWorkspace(tester, db);
     expect(find.text('保存偏好'), findsOneWidget);
     final list = find.byKey(const PageStorageKey('settings-scroll'));
     final gesture = await tester.startGesture(tester.getCenter(list));
@@ -516,7 +523,7 @@ void main() {
     final before = offset();
     expect(before, greaterThan(0));
     await tester.pumpWidget(shell(1));
-    await tester.pumpAndSettle();
+    await settleSalaryWorkspace(tester, db);
     expect(
         tester
             .widget<AnimatedSidebar>(find.byType(AnimatedSidebar))
@@ -1010,6 +1017,8 @@ void main() {
       };
     await tester.pumpWidget(view(api));
     await tester.pumpAndSettle();
+    expect(find.text('工作台'), findsOneWidget);
+    expect(db.select('PRAGMA query_only').first.values.first, 0);
     expect(
         db.select(
             "SELECT 1 FROM salary_institution_grade_rates WHERE institution_id='missing-inst'"),
@@ -1479,3 +1488,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 }
+
+
+
+

@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -14,8 +16,8 @@ import 'mobile_event.dart';
 /// span when the phone opens a date outside that cache.
 List<MobileEvent> projectMobileEvents(Database db, DateTime now,
     {DateTime? from, DateTime? to}) {
-  final repo = AgendaRepository(db),
-      dashboard = HomeDashboardService(AgendaRepository(db));
+  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),
+      dashboard = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo));
   final semester = repo.activeSemester();
   final institutions = {
     for (final item in repo.listSalaryInstitutions()) item.id: item

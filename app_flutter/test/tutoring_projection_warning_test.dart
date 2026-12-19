@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
@@ -38,7 +39,7 @@ void main() {
         contentHash:canonical['contentHash'] as String,text:text,
         params:ruleParamsWithDefaults(ruleParamDecls(text),const {})),
       grades:const [(key:'senior_1',label:'高一')]);
-    final repo=AgendaRepository(db);
+    final repo=AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     final student=repo.upsertClass(name:'缺价学生',subject:'数学',gradeLevel:'missing',
       institutionId:id,nowIso:now.toIso8601String());
     repo.upsertSession(classId:student.id,scheduledAt:'2026-11-25T02:00:00.000Z',

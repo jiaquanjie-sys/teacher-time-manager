@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/models/data_pack.dart';
 import 'package:teacher_time_manager/domain/salary_framework/official_rule_cache.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
@@ -64,7 +65,7 @@ void main() {
     final source=Directory(Platform.environment['TTM_PERF_ACCOUNTS']!).listSync().whereType<Directory>().where((d)=>d.path.endsWith(directory.path.split(Platform.pathSeparator).last)).single;
     officialRuleCache=OfficialRulePackCache(OfficialRulePackCache.under(source.path));
     time('rulesPreviewColdMs',()=>RulesFramework(db).preview());
-    final metrics=time('homeMetricsMs',()=>buildTutoringDashboardMetrics(repo:AgendaRepository(db),period:const TutoringStatsPeriod(scope:TutoringStatsScope.month,value:'2026-11')));
+    final metrics=time('homeMetricsMs',()=>buildTutoringDashboardMetrics(repo:AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),period:const TutoringStatsPeriod(scope:TutoringStatsScope.month,value:'2026-11')));
     times['metrics']={'projectedSalary':metrics.projectedSalary,'projectedHours':metrics.projectedHours,'earnedSalary':metrics.earnedSalary,'earnedHours':metrics.earnedHours,'warnings':metrics.projectionWarnings};
     db.dispose();officialRuleCache=null;results.add(times);print(jsonEncode(times));
    }

@@ -1,9 +1,12 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
+import '../official/official_workspace_access.dart';
+import '../modules/settings/ui/license_panel.dart';
 import 'appearance_backdrop.dart';
 import 'dart:async';
 import 'package:teacher_time_manager/domain/services/workspace_changes.dart';
 import 'package:teacher_time_manager/domain/services/institution_deletion.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -121,7 +124,7 @@ class _AppShellState extends State<AppShell> {
     );
     _notifications = NotificationService(
       jobs: NotificationRepository(db),
-      agenda: AgendaRepository(db),
+      agenda: AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),
       settings: UserSettingsRepository(db),
       source: StatsSourceRepository(db),
     );
@@ -253,6 +256,8 @@ class _AppShellState extends State<AppShell> {
           return Theme(
             data: buildAppTheme(resolved),
             child: AppServicesScope(
+              access: OfficialWorkspaceAccess(_license),
+              onWriteDenied: (context) => showLicenseWriteGate(context: context, license: _license),
               license: _license,
               curriculum: _curriculum,
               notifications: _notifications,

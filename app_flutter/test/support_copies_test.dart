@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/app/shell.dart';
 import 'package:teacher_time_manager/data/db/bootstrap.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
@@ -132,3 +132,4 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 }
+

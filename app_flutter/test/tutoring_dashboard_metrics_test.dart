@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary_rule_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -31,8 +33,8 @@ void main() {
     final scripts = await FilesystemMigrationSource(repoRoot!).loadAll();
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, scripts);
-    repo = AgendaRepository(db);
-    service = TutoringService(repo);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
   });
 
   tearDown(() => db.dispose());

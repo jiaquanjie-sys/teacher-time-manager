@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
@@ -37,7 +38,7 @@ void main() {
     );
     service = NotificationService(
       jobs: NotificationRepository(db),
-      agenda: AgendaRepository(db),
+      agenda: AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),
       settings: UserSettingsRepository(db),
       source: StatsSourceRepository(db),
     );
@@ -77,7 +78,7 @@ void main() {
         isActive: true,
       ),
     );
-    final school = SchoolScheduleService(AgendaRepository(db));
+    final school = SchoolScheduleService(AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)));
     final course = school.upsertCourse(
       name: '语文',
       className: '高一(1)',

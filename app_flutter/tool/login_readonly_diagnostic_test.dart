@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/app/shell.dart';
 import 'package:teacher_time_manager/data/db/bootstrap.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
@@ -61,7 +63,7 @@ void main(){
   test('other identical SQL sites: guarded settings versus manual color write',(){
     UserSettingsRepository(db).ensureDefaultRow();db.execute('PRAGMA query_only=ON');
     expect(()=>UserSettingsRepository(db).ensureDefaultPreferences(),throwsA(isA<AppException>()));
-    sameError(()=>AgendaRepository(db).updateCompletedBlockColors(fillColor:'#ffffff'));
+    sameError(()=>AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)).updateCompletedBlockColors(fillColor:'#ffffff'));
   });
   testWidgets('cached login returning to settings reproduces the banner',(tester)async{
     tester.view.physicalSize=const Size(1600,1000);tester.view.devicePixelRatio=1;

@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -580,7 +582,7 @@ class _RulesEnv {
         repo.listSessions().firstWhere(
               (item) => item.status == TutoringSessionStatus.scheduled,
             );
-    TutoringCommands(repo, clock: clock).recordOrphanCompleted(
+    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock).recordOrphanCompleted(
       sessionId: target.id,
       classId: target.classId,
       startIso: target.scheduledAt,
@@ -616,8 +618,8 @@ Future<_RulesEnv> _openRulesEnv() async {
   ''');
   db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db);
-  final service = TutoringService(repo, clock: clock);
+  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
       (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
           as String;
@@ -648,7 +650,7 @@ Future<_RulesEnv> _openRulesEnv() async {
     db,
     repo,
     service,
-    HomeDashboardService(repo, clock: clock),
+    HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock),
     clock,
     package,
   );

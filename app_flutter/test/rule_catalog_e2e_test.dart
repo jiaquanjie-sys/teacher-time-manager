@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -70,8 +72,8 @@ void main() {
         target: RuleTarget(packageId: v1.entry.id, version: '1.0.0', source: 'official',
             contentHash: v1.entry.contentHash, text: v1.content, params: params),
         grades: const [(key: 'senior_1', label: '高一')]);
-    final repo = AgendaRepository(db);
-    final tutoring = TutoringService(repo, clock: FixedAppClock(now));
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final tutoring = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(now));
     final student = tutoring.upsertStudent(name: '甲', subject: '数学', gradeLevel: 'senior_1', institutionId: id);
     TutoringSession lesson(String utc) => withSalaryConsistency(repo, now.toUtc().toIso8601String(),
         () => repo.upsertSession(classId: student.id, scheduledAt: utc, actualStart: utc,

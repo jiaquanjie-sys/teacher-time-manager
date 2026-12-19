@@ -48,6 +48,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/official_migration_seeds/
     - assets/project_root/migrations/
     - assets/holiday_stickers/
     - assets/project_root/src/modules/user-settings/migrations/

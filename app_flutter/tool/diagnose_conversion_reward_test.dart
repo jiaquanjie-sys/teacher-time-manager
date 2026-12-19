@@ -4,6 +4,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/data/db/migration_runner.dart';
 import 'package:teacher_time_manager/data/db/migration_source.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/services/data_pack_service.dart';
 import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 
@@ -27,7 +28,7 @@ void main() {
           .select('SELECT * FROM salary_records ORDER BY id')
           .map((r) => Map<String, Object?>.from(r))
           .toList();
-      final repo = AgendaRepository(db);
+      final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
       for (var i = 0; i < 3; i++) {
         repairMissingConversionRewards(repo, '2026-10-14T08:00:00Z');
       }

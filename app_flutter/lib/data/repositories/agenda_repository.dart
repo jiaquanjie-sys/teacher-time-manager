@@ -10,17 +10,17 @@ import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/school_schedule.dart';
 import 'package:teacher_time_manager/domain/models/semester.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
-import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
-import 'package:teacher_time_manager/domain/services/institution_salary.dart';
-import 'package:teacher_time_manager/domain/services/institution_salary_rule_kind.dart';
+import 'package:teacher_time_manager/domain/ports/salary_operations.dart';
+import 'package:teacher_time_manager/domain/services/salary_storage_codec.dart';
+import 'package:teacher_time_manager/domain/services/salary_rule_kind.dart';
 import 'package:teacher_time_manager/domain/services/lesson_duration_presets.dart';
 import 'package:teacher_time_manager/domain/services/occurrence_helpers.dart';
 import 'package:teacher_time_manager/domain/services/schedule_occurrences.dart';
-import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 
 class AgendaRepository {
-  AgendaRepository(this.db);
+  AgendaRepository(this.db, {required this.salaryWritePolicy});
+  final SalaryWritePolicy salaryWritePolicy;
 
   final Database db;
 
@@ -1089,23 +1089,11 @@ class AgendaRepository {
     final sessionId =
         (id == null || id.trim().isEmpty) ? _newLocalId() : id.trim();
     final existing = sessionById(sessionId);
-    if ((status == TutoringSessionStatus.completed ||
-            existing?.status == TutoringSessionStatus.completed) &&
-        legacyCompatibilityEnded?.call() == true) {
-      assertLegacyRecordingOpen(db, classId: classId, sessionId: existing?.id);
-    }
-    final rules = _rulesFramework();
-    if (rules != null &&
-        (status == TutoringSessionStatus.completed ||
-            existing?.status == TutoringSessionStatus.completed)) {
-      rules
-          .assertEditable(classId: classId, sessionId: existing?.id, utcTimes: [
-        if (existing?.status == TutoringSessionStatus.completed)
-          existing!.actualStart ?? existing.scheduledAt,
-        if (status == TutoringSessionStatus.completed)
-          actualStart ?? scheduledAt,
-      ]);
-    }
+    salaryWritePolicy.beforeSessionWrite(classId: classId, sessionId: existing?.id,
+      utcTimes: [
+        if (existing?.status == TutoringSessionStatus.completed) existing!.actualStart ?? existing.scheduledAt,
+        if (status == TutoringSessionStatus.completed) actualStart ?? scheduledAt,
+      ], touchesCompleted: status == TutoringSessionStatus.completed || existing?.status == TutoringSessionStatus.completed);
     final snapshot = status == TutoringSessionStatus.completed
         ? (existing?.completionSnapshot ?? completionSnapshot)
         : null;
@@ -1174,7 +1162,7 @@ class AgendaRepository {
           ],
         );
       }
-      rules?.stampSession(sessionId);
+      salaryWritePolicy.afterSessionWrite(sessionId);
       return sessionById(sessionId)!;
     }
     if (existing == null) {
@@ -1225,22 +1213,8 @@ class AgendaRepository {
         ],
       );
     }
-    rules?.stampSession(sessionId);
+    salaryWritePolicy.afterSessionWrite(sessionId);
     return sessionById(sessionId)!;
-  }
-
-  /// 有规则模式机构时才需要规则框架的写入检查；旧算法机构的写入路径不变。
-  RulesFramework? _rulesFramework() {
-    try {
-      return db
-              .select(
-                  "SELECT 1 FROM salary_institutions WHERE calc_mode = 'rules' LIMIT 1")
-              .isEmpty
-          ? null
-          : RulesFramework(db);
-    } on SqliteException {
-      return null;
-    }
   }
 
   /// 该生在 [beforeIso] 之前已完成的正式课时（小时），不含试听与转化奖励。
@@ -1868,17 +1842,7 @@ class AgendaRepository {
       if (id.isEmpty) {
         throw const AppException('课时 id 不能为空');
       }
-      final session = sessionById(id);
-      if (session != null &&
-          session.status == TutoringSessionStatus.completed) {
-        if (legacyCompatibilityEnded?.call() == true) {
-          assertLegacyRecordingOpen(db, classId: session.classId, sessionId: id);
-        }
-        _rulesFramework()?.assertEditable(
-            classId: session.classId,
-            sessionId: id,
-            utcTimes: [session.actualStart ?? session.scheduledAt]);
-      }
+      salaryWritePolicy.beforeSessionDelete(id);
       deleteSalaryRecordForSession(id);
       db.execute(
           'DELETE FROM lesson_feedback_records WHERE session_id = ?', [id]);

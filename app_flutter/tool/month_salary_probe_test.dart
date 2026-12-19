@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/salary_framework/official_rule_cache.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/services/tutoring_dashboard_metrics.dart';
@@ -22,7 +23,7 @@ void main() {
   final rf=RulesFramework(db);
   Map<String,List<double>> history() => {
     for(final month in ['2026-06','2026-07','2026-08','2026-09','2026-10','2026-11'])
-      month: () { final m=buildTutoringDashboardMetrics(repo:AgendaRepository(db),period:TutoringStatsPeriod(scope:TutoringStatsScope.month,value:month)); return [m.earnedSalary,m.earnedHours]; }(),
+      month: () { final m=buildTutoringDashboardMetrics(repo:AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),period:TutoringStatsPeriod(scope:TutoringStatsScope.month,value:month)); return [m.earnedSalary,m.earnedHours]; }(),
   };
   final before=history();
   if(Platform.environment['TTM_PROBE_REPAIR']=='1') {
@@ -35,7 +36,7 @@ void main() {
     expect(history(),before,reason:'历史已上薪资和课时不能被修复改变');
   }
   final preview=rf.preview();
-  final m=buildTutoringDashboardMetrics(repo:AgendaRepository(db),period:const TutoringStatsPeriod(scope:TutoringStatsScope.month,value:'2026-11'));
+  final m=buildTutoringDashboardMetrics(repo:AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)),period:const TutoringStatsPeriod(scope:TutoringStatsScope.month,value:'2026-11'));
   final pending=[for(final r in db.select("select * from tutoring_sessions where scheduled_at like '2026-11%' and status='scheduled'")) {...Map<String,Object?>.of(r),'status':'completed'}];
   final out={'earned':m.earnedSalary,'total':m.projectedSalary,'hours':m.projectedHours,'earnedHours':m.earnedHours,'blocked':preview.blocked,'directProjection':rf.projectedSalaryDeltas(pending,{for(final r in pending) r['id'] as String},'2026-11-01','2026-12-01'),'groups':[for(final g in m.projectedSalaryBreakdownByInstitution) {'name':g.institutionName,'rows':[for(final r in g.grades) {'label':r.label,'salary':r.formal.salary,'hours':r.formal.hours}]}]};
   File('${root.path}/month-salary-probe.json').writeAsStringSync(const JsonEncoder.withIndent('  ').convert(out));

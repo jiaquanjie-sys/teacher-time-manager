@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +27,7 @@ void main() {
     final root = findRepoRoot()!;
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
-    repo = AgendaRepository(db);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     temp = Directory.systemTemp.createTempSync('ttm-legacy-exit-');
     rulesFrameworkProbe = () => true;
     final package = File(p.join(root.path, 'server', 'test', 'fixtures', 'salary-ledger',
@@ -353,14 +355,14 @@ void main() {
 
   test('legacy institution cannot take new students or new recording', () {
     expect(
-      () => TutoringService(repo).upsertInstitution(
+      () => TutoringService(repo, salary: OfficialSalaryOperations(repo)).upsertInstitution(
         name: '新旧机构',
         gradeRates: const [],
       ),
       throwsA(isA<AppException>()),
     );
     expect(
-      () => TutoringService(repo).upsertStudent(
+      () => TutoringService(repo, salary: OfficialSalaryOperations(repo)).upsertStudent(
         name: '新学生',
         gradeLevel: 'senior_1',
         institutionId: 'inst-default',

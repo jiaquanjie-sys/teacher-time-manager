@@ -1,3 +1,4 @@
+import 'workspace_access.dart';
 import 'package:flutter/material.dart';
 
 import 'package:teacher_time_manager/core/platform/desktop_capability.dart';
@@ -10,6 +11,8 @@ class AppServicesScope extends InheritedWidget {
   const AppServicesScope({
     super.key,
     required this.license,
+    required this.access,
+    required this.onWriteDenied,
     required this.curriculum,
     required this.notifications,
     required this.scheduler,
@@ -18,6 +21,8 @@ class AppServicesScope extends InheritedWidget {
   });
 
   final LicenseService license;
+  final WorkspaceAccess access;
+  final Future<bool> Function(BuildContext)? onWriteDenied;
   final CurriculumService curriculum;
   final NotificationService notifications;
   final NotificationScheduler scheduler;
@@ -37,7 +42,7 @@ class AppServicesScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppServicesScope oldWidget) =>
-      license != oldWidget.license ||
+      access != oldWidget.access || onWriteDenied != oldWidget.onWriteDenied || license != oldWidget.license ||
       curriculum != oldWidget.curriculum ||
       notifications != oldWidget.notifications;
 }

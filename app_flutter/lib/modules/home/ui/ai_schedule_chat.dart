@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:teacher_time_manager/domain/services/agenda_edit_service.dart';
 import 'package:flutter/material.dart';
@@ -86,9 +87,9 @@ class _AiScheduleChatState extends State<AiScheduleChat> {
       sessions: widget.tutoring.repo.listSessions(),
       semester: semester,
       schoolOverrides:
-          AgendaEditService(widget.tutoring.repo).activeSchoolBlocks(),
+          AgendaEditService(widget.tutoring.repo, salary: OfficialSalaryOperations(widget.tutoring.repo)).activeSchoolBlocks(),
       hiddenSchoolKeys:
-          AgendaEditService(widget.tutoring.repo).hiddenSchoolKeys(),
+          AgendaEditService(widget.tutoring.repo, salary: OfficialSalaryOperations(widget.tutoring.repo)).hiddenSchoolKeys(),
     );
   }
 
@@ -111,9 +112,9 @@ class _AiScheduleChatState extends State<AiScheduleChat> {
       sessions: widget.tutoring.repo.listSessions(),
       semester: semester,
       schoolOverrides:
-          AgendaEditService(widget.tutoring.repo).activeSchoolBlocks(),
+          AgendaEditService(widget.tutoring.repo, salary: OfficialSalaryOperations(widget.tutoring.repo)).activeSchoolBlocks(),
       hiddenSchoolKeys:
-          AgendaEditService(widget.tutoring.repo).hiddenSchoolKeys(),
+          AgendaEditService(widget.tutoring.repo, salary: OfficialSalaryOperations(widget.tutoring.repo)).hiddenSchoolKeys(),
     );
     return listUncutGaps(occupied: occupied, date: date);
   }

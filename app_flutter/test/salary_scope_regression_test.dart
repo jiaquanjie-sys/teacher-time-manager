@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -150,7 +152,7 @@ void main() {
     expect(env.ledgerFen(lesson.id), greaterThan(0));
 
     final actualBeforeCancel = payrollActualIdentity(env.db);
-    TutoringCommands(env.repo, clock: env.clock).cancelOccurrenceCompleted(
+    TutoringCommands(env.repo, salary: OfficialSalaryOperations(env.repo), clock: env.clock).cancelOccurrenceCompleted(
       scheduleId: '',
       occurrenceDate: '2026-11-20',
       sessionId: lesson.id,
@@ -367,7 +369,7 @@ class _ScopeEnv {
   }
 
   void complete(TutoringSession session, {int minutes = 120}) {
-    TutoringCommands(repo, clock: clock).recordOrphanCompleted(
+    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock).recordOrphanCompleted(
       sessionId: session.id,
       classId: session.classId,
       startIso: session.scheduledAt,
@@ -403,8 +405,8 @@ Future<_ScopeEnv> _openScopeEnv() async {
   ''');
   db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db);
-  final service = TutoringService(repo, clock: clock);
+  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
       (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
           as String;
@@ -435,7 +437,7 @@ Future<_ScopeEnv> _openScopeEnv() async {
     db,
     repo,
     service,
-    HomeDashboardService(repo, clock: clock),
+    HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock),
     clock,
     package,
   );

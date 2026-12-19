@@ -7,7 +7,7 @@ import 'package:teacher_time_manager/domain/models/school_schedule.dart';
 import 'package:teacher_time_manager/domain/models/semester.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/entry_date_time.dart';
-import 'package:teacher_time_manager/domain/services/school_schedule_service.dart';
+import 'package:teacher_time_manager/domain/services/stored_school_schedule.dart';
 
 String formatNotificationStartTime(DateTime startAt) {
   final local = startAt.isUtc ? startAt.toLocal() : startAt;
@@ -113,10 +113,9 @@ class NotificationService {
     final prefs = settings.getPreferences();
     if (!prefs.enableNotifications) return;
     final semester = settings.activeSemester();
-    if (semester == null) return;
     final lead = prefs.defaultReminderMinutes;
     final planned = <UpsertNotificationJobInput>[
-      ..._planClassBefore(semester, from, to, now, lead),
+      if (semester != null) ..._planClassBefore(semester, from, to, now, lead),
       ..._planTutoringBefore(from, to, now, lead),
       ..._planStudyBefore(from, to, now, lead),
       ..._planFitnessBefore(from, to, now, lead),
@@ -200,7 +199,7 @@ class NotificationService {
     DateTime now,
     int leadMinutes,
   ) {
-    final school = SchoolScheduleService(agenda);
+    final school = StoredSchoolSchedule(agenda);
     final planned = <UpsertNotificationJobInput>[];
     var cursor = DateTime(from.year, from.month, from.day);
     final last = DateTime(to.year, to.month, to.day);

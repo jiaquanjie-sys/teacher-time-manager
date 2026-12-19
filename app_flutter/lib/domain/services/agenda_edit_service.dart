@@ -1,3 +1,4 @@
+import '../ports/salary_operations.dart';
 import 'dart:convert';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/core/ids/id_generator.dart';
@@ -28,8 +29,9 @@ class AgendaMutation {
 }
 
 class AgendaEditService {
-  AgendaEditService(this.repo, {this.clock = const SystemAppClock()});
+  AgendaEditService(this.repo, {required this.salary, this.clock = const SystemAppClock()});
   final AgendaRepository repo;
+  final SalaryOperations salary;
   final AppClock clock;
   String get now => clock.now().toUtc().toIso8601String();
   String schoolKey(AgendaBlock block) => '${block.id}|${block.start}';
@@ -124,7 +126,7 @@ class AgendaEditService {
     final from = DateTime.parse(start), to = DateTime.parse(end);
     if (!to.isAfter(from)) throw const AppException('结束时间须晚于开始时间');
     return inTransaction(repo.db, () {
-      final commands = TutoringCommands(repo, clock: clock);
+      final commands = TutoringCommands(repo, salary: salary, clock: clock);
       final custom = block.category == AgendaCategory.custom;
       final table = custom ? 'custom_tasks' : 'tutoring_sessions';
       final source = custom

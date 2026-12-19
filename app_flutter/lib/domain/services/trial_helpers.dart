@@ -1,4 +1,4 @@
-import 'package:teacher_time_manager/domain/services/grade_salary.dart';
+import 'package:teacher_time_manager/domain/services/basic_salary.dart';
 
 const trialPoolSubject = '试听';
 const trialPoolNamePrefix = '试听课·';

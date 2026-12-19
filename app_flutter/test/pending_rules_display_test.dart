@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -42,8 +44,8 @@ void main() {
     )).readAsStringSync();
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
-    repo = AgendaRepository(db);
-    service = TutoringService(repo, clock: clock);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     rulesFrameworkProbe = () => true;
   });
 
@@ -85,7 +87,7 @@ void main() {
       db.select('SELECT COUNT(*) AS n FROM $table').single['n'] as int;
 
   Future<void> paintHomeEstimate() async {
-    final home = HomeDashboardService(repo, clock: clock);
+    final home = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     final week = home.loadWeek(anchor: clock.now(), computeSalary: false);
     final blocks = week.days.map((day) => day.blocks);
     final overlays = pendingSalaryOverlays(db, blocks);
@@ -116,7 +118,7 @@ void main() {
     );
     final ledgerBefore = countOf('salary_ledger_entries');
     final obligationsBefore = countOf('salary_obligations');
-    final home = HomeDashboardService(repo, clock: clock);
+    final home = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
     final week = home.loadWeek(anchor: clock.now(), computeSalary: false);
     final month = home.loadMonth(yearMonth: '2026-11', computeSalary: false);
     final weekBlocks = week.days.map((day) => day.blocks).toList();
@@ -187,7 +189,7 @@ void main() {
       lessonType: LessonType.regular,
       nowIso: clock.now().toIso8601String(),
     );
-    final completedWeek = HomeDashboardService(repo, clock: clock).loadWeek(
+    final completedWeek = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock).loadWeek(
       anchor: clock.now(),
     );
     final completed = completedWeek.days
@@ -207,7 +209,7 @@ void main() {
       lessonType: LessonType.regular,
       nowIso: clock.now().toIso8601String(),
     );
-    final restoredWeek = HomeDashboardService(repo, clock: clock).loadWeek(
+    final restoredWeek = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock).loadWeek(
       anchor: clock.now(),
       computeSalary: false,
     );

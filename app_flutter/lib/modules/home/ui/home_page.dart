@@ -1,7 +1,9 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:async';
 
 import 'package:teacher_time_manager/app/connection_startup.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
@@ -120,9 +122,9 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     WorkspaceChanges.forDatabase(widget.database).addListener(_remoteChanged);
     WorkspaceDiagnostics.of(widget.database)?.event('page.init', page: 'home');
-    _repo = AgendaRepository(widget.database);
-    _dashboard = HomeDashboardService(_repo, clock: widget.clock);
-    _commands = TutoringCommands(_repo, clock: widget.clock);
+    _repo = AgendaRepository(widget.database, salaryWritePolicy: OfficialSalaryWritePolicy(widget.database));
+    _dashboard = HomeDashboardService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock);
+    _commands = TutoringCommands(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock);
     _customTasksService = CustomTaskService(_repo, clock: widget.clock);
     _settings = UserSettingsRepository(widget.database);
     _toolbarOrder =
@@ -568,7 +570,7 @@ class _HomePageState extends State<HomePage> {
     if (existing == null) {
       throw const AppException('学生不存在');
     }
-    TutoringService(_repo, clock: widget.clock).upsertStudent(
+    TutoringService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock).upsertStudent(
       id: existing.id,
       name: existing.name,
       subject: existing.subject,
@@ -634,7 +636,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final converted = await promptTrialConversion(
         context: context,
-        tutoring: TutoringService(_repo, clock: widget.clock),
+        tutoring: TutoringService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock),
         session: session,
         institutions: RulesInstitutionService.pickableInstitutions(_repo),
       );
@@ -678,7 +680,7 @@ class _HomePageState extends State<HomePage> {
     if (!canDragAgendaBlock(block))
       throw const AppException('已记课和鸽子课不能拖动，请先按记课规则取消');
     if (block.category == AgendaCategory.school) {
-      final action = AgendaEditService(_repo, clock: widget.clock)
+      final action = AgendaEditService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock)
           .moveSchool(block, target);
       _recordUndo(label: '移动学校课次', undo: action.undo, redo: action.redo);
       await _reload();
@@ -696,7 +698,7 @@ class _HomePageState extends State<HomePage> {
       List<AgendaBlock> blocks, DateTime target) async {
     assertDatabaseWritable(_repo.db);
     final action =
-        AgendaEditService(_repo, clock: widget.clock).paste(blocks, target);
+        AgendaEditService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock).paste(blocks, target);
     _recordUndo(
         label: '粘贴 ${blocks.length} 个任务', undo: action.undo, redo: action.redo);
     await _reload();
@@ -708,7 +710,7 @@ class _HomePageState extends State<HomePage> {
     String endIso,
   ) async {
     if (!_allowWrite()) return;
-    final mutation = AgendaEditService(_repo, clock: widget.clock)
+    final mutation = AgendaEditService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock)
         .changeTaskTime(block, startIso, endIso);
     _recordUndo(label: '修改上课时间', undo: mutation.undo, redo: mutation.redo);
     _toast = '上课时间已更新';
@@ -1387,7 +1389,7 @@ class _HomePageState extends State<HomePage> {
             ),
           );
           if (ok != true || !mounted) return;
-          TutoringService(_repo, clock: widget.clock)
+          TutoringService(_repo, salary: OfficialSalaryOperations(_repo), clock: widget.clock)
               .cancelTrialConversion(sessionId);
           _toast = '已取消试听转化';
         case BlockAction.editColor:
@@ -2020,8 +2022,7 @@ class _HomePageState extends State<HomePage> {
                               focus: _focus,
                               todayTasks: _todayTasks,
                               onToggleTodayTask: _toggleTodayTask,
-                              tutoring: TutoringService(
-                                _repo,
+                              tutoring: TutoringService(_repo, salary: OfficialSalaryOperations(_repo),
                                 clock: widget.clock,
                               ),
                               settings: UserSettingsRepository(widget.database),
@@ -2054,8 +2055,7 @@ class _HomePageState extends State<HomePage> {
                               addTaskPanel: _addingTask
                                   ? HomeQuickAddDialog(
                                       key: const ValueKey('home-quick-add'),
-                                      tutoring: TutoringService(
-                                        _repo,
+                                      tutoring: TutoringService(_repo, salary: OfficialSalaryOperations(_repo),
                                         clock: widget.clock,
                                       ),
                                       customTasks: _customTasksService,
@@ -2177,3 +2177,4 @@ class _HomeSidebarRailState extends State<_HomeSidebarRail> {
     );
   }
 }
+

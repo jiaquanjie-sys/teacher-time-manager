@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -578,7 +579,7 @@ class RuleRollbackService {
       result.rewardLessons = _rewardLessons.length;
 
       // 6. 生效日起的全部课次用旧代码重新计算（含切换后新记、改过的课）。
-      final repo = AgendaRepository(copy);
+      final repo = AgendaRepository(copy, salaryWritePolicy: OfficialSalaryWritePolicy(copy));
       withSalaryConsistency(repo, stamp, () {
         for (final id in inScope) {
           final session = repo.sessionById(id);
@@ -703,7 +704,7 @@ class RuleRollbackService {
         if (e['entry_kind'] != 'reversal' && !reversed.contains(e['id']) && institutions.contains(e['scope_id'])) e['source_id'] as String
     }.toList()
       ..sort();
-    final repo = AgendaRepository(copy);
+    final repo = AgendaRepository(copy, salaryWritePolicy: OfficialSalaryWritePolicy(copy));
     final out = <String, ({String trialId, Map<String, Object?> session, Map<String, Object?>? record})>{};
     for (final sourceId in sources) {
       final at = sourceId.indexOf('@lesson:');
@@ -788,7 +789,7 @@ class RuleRollbackService {
   }
 
   void _restoreConversionMarkers(Set<String> institutions, List<RollbackItem> items) {
-    final institutionsList = AgendaRepository(copy).listSalaryInstitutions();
+    final institutionsList = AgendaRepository(copy, salaryWritePolicy: OfficialSalaryWritePolicy(copy)).listSalaryInstitutions();
     for (final r in copy.select("SELECT id, notes, completion_snapshot, trial_kind FROM tutoring_sessions WHERE lesson_type = 'trial'")) {
       final conversion = _decode(r['completion_snapshot'])['conversion'];
       if (conversion is! Map || conversion['legacyMarker'] != null) continue;

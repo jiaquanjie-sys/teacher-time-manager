@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -25,8 +27,8 @@ void main() {
     final root = findRepoRoot()!;
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
-    repo = AgendaRepository(db);
-    tutoring = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    tutoring = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime.utc(2026, 11, 20)));
   });
 
   tearDown(() => db.dispose());

@@ -79,3 +79,4 @@ void main() {
     expect(db.path, copied.path);
   });
 }
+

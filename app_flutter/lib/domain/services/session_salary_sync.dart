@@ -1,3 +1,4 @@
+import 'basic_salary_write_policy.dart';
 import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 import 'dart:convert';
 
@@ -22,6 +23,7 @@ void _captureBonusPricing(AgendaRepository repo) {
   final sessions = _legacySessions(repo);
   final priorHours = _pricingPriorHours(sessions);
   for (final session in sessions) {
+    if (FixedSalaryGuard(repo.db).isFixedSession(session.id)) continue;
     if (session.isNoShow ||
         session.status != TutoringSessionStatus.completed ||
         session.lessonType != LessonType.regular ||
@@ -66,6 +68,7 @@ void _recalculateBonusPricing(AgendaRepository repo, String nowIso) {
   final sessions = _legacySessions(repo);
   final priorHours = _pricingPriorHours(sessions);
   for (final session in sessions) {
+    if (FixedSalaryGuard(repo.db).isFixedSession(session.id)) continue;
     if (session.isNoShow || session.status != TutoringSessionStatus.completed)
       continue;
     if (repo.isLegacyFrozenSalaryRecord(session.id)) continue;
@@ -228,6 +231,7 @@ void syncSessionSalaryRecord({
   required TutoringClass tutoringClass,
   required String nowIso,
 }) {
+  if (FixedSalaryGuard(repo.db).isFixedSession(session.id)) return;
   if (RulesScope.sessionUsesRules(repo.db, session.id)) return;
   if (repo.isLegacyFrozenSalaryRecord(session.id)) return;
   if (session.status != TutoringSessionStatus.completed) {

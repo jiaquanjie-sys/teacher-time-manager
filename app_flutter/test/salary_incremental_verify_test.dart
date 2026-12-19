@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -205,7 +207,7 @@ class _FixedEnv {
   }
 
   void complete(TutoringSession session) {
-    TutoringCommands(repo, clock: clock).recordOrphanCompleted(
+    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock).recordOrphanCompleted(
       sessionId: session.id,
       classId: session.classId,
       startIso: session.scheduledAt,
@@ -250,8 +252,8 @@ Future<_FixedEnv> _openFixedEnv({
   ''');
   db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db);
-  final service = TutoringService(repo, clock: clock);
+  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
       (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
           as String;
@@ -377,8 +379,8 @@ Future<_FixedEnv> _openCumulativeEnv() async {
   ''');
   db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db);
-  final service = TutoringService(repo, clock: clock);
+  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
       (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
           as String;

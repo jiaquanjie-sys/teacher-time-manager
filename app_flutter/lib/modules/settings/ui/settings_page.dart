@@ -7,7 +7,7 @@ import 'package:teacher_time_manager/domain/services/editor_drafts.dart';
 import 'package:teacher_time_manager/domain/services/workspace_changes.dart';
 import 'package:teacher_time_manager/domain/services/workspace_diagnostics.dart';
 import 'package:teacher_time_manager/modules/settings/ui/agenda_shortcuts_panel.dart';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
 
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
@@ -1291,3 +1291,4 @@ class _SemesterFormDialogState extends State<_SemesterFormDialog> {
     );
   }
 }
+

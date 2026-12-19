@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
@@ -31,7 +32,7 @@ void main() {
     final scripts = await FilesystemMigrationSource(repoRoot!).loadAll();
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, scripts);
-    final agenda = AgendaRepository(db);
+    final agenda = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     schedule = SchoolScheduleService(agenda);
     importer = ScheduleExcelImportService(
       schedule: schedule,

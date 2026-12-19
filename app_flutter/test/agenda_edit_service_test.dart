@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -27,8 +29,8 @@ void main() {
     db = sqlite3.openInMemory();
     const MigrationRunner()
         .run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
-    repo = AgendaRepository(db);
-    edits = AgendaEditService(repo);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    edits = AgendaEditService(repo, salary: OfficialSalaryOperations(repo));
     UserSettingsRepository(db).ensureDefaultRow();
   });
   tearDown(() => db.dispose());
@@ -61,7 +63,7 @@ void main() {
         dayOfWeek: 1,
         startTime: '09:00',
         endTime: '10:00');
-    final dashboard = HomeDashboardService(repo,
+    final dashboard = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo),
         clock: FixedAppClock(DateTime(2026, 8, 10, 8)));
     final block =
         dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks).single;
@@ -93,7 +95,7 @@ void main() {
   test(
       'mixed paste keeps relative dates and times, creates pending tasks, undo and redo',
       () {
-    final service = TutoringService(repo);
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
     final student = service.upsertStudent(
         name: '学生',
         subject: '数学',

@@ -1,3 +1,4 @@
+import '../ports/salary_operations.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/core/result/app_exception.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
@@ -10,15 +11,16 @@ import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/grade_salary.dart';
 import 'package:teacher_time_manager/domain/services/occurrence_helpers.dart';
 import 'package:teacher_time_manager/domain/services/session_agenda_display.dart';
-import 'package:teacher_time_manager/domain/services/session_salary_sync.dart';
+
 import 'package:teacher_time_manager/domain/services/student_hour_bonus.dart';
 import 'package:teacher_time_manager/domain/services/trial_helpers.dart';
 import 'package:teacher_time_manager/domain/services/week_agenda_layout.dart';
 
 class TutoringCommands {
-  TutoringCommands(this.repo, {this.clock = const SystemAppClock()});
+  TutoringCommands(this.repo, {required this.salary, this.clock = const SystemAppClock()});
 
   final AgendaRepository repo;
+  final SalaryOperations salary;
   final AppClock clock;
 
   String get _nowIso => clock.now().toUtc().toIso8601String();
@@ -92,7 +94,7 @@ class TutoringCommands {
     String? sessionId,
     String? occurrenceKey,
   }) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final displayKey = buildOccurrenceKey(scheduleId, occurrenceDate);
       final preferredKey = occurrenceKey?.trim();
       final preferredTemplate = occurrenceKeyTemplateDate(preferredKey);
@@ -243,7 +245,7 @@ class TutoringCommands {
     String? sessionId,
     String? occurrenceKey,
   }) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       TutoringSession? existing;
       final preferredId = sessionId?.trim();
       if (preferredId != null && preferredId.isNotEmpty) {
@@ -294,7 +296,7 @@ class TutoringCommands {
 
   /// [noShow]：规则模式机构的试听课也可以记为鸽子课（D41），旧算法机构仍只允许正式课。
   TutoringSession markTrialCompleted(String sessionId, {bool noShow = false}) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = repo.sessionById(sessionId);
       if (session == null) {
         throw const AppException('试听课不存在');
@@ -376,7 +378,7 @@ class TutoringCommands {
   }
 
   TutoringSession cancelTrialCompleted(String sessionId) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = repo.sessionById(sessionId);
       if (session == null) {
         throw const AppException('试听课不存在');
@@ -407,7 +409,7 @@ class TutoringCommands {
     required String endIso,
     bool noShow = false,
   }) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final existing = repo.sessionById(sessionId);
       if (existing == null) {
         throw const AppException('课时记录不存在');
@@ -464,7 +466,7 @@ class TutoringCommands {
   }
 
   TutoringSession cancelOrphanCompleted(String sessionId) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final existing = repo.sessionById(sessionId);
       if (existing == null) {
         throw const AppException('课时记录不存在');
@@ -499,7 +501,7 @@ class TutoringCommands {
   /// 取消记课时若学生已删：彻底移除该课次信息（含薪资）。
   /// 这节删掉后若已没有其他已记课课程，未结算的转化奖励一并撤回。
   void purgeCompletedLessonForDeletedStudent(String sessionId) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = repo.sessionById(sessionId);
       if (session == null) {
         throw const AppException('课时记录不存在');
@@ -560,7 +562,7 @@ class TutoringCommands {
     String? sessionId,
     String? occurrenceKey,
   }) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final start = DateTime.tryParse(startIso);
       final end = DateTime.tryParse(endIso);
       if (start == null || end == null || !end.isAfter(start)) {
@@ -686,7 +688,7 @@ class TutoringCommands {
       throw const AppException('金额不能为负数');
     }
     final money = roundMoney(amount);
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = _sessionForSalaryEdit(block);
       if (session.status == TutoringSessionStatus.cancelled) {
         throw const AppException('已取消的课不能改薪资');
@@ -702,7 +704,7 @@ class TutoringCommands {
   }
 
   void clearManualLessonSalary(String sessionId) {
-    withSalaryConsistency(repo, _nowIso, () {
+    salary.runConsistent(_nowIso, () {
       if (!repo.isManualSalaryRecord(sessionId)) return;
       _assertSessionUnsettled(sessionId, '该课时薪资已结算，不能改金额');
       repo.deleteSalaryRecordForSession(sessionId);
@@ -772,7 +774,7 @@ class TutoringCommands {
     required String sessionId,
     required String trialKind,
   }) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = repo.sessionById(sessionId);
       if (session == null || session.lessonType != LessonType.trial) {
         throw const AppException('试听课不存在');
@@ -976,7 +978,7 @@ class TutoringCommands {
   }
 
   void cancelTutoringSessionRecord(String sessionId) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = repo.sessionById(sessionId);
       if (session == null ||
           session.status == TutoringSessionStatus.cancelled) {
@@ -1007,7 +1009,7 @@ class TutoringCommands {
   }
 
   void deleteTrialSession(String sessionId) {
-    return withSalaryConsistency(repo, _nowIso, () {
+    return salary.runConsistent(_nowIso, () {
       final session = repo.sessionById(sessionId);
       if (session == null) {
         throw const AppException('试听课不存在');
@@ -1133,8 +1135,7 @@ class TutoringCommands {
   }
 
   void _syncSalary(TutoringSession session, TutoringClass tutoringClass) {
-    syncSessionSalaryRecord(
-      repo: repo,
+    salary.syncSession(
       session: session,
       tutoringClass: tutoringClass,
       nowIso: _nowIso,

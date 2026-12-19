@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -40,8 +42,8 @@ void main() {
         .readAsStringSync();
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
-    repo = AgendaRepository(db);
-    students = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 3, 10)));
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    students = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime.utc(2026, 3, 10)));
     tasks = CustomTaskService(repo, clock: FixedAppClock(DateTime(2026, 3, 10, 9)));
     rulesFrameworkProbe = null;
   });
@@ -325,7 +327,7 @@ void main() {
       isTrue,
     );
 
-    final month = HomeDashboardService(repo, clock: FixedAppClock(DateTime(2026, 3, 10))).loadMonth(yearMonth: '2026-03');
+    final month = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime(2026, 3, 10))).loadMonth(yearMonth: '2026-03');
     final blocks = [for (final day in month.days) ...day.blocks];
     expect(blocks.where((block) => block.id == 'custom:${done.id}'), hasLength(1));
     expect(blockSalaryLabel(blocks.firstWhere((block) => block.id == 'custom:${done.id}')), '¥100.00');

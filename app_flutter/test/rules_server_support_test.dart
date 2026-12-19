@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -27,8 +29,8 @@ void main() {
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
     temp = Directory.systemTemp.createTempSync('ttm-rules-support-');
-    repo = AgendaRepository(db);
-    tutoring = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 11, 20, 4)));
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    tutoring = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime.utc(2026, 11, 20, 4)));
   });
   tearDown(() {
     rulesFrameworkProbe = null;

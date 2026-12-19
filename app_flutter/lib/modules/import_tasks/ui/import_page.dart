@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'dart:convert';
 
@@ -55,7 +56,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
-    final agenda = AgendaRepository(widget.database);
+    final agenda = AgendaRepository(widget.database, salaryWritePolicy: OfficialSalaryWritePolicy(widget.database));
     _scheduleImport = ScheduleExcelImportService(
       schedule: SchoolScheduleService(agenda, clock: widget.clock),
       settings: UserSettingsRepository(widget.database),

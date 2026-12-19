@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 // Regression coverage for the six defects found in the 2026-10-12 review.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -27,7 +29,7 @@ void main() {
     db = sqlite3.openInMemory();
     const MigrationRunner()
         .run(db, await FilesystemMigrationSource(findRepoRoot()!).loadAll());
-    repo = AgendaRepository(db);
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
     final settings = UserSettingsRepository(db)..ensureDefaultRow();
     settings.upsertSemester(
         name: 'audit',
@@ -36,9 +38,9 @@ void main() {
         week1StartDate: '2026-08-10',
         totalTeachingWeeks: 20,
         isActive: true);
-    service = TutoringService(repo);
-    commands = TutoringCommands(repo);
-    dashboard = HomeDashboardService(repo);
+    service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
+    commands = TutoringCommands(repo, salary: OfficialSalaryOperations(repo));
+    dashboard = HomeDashboardService(repo, salary: OfficialSalaryOperations(repo));
   });
   tearDown(() => db.dispose());
   TutoringClass student() => service.upsertStudent(
@@ -82,7 +84,7 @@ void main() {
         endTime: '10:00');
     final original =
         dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks).single;
-    AgendaEditService(repo).moveSchool(original, DateTime(2026, 8, 11, 14));
+    AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).moveSchool(original, DateTime(2026, 8, 11, 14));
     final occupied = collectOccupiedOnDate(
         date: DateTime(2026, 8, 11),
         students: [],
@@ -90,8 +92,8 @@ void main() {
         schoolEntries: schools.loadActiveEntries(),
         customTasks: [],
         semester: schools.activeSemester,
-        schoolOverrides: AgendaEditService(repo).activeSchoolBlocks(),
-        hiddenSchoolKeys: AgendaEditService(repo).hiddenSchoolKeys());
+        schoolOverrides: AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).activeSchoolBlocks(),
+        hiddenSchoolKeys: AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).hiddenSchoolKeys());
     expect(occupied, hasLength(1));
     expect(occupied.single.start, '14:00');
     final klass = student();
@@ -116,10 +118,10 @@ void main() {
         endTime: '10:00');
     final original =
         dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks).single;
-    AgendaEditService(repo).moveSchool(original, DateTime(2026, 8, 11, 14));
+    AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).moveSchool(original, DateTime(2026, 8, 11, 14));
     schools.deleteCourse(course.id, cascade: true);
     expect(repo.listCourses(), isEmpty);
-    expect(AgendaEditService(repo).schoolOverrides(), isEmpty);
+    expect(AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).schoolOverrides(), isEmpty);
     expect(dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks),
         isEmpty);
   });
@@ -162,7 +164,7 @@ void main() {
         recurrence: TutoringRecurrence.once);
     final original =
         dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks).single;
-    final change = AgendaEditService(repo)
+    final change = AgendaEditService(repo, salary: OfficialSalaryOperations(repo))
         .changeTaskTime(original, iso(11, 14), iso(11, 15));
     final session = repo.listSessions().single;
     service.recordSession(
@@ -188,11 +190,11 @@ void main() {
         dayOfWeek: 1,
         startTime: '09:00',
         endTime: '10:00');
-    AgendaEditService(repo).moveSchool(
+    AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).moveSchool(
         dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks).single,
         DateTime(2026, 8, 11, 14));
     repo.setEntryCancelled(id: entry.id, isCancelled: true, nowIso: iso(10, 8));
-    expect(AgendaEditService(repo).schoolOverrides(), isEmpty);
+    expect(AgendaEditService(repo, salary: OfficialSalaryOperations(repo)).schoolOverrides(), isEmpty);
     expect(dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks),
         isEmpty);
   });
@@ -235,7 +237,7 @@ void main() {
           .days
           .expand((d) => d.blocks)
           .single;
-      final change = AgendaEditService(repo)
+      final change = AgendaEditService(repo, salary: OfficialSalaryOperations(repo))
           .changeTaskTime(original, iso(18, 14), iso(18, 15));
       expect(dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks),
           isEmpty);
@@ -265,7 +267,7 @@ void main() {
         recurrence: TutoringRecurrence.once);
     final original =
         dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks).single;
-    final change = AgendaEditService(repo)
+    final change = AgendaEditService(repo, salary: OfficialSalaryOperations(repo))
         .changeTaskTime(original, iso(11, 14), iso(11, 15));
     expect(dashboard.loadWeek(teachingWeek: 1).days.expand((d) => d.blocks),
         hasLength(1));

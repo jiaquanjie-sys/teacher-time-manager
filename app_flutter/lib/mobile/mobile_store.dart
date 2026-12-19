@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -290,7 +291,7 @@ class MobileStore {
           final span = _projectionSpan(now, old);
           final sorted =
               projectMobileEvents(db, now, from: span.start, to: span.end);
-          final semester = AgendaRepository(db).activeSemester();
+          final semester = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)).activeSemester();
           final view = old.copyWith(
               events: sorted,
               revision: revision,

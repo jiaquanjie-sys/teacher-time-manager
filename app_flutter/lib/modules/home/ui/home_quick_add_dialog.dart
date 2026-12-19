@@ -28,7 +28,7 @@ import 'package:teacher_time_manager/modules/home/ui/common_tasks_panel.dart';
 import 'package:teacher_time_manager/modules/home/ui/custom_task_form_dialog.dart';
 import 'package:teacher_time_manager/modules/home/ui/quick_card_style.dart';
 import 'package:teacher_time_manager/modules/home/ui/schedule_dates_picker.dart';
-import 'package:teacher_time_manager/modules/settings/ui/license_panel.dart';
+import 'package:teacher_time_manager/app/workspace_write_gate.dart';
 import 'package:teacher_time_manager/modules/tutoring/ui/lesson_duration_field.dart';
 
 class HomeQuickAddDialog extends StatefulWidget {
@@ -129,7 +129,7 @@ class _HomeQuickAddDialogState extends State<HomeQuickAddDialog> {
   Future<void> _save() async {
     final services = AppServicesScope.maybeOf(context);
     if (services != null &&
-        !await ensureLicenseCanWrite(context: context, license: services.license)) {
+        !await ensureWorkspaceCanWrite(context: context, access: services.access, onDenied: services.onWriteDenied)) {
       return;
     }
     if (!mounted) return;

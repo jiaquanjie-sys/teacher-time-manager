@@ -1,3 +1,4 @@
+import '../../core/app_identity.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -6,7 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class RememberedLogin {
   RememberedLogin(String address, {FlutterSecureStorage? storage})
       : key =
-            'ttm.login.${sha256.convert(utf8.encode(Uri.parse(address).origin))}',
+            '${frameworkStoragePrefix}.login.${sha256.convert(utf8.encode(Uri.parse(address).origin))}',
         storage = storage ?? const FlutterSecureStorage();
   final String key;
   final FlutterSecureStorage storage;
@@ -92,3 +93,4 @@ class RememberedLogin {
     await storage.delete(key: key);
   }
 }
+

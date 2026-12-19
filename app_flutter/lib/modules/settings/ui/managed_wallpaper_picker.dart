@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/app/appearance_scope.dart';
 import 'package:teacher_time_manager/data/remote/cloud_client.dart';
 
@@ -165,3 +165,4 @@ class _ManagedWallpaperCardState extends State<ManagedWallpaperCard> {
                 ]))),
       );
 }
+

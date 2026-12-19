@@ -1,3 +1,4 @@
+import '../app_identity.dart';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -49,7 +50,7 @@ class DesktopAppPaths implements AppPaths {
 
   final HostPlatform platform;
 
-  static const folderName = 'TeacherTimeManager';
+  static const folderName = frameworkDataFolder;
   static const dbFileName = 'data.db';
 
   @override
@@ -99,3 +100,4 @@ class DesktopAppPaths implements AppPaths {
     return File(p.join(dir.path, 'lesson-feedback-curriculum.json'));
   }
 }
+

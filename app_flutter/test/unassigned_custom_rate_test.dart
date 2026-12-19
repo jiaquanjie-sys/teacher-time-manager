@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,8 +32,8 @@ void main() {
     final root = findRepoRoot()!;
     db = sqlite3.openInMemory();
     const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
-    repo = AgendaRepository(db);
-    tutoring = TutoringService(repo, clock: FixedAppClock(DateTime.utc(2026, 3, 2, 2)));
+    repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    tutoring = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: FixedAppClock(DateTime.utc(2026, 3, 2, 2)));
     rulesFrameworkProbe = null;
     legacyCompatibilityEnded = null;
   });
@@ -358,8 +360,8 @@ void main() {
     final path = '${directory.path}${Platform.pathSeparator}data.db';
     final fileDb = sqlite3.open(path);
     const MigrationRunner().run(fileDb, await FilesystemMigrationSource(root).loadAll());
-    final fileRepo = AgendaRepository(fileDb);
-    final fileTutoring = TutoringService(fileRepo, clock: FixedAppClock(DateTime.utc(2026, 3, 2)));
+    final fileRepo = AgendaRepository(fileDb, salaryWritePolicy: OfficialSalaryWritePolicy(fileDb));
+    final fileTutoring = TutoringService(fileRepo, salary: OfficialSalaryOperations(fileRepo), clock: FixedAppClock(DateTime.utc(2026, 3, 2)));
     rulesFrameworkProbe = () => true;
     final student = fileTutoring.upsertStudent(
       name: '保留时薪',

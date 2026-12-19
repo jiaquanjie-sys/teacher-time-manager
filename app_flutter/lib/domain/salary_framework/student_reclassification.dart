@@ -1,3 +1,4 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -137,7 +138,7 @@ class StudentReclassificationService {
   /// 在读学生按当前机构分组；没有机构的（旧算法下的议价学生）放在 null 下。
   Map<String?, List<ReclassStudent>> studentsByInstitution() {
     final out = <String?, List<ReclassStudent>>{};
-    for (final c in AgendaRepository(db).listClasses()) {
+    for (final c in AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)).listClasses()) {
       if (!c.isActive || isTrialPoolClass(name: c.name, subject: c.subject)) continue;
       final id = c.institutionId == null || c.institutionId!.isEmpty ? null : c.institutionId;
       out.putIfAbsent(id, () => []).add(
@@ -380,7 +381,7 @@ class StudentReclassificationService {
         rf.stampSession(id);
       }
       if (plan.legacyResync.isNotEmpty) {
-        final repo = AgendaRepository(db);
+        final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
         for (final id in plan.legacyResync) {
           final session = repo.sessionById(id);
           final klass = session == null ? null : repo.classById(session.classId);

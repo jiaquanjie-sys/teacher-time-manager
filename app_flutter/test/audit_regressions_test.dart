@@ -1,3 +1,5 @@
+import 'package:teacher_time_manager/official/salary/official_salary_operations.dart';
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 // Regression coverage for the October data-integrity audit.
 import 'dart:convert';
 import 'dart:io';
@@ -93,8 +95,8 @@ void main() {
         isTrue);
   });
   test('cancelling earlier lesson recalculates later bonus salary', () {
-    final repo = AgendaRepository(db);
-    final service = TutoringService(repo);
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
     final student = repo.upsertClass(
       name: 'Bonus',
       subject: '',
@@ -138,7 +140,7 @@ void main() {
   test('conflicting replacement rows preserve original', () {
     db.execute(
         "INSERT INTO semesters (id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES ('s','S','2026-08-31','2027-01-01',18,'2026-08-31',1)");
-    final school = SchoolScheduleService(AgendaRepository(db));
+    final school = SchoolScheduleService(AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db)));
     final course = school.upsertCourse(name: 'Original');
     school.upsertScheduleEntry(
         teachingWeek: 1,
@@ -167,8 +169,8 @@ void main() {
     expect(school.getScheduleForWeek(1), hasLength(1));
   });
   test('failed AI batch rolls back all students and schedules', () async {
-    final repo = AgendaRepository(db);
-    final service = TutoringService(repo);
+    final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+    final service = TutoringService(repo, salary: OfficialSalaryOperations(repo));
     ResolvedScheduleDraft draft(String name) => ResolvedScheduleDraft(
         item: AiScheduleItem(
             studentName: name,

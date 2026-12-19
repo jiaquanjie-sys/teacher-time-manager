@@ -1,7 +1,8 @@
+import 'package:teacher_time_manager/official/salary/official_salary_write_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:sqlite3/sqlite3.dart' hide Row;
 
-import 'package:teacher_time_manager/app/cloud_gate.dart';
+import 'package:teacher_time_manager/official/cloud_workspace.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
 import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
@@ -51,7 +52,7 @@ class _StatsPageState extends State<StatsPage> {
   @override
   void initState() {
     super.initState();
-    _agenda = AgendaRepository(widget.database);
+    _agenda = AgendaRepository(widget.database, salaryWritePolicy: OfficialSalaryWritePolicy(widget.database));
     _settings = UserSettingsRepository(widget.database);
     _reports = StatsReportService(
       agenda: _agenda,
@@ -247,3 +248,4 @@ class _StudyFitnessSlot extends StatelessWidget {
     );
   }
 }
+

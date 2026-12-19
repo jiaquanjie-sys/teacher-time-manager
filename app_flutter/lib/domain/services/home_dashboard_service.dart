@@ -1,3 +1,4 @@
+import '../ports/salary_operations.dart';
 import 'package:teacher_time_manager/domain/services/conversion_reward_service.dart';
 import 'package:teacher_time_manager/domain/services/pending_rules_salary.dart';
 import 'package:teacher_time_manager/core/clock/app_clock.dart';
@@ -16,9 +17,10 @@ import 'package:teacher_time_manager/domain/services/home_refresh_snapshot.dart'
 import 'package:teacher_time_manager/domain/models/user_preferences.dart';
 
 class HomeDashboardService {
-  HomeDashboardService(this.repo, {this.clock = const SystemAppClock()});
+  HomeDashboardService(this.repo, {required this.salary, this.clock = const SystemAppClock()});
 
   final AgendaRepository repo;
+  final SalaryOperations salary;
 
   List<TrialLessonDetail> _trialLessonDetails() {
     final exists = repo.db.select(
@@ -113,7 +115,7 @@ class HomeDashboardService {
     applyPendingRulesSalary(
         RulesFramework(repo.db), result.days.map((d) => d.blocks),
         compute: computeSalary);
-    AgendaEditService(repo, clock: clock).applySchoolOverrides(result.days);
+    AgendaEditService(repo, salary: salary, clock: clock).applySchoolOverrides(result.days);
     return result;
   }
 
@@ -157,7 +159,7 @@ class HomeDashboardService {
     applyPendingRulesSalary(
         RulesFramework(repo.db), result.days.map((d) => d.blocks),
         compute: computeSalary);
-    final edit = AgendaEditService(repo, clock: clock);
+    final edit = AgendaEditService(repo, salary: salary, clock: clock);
     for (final row in edit.activeSchoolOverrides()) {
       final block = edit.schoolBlock(row);
       final date = toLocalDateString(DateTime.parse(block.start));
@@ -184,11 +186,11 @@ class HomeDashboardService {
         semester: semester,
         schoolEntriesByWeek: byWeek,
         schoolOverrides: [
-          for (final row in AgendaEditService(repo).activeSchoolOverrides())
-            AgendaEditService(repo).schoolBlock(row)
+          for (final row in AgendaEditService(repo, salary: salary).activeSchoolOverrides())
+            AgendaEditService(repo, salary: salary).schoolBlock(row)
         ],
         hiddenSchoolKeys: {
-          for (final row in AgendaEditService(repo).activeSchoolOverrides())
+          for (final row in AgendaEditService(repo, salary: salary).activeSchoolOverrides())
             if (row['source_key'] != null) row['source_key'] as String
         },
         tutoringBlocks:
