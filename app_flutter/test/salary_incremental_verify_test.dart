@@ -24,7 +24,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => applyWorkaroundToOpenSqlite3OnOldAndroidVersions());
 
-  test('fixed-price record matches full recompute and skips unrelated history', () async {
+  test('fixed-price record matches full recompute and skips unrelated history',
+      () async {
     final env = await _openFixedEnv(sessionCount: 400, fileDb: true);
     addTearDown(env.dispose);
     ClientPayroll.bind(env.db);
@@ -72,7 +73,8 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 4)));
 
-  test('cumulative record matches full recompute for the affected student', () async {
+  test('cumulative record matches full recompute for the affected student',
+      () async {
     final env = await _openCumulativeEnv();
     addTearDown(env.dispose);
     ClientPayroll.bind(env.db);
@@ -96,6 +98,26 @@ void main() {
     expect(coord.lastReadSessions, lessThan(env.sessionCount));
   });
 
+  test('incremental merge keeps conversion rewards idempotent', () async {
+    final env = await _openCumulativeEnv();
+    addTearDown(env.dispose);
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    env.complete(env.pendingA);
+    await coord.ensureBaseline(env.db);
+    final before = coord.published!.redemptions.length;
+    await coord.ensureBaseline(env.db);
+    expect(coord.published!.redemptions.length, before);
+    final rules = RulesFramework(env.db);
+    final full = computeSalaryState(
+      rules.loadState(),
+      packageText: rules.packageText,
+      asOf: rules.today,
+    );
+    expect(coord.published!.redemptions.length, full.redemptions.length);
+  });
+
   test('duplicate apply after the same record stays idempotent', () async {
     final env = await _openFixedEnv(sessionCount: 40, fileDb: false);
     addTearDown(env.dispose);
@@ -112,7 +134,9 @@ void main() {
     expect(env.count('salary_ledger_entries'), rows);
   });
 
-  test('isolated 20000-session file db records one lesson without full history reload', () async {
+  test(
+      'isolated 20000-session file db records one lesson without full history reload',
+      () async {
     final env = await _openFixedEnv(
       sessionCount: 21000,
       fileDb: true,
@@ -207,7 +231,8 @@ class _FixedEnv {
   }
 
   void complete(TutoringSession session) {
-    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock).recordOrphanCompleted(
+    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock)
+        .recordOrphanCompleted(
       sessionId: session.id,
       classId: session.classId,
       startIso: session.scheduledAt,
@@ -239,7 +264,8 @@ Future<_FixedEnv> _openFixedEnv({
   } else {
     db = sqlite3.openInMemory();
   }
-  const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
+  const MigrationRunner()
+      .run(db, await FilesystemMigrationSource(root).loadAll());
   rulesFrameworkProbe = () => true;
   db.execute('''
     CREATE TABLE IF NOT EXISTS sync_meta(
@@ -250,13 +276,16 @@ Future<_FixedEnv> _openFixedEnv({
       payroll_primary INTEGER NOT NULL DEFAULT 1
     )
   ''');
-  db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
+  db.execute(
+      'INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
-  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
+  final repo =
+      AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo,
+      salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
-      (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
-          as String;
+      (localSalaryEngine({'op': 'canonical', 'package': text})['result']
+          as Map)['contentHash'] as String;
   const pkg = 'official.grade-hourly';
   const t = '2026-11-01T00:00:00.000Z';
   db.execute(
@@ -366,7 +395,8 @@ Future<_FixedEnv> _openCumulativeEnv() async {
     'cumulative.ttmrule',
   )).readAsStringSync();
   final db = sqlite3.openInMemory();
-  const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
+  const MigrationRunner()
+      .run(db, await FilesystemMigrationSource(root).loadAll());
   rulesFrameworkProbe = () => true;
   db.execute('''
     CREATE TABLE IF NOT EXISTS sync_meta(
@@ -377,13 +407,16 @@ Future<_FixedEnv> _openCumulativeEnv() async {
       payroll_primary INTEGER NOT NULL DEFAULT 1
     )
   ''');
-  db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
+  db.execute(
+      'INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
-  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
+  final repo =
+      AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo,
+      salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
-      (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
-          as String;
+      (localSalaryEngine({'op': 'canonical', 'package': text})['result']
+          as Map)['contentHash'] as String;
   const pkg = 'fixture.ledger.cumulative';
   const t = '2026-11-01T00:00:00.000Z';
   db.execute(

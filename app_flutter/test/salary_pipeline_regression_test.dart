@@ -14,6 +14,7 @@ import 'package:teacher_time_manager/data/repositories/agenda_repository.dart';
 import 'package:teacher_time_manager/domain/models/agenda.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/payroll_scope.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_institutions.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
@@ -42,7 +43,8 @@ void main() {
 
   setUpAll(() async => applyWorkaroundToOpenSqlite3OnOldAndroidVersions());
 
-  test('a later input with a smaller stamp is newer than a larger stamp', () async {
+  test('a later input with a smaller stamp is newer than a larger stamp',
+      () async {
     final gate = Completer<void>();
     var applies = 0;
     final coord = SalaryComputeCoordinator(
@@ -76,7 +78,8 @@ void main() {
     expect(coord.published?.resultHash, 'h50');
   });
 
-  test('cancelling a page waiter does not cancel the shared ledger write', () async {
+  test('cancelling a page waiter does not cancel the shared ledger write',
+      () async {
     final gate = Completer<void>();
     var applies = 0;
     final coord = SalaryComputeCoordinator(
@@ -124,7 +127,8 @@ void main() {
     addTearDown(env.dispose);
     final pending = env.seedPendingLesson();
     final before = env.count('salary_ledger_entries');
-    final week = env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
+    final week =
+        env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
     final blocks = week.days.map((day) => day.blocks);
     final overlays = pendingSalaryOverlays(env.db, blocks);
     await SalaryComputeCoordinator.of(env.db).pendingAmounts(
@@ -133,10 +137,13 @@ void main() {
       'week:${week.weekStart}',
     );
     expect(env.count('salary_ledger_entries'), before);
-    expect(RulesFramework(env.db).sessionSalaries().containsKey(pending.id), isFalse);
+    expect(RulesFramework(env.db).sessionSalaries().containsKey(pending.id),
+        isFalse);
   });
 
-  test('cache-miss estimate reuses the actual baseline instead of recomputing it', () async {
+  test(
+      'cache-miss estimate reuses the actual baseline instead of recomputing it',
+      () async {
     final env = await _openRulesEnv();
     addTearDown(env.dispose);
     env.seedPendingLesson();
@@ -146,7 +153,8 @@ void main() {
     await coord.ensureBaseline(env.db);
     final afterLedger = coord.engineCalls;
     expect(afterLedger, 1);
-    final week = env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
+    final week =
+        env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
     final overlays = pendingSalaryOverlays(
       env.db,
       week.days.map((day) => day.blocks),
@@ -159,7 +167,8 @@ void main() {
     expect(coord.engineCalls, afterLedger + 1);
   });
 
-  test('an estimate superseded by a newer input continues with the latest task', () async {
+  test('an estimate superseded by a newer input continues with the latest task',
+      () async {
     final db = _stampDb();
     addTearDown(db.dispose);
     final started = Completer<void>();
@@ -175,9 +184,12 @@ void main() {
         return _projectedFromPending(request);
       },
     );
-    final pending = coord.pendingAmounts(db, [
-      {'id': 'lesson', 'fen': 18000},
-    ], 'week:current');
+    final pending = coord.pendingAmounts(
+        db,
+        [
+          {'id': 'lesson', 'fen': 18000},
+        ],
+        'week:current');
     await started.future;
     db.execute(
       "UPDATE tutoring_sessions SET status = 'completed', duration_minutes = 90, updated_at = 't1' WHERE id = 'row'",
@@ -187,7 +199,8 @@ void main() {
     expect(estimates, 2);
   });
 
-  test('a failed estimate keeps the last successful amounts and can retry', () async {
+  test('a failed estimate keeps the last successful amounts and can retry',
+      () async {
     final db = _stampDb();
     addTearDown(db.dispose);
     var fail = false;
@@ -216,7 +229,8 @@ void main() {
     expect(stale.amounts, {'lesson': 18000});
     fail = false;
     expect(await coord.retryEstimate(db, 'week:current'), {'lesson': 18000});
-    expect(coord.estimateSnapshot('week:current').status, SalaryEstimateStatus.latest);
+    expect(coord.estimateSnapshot('week:current').status,
+        SalaryEstimateStatus.latest);
   });
 
   test('never computed, zero income and missing rules stay distinct', () async {
@@ -330,8 +344,10 @@ void main() {
       scheduledAt: '2026-11-27T04:00:00.000Z',
       name: '下周学生',
     );
-    final week = env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
-    final month = env.home.loadMonth(yearMonth: '2026-11', computeSalary: false);
+    final week =
+        env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
+    final month =
+        env.home.loadMonth(yearMonth: '2026-11', computeSalary: false);
     final weekOverlays = pendingSalaryOverlays(
       env.db,
       week.days.map((day) => day.blocks),
@@ -359,7 +375,9 @@ void main() {
     );
   });
 
-  test('recording a lesson does not wait for salary and keeps the completed status', () async {
+  test(
+      'recording a lesson does not wait for salary and keeps the completed status',
+      () async {
     final env = await _openRulesEnv();
     addTearDown(env.dispose);
     final pending = env.seedPendingLesson();
@@ -394,7 +412,9 @@ void main() {
     expect(env.sessionStatus(pending.id), 'completed');
   });
 
-  test('salary failure after a recorded lesson leaves the lesson completed and recoverable', () async {
+  test(
+      'salary failure after a recorded lesson leaves the lesson completed and recoverable',
+      () async {
     final env = await _openRulesEnv();
     addTearDown(env.dispose);
     final pending = env.seedPendingLesson();
@@ -467,7 +487,8 @@ void main() {
     final worker = runSalaryCompute(payload);
     expect(worker['ok'], isTrue);
     expect(worker['hash'], direct.resultHash);
-    final baseline = SalaryState(Map<String, Object?>.from(worker['baseline'] as Map));
+    final baseline =
+        SalaryState(Map<String, Object?>.from(worker['baseline'] as Map));
     expect(
       [for (final row in baseline.sessions) row['sessionId']],
       [for (final row in direct.sessions) row['sessionId']],
@@ -478,7 +499,10 @@ void main() {
     );
     final overlays = pendingSalaryOverlays(
       env.db,
-      env.home.loadWeek(anchor: env.clock.now(), computeSalary: false).days.map((d) => d.blocks),
+      env.home
+          .loadWeek(anchor: env.clock.now(), computeSalary: false)
+          .days
+          .map((d) => d.blocks),
     );
     final reused = runSalaryCompute({
       ...payload,
@@ -521,7 +545,8 @@ void main() {
     );
     final first = coord.ensureBaseline(db);
     await started.future;
-    db.execute("UPDATE tutoring_sessions SET status = 'completed', updated_at = 't1' WHERE id = 'row'");
+    db.execute(
+        "UPDATE tutoring_sessions SET status = 'completed', updated_at = 't1' WHERE id = 'row'");
     final secondStamp = salarySourceStamp(db);
     final second = coord.ensureBaseline(db);
     db.execute(
@@ -536,10 +561,116 @@ void main() {
     expect(versions.last, thirdStamp);
     expect(versions, isNot(contains(secondStamp)));
   });
+
+  test('repeating the same conversion compute keeps four rewards once',
+      () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    env.seedRedeemedRewards(4);
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    final first = coord.published!;
+    expect(first.redemptions.length, 4);
+    final firstFen = [
+      for (final row in first.redemptions) row['totalFen'],
+    ].fold<int>(0, (sum, fen) => sum + (fen as int));
+    expect(firstFen, greaterThan(0));
+
+    await coord.ensureBaseline(env.db);
+    expect(coord.published!.redemptions.length, 4);
+    expect(
+      [
+        for (final row in coord.published!.redemptions) row['totalFen'],
+      ].fold<int>(0, (sum, fen) => sum + (fen as int)),
+      firstFen,
+    );
+
+    final payload = captureSalaryPayload(env.db);
+    final merged = runSalaryCompute({
+      ...payload,
+      'mergeBaseline': first.raw,
+      'impact': {
+        'sessionIds': [
+          for (final row in first.sessions) row['sessionId'],
+        ],
+        'studentIds': const <String>[],
+        'institutionIds': const ['inst-r'],
+        'periodMonths': const ['2026-11'],
+        'needsPeriod': true,
+        'needsHistory': true,
+        'needsGroup': false,
+        'needsConversion': true,
+        'independentSessions': false,
+        'fullRebuild': false,
+      },
+    });
+    expect(merged['ok'], isTrue);
+    final mergedState = SalaryState(
+      Map<String, Object?>.from(merged['baseline'] as Map),
+    );
+    expect(mergedState.redemptions.length, 4);
+    expect(
+      {for (final row in mergedState.redemptions) row['sourceId']}.length,
+      4,
+    );
+  });
+
+  test(
+      'cancelled conversion removes the old reward instead of keeping it by id',
+      () async {
+    final env = await _openRulesEnv();
+    addTearDown(env.dispose);
+    final trials = env.seedRedeemedRewards(2);
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    expect(coord.published!.redemptions.length, 2);
+
+    env.service.cancelTrialConversion(trials.first);
+    await coord.ensureBaseline(env.db);
+    expect(coord.published!.redemptions.length, 1);
+    final rules = RulesFramework(env.db);
+    final full = computeSalaryState(
+      rules.loadState(),
+      packageText: rules.packageText,
+      asOf: rules.today,
+    );
+    expect(coord.published!.redemptions.length, full.redemptions.length);
+    expect(
+      {for (final row in coord.published!.redemptions) row['sourceId']},
+      {for (final row in full.redemptions) row['sourceId']},
+    );
+  });
+
+  test('scope merge does not count the same reward source twice', () {
+    final reward = {
+      'id': 'signup_reward:trial-1@lesson:s1',
+      'sourceId': 'signup_reward:trial-1',
+      'sessionId': 's1',
+      'institutionId': 'inst-r',
+      'totalFen': 18000,
+    };
+    final part = SalaryState({
+      'sessions': <Map<String, Object?>>[],
+      'periods': <Map<String, Object?>>[],
+      'redemptions': [reward],
+      'obligations': <Map<String, Object?>>[],
+      'obligationEvents': <Map<String, Object?>>[],
+      'blocked': <Map<String, Object?>>[],
+      'problems': <Map<String, Object?>>[],
+      'frozen': <String>[],
+      'resultHash': 'h1',
+    });
+    final merged = mergeSalaryStates([part, part]);
+    expect(merged.redemptions.length, 1);
+    expect(merged.redemptions.single['totalFen'], 18000);
+  });
 }
 
 class _RulesEnv {
-  _RulesEnv(this.db, this.repo, this.service, this.home, this.clock, this.package);
+  _RulesEnv(
+      this.db, this.repo, this.service, this.home, this.clock, this.package);
 
   final Database db;
   final AgendaRepository repo;
@@ -553,9 +684,9 @@ class _RulesEnv {
   int count(String table) =>
       db.select('SELECT COUNT(*) AS n FROM $table').single['n'] as int;
 
-  String sessionStatus(String id) =>
-      db.select('SELECT status FROM tutoring_sessions WHERE id = ?', [id]).single['status']
-          as String;
+  String sessionStatus(String id) => db.select(
+      'SELECT status FROM tutoring_sessions WHERE id = ?',
+      [id]).single['status'] as String;
 
   TutoringSession seedPendingLesson({
     String scheduledAt = '2026-11-20T04:00:00.000Z',
@@ -577,12 +708,48 @@ class _RulesEnv {
     );
   }
 
+  List<String> seedRedeemedRewards(int count) {
+    final commands = TutoringCommands(
+      repo,
+      salary: OfficialSalaryOperations(repo),
+      clock: clock,
+    );
+    final trials = <String>[];
+    for (var i = 0; i < count; i++) {
+      final trial = service.recordTrialSession(
+        studentName: '转化$i',
+        gradeLevel: 'senior_1',
+        scheduledAt: '2026-11-0${i + 3}T02:00:00.000Z',
+        institutionId: 'inst-r',
+      );
+      commands.markTrialCompleted(trial.id);
+      final converted = service.convertTrialToStudent(
+        trialSessionId: trial.id,
+        studentName: '转化$i',
+        gradeLevel: 'senior_1',
+        institutionId: 'inst-r',
+      );
+      final lesson = repo.upsertSession(
+        classId: converted.id,
+        scheduledAt: '2026-11-2${i + 5}T04:00:00.000Z',
+        status: TutoringSessionStatus.scheduled,
+        durationMinutes: 60,
+        lessonType: LessonType.regular,
+        nowIso: clock.now().toIso8601String(),
+      );
+      completeLesson(lesson);
+      trials.add(trial.id);
+    }
+    return trials;
+  }
+
   void completeLesson([TutoringSession? session]) {
     final target = session ??
         repo.listSessions().firstWhere(
               (item) => item.status == TutoringSessionStatus.scheduled,
             );
-    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock).recordOrphanCompleted(
+    TutoringCommands(repo, salary: OfficialSalaryOperations(repo), clock: clock)
+        .recordOrphanCompleted(
       sessionId: target.id,
       classId: target.classId,
       startIso: target.scheduledAt,
@@ -594,7 +761,10 @@ class _RulesEnv {
   }
 }
 
-Future<_RulesEnv> _openRulesEnv() async {
+Future<_RulesEnv> _openRulesEnv() =>
+    _openRulesEnvWithPackage('cumulative.ttmrule', 'fixture.ledger.cumulative');
+
+Future<_RulesEnv> _openRulesEnvWithPackage(String fileName, String pkg) async {
   final root = findRepoRoot()!;
   final package = File(p.join(
     root.path,
@@ -602,10 +772,11 @@ Future<_RulesEnv> _openRulesEnv() async {
     'test',
     'fixtures',
     'salary-ledger',
-    'cumulative.ttmrule',
+    fileName,
   )).readAsStringSync();
   final db = sqlite3.openInMemory();
-  const MigrationRunner().run(db, await FilesystemMigrationSource(root).loadAll());
+  const MigrationRunner()
+      .run(db, await FilesystemMigrationSource(root).loadAll());
   rulesFrameworkProbe = () => true;
   db.execute('''
     CREATE TABLE IF NOT EXISTS sync_meta(
@@ -616,14 +787,16 @@ Future<_RulesEnv> _openRulesEnv() async {
       payroll_primary INTEGER NOT NULL DEFAULT 1
     )
   ''');
-  db.execute('INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
+  db.execute(
+      'INSERT OR IGNORE INTO sync_meta(id, payroll_primary) VALUES(1, 1)');
   final clock = FixedAppClock(DateTime.utc(2026, 11, 20, 4));
-  final repo = AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
-  final service = TutoringService(repo, salary: OfficialSalaryOperations(repo), clock: clock);
+  final repo =
+      AgendaRepository(db, salaryWritePolicy: OfficialSalaryWritePolicy(db));
+  final service = TutoringService(repo,
+      salary: OfficialSalaryOperations(repo), clock: clock);
   String hashOf(String text) =>
-      (localSalaryEngine({'op': 'canonical', 'package': text})['result'] as Map)['contentHash']
-          as String;
-  const pkg = 'fixture.ledger.cumulative';
+      (localSalaryEngine({'op': 'canonical', 'package': text})['result']
+          as Map)['contentHash'] as String;
   const t = '2026-11-01T00:00:00.000Z';
   db.execute(
     "INSERT INTO user_rule_packages VALUES(?, '1.0.0', ?, 'authored', NULL, ?, 0, ?, ?)",
@@ -650,7 +823,8 @@ Future<_RulesEnv> _openRulesEnv() async {
     db,
     repo,
     service,
-    HomeDashboardService(repo, salary: OfficialSalaryOperations(repo), clock: clock),
+    HomeDashboardService(repo,
+        salary: OfficialSalaryOperations(repo), clock: clock),
     clock,
     package,
   );

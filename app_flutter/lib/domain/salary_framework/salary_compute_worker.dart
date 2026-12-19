@@ -110,10 +110,12 @@ Map<String, Object?> _runSingle(Map<String, Object?> message) {
   }
   final asOf = message['asOf'] as String?;
   final pending = message['pending'];
-  final reused = message['baseline'] is Map && pending is List && pending.isNotEmpty;
+  final reused =
+      message['baseline'] is Map && pending is List && pending.isNotEmpty;
   var engineCalls = 0;
   late SalaryState baseline;
-  if (message['baseline'] is Map && (reused || message['skipBaseline'] == true)) {
+  if (message['baseline'] is Map &&
+      (reused || message['skipBaseline'] == true)) {
     baseline = SalaryState(_copyMap(message['baseline'] as Map));
   } else {
     engineCalls++;
@@ -183,7 +185,8 @@ SalaryState _mergeIncremental(
     final id = row['sessionId'];
     if (id is String && sessionIds.contains(id)) return true;
     if (independent) {
-      return computed.sessions.any((item) => item['sessionId'] == row['sessionId']);
+      return computed.sessions
+          .any((item) => item['sessionId'] == row['sessionId']);
     }
     final studentId = row['studentId'];
     if (needsHistory && studentId is String && studentIds.contains(studentId)) {
@@ -196,7 +199,8 @@ SalaryState _mergeIncremental(
       return institutionIds.contains(row['institutionId']) &&
           months.any(date.startsWith);
     }
-    return computed.sessions.any((item) => item['sessionId'] == row['sessionId']);
+    return computed.sessions
+        .any((item) => item['sessionId'] == row['sessionId']);
   }
 
   final sessions = [
@@ -213,15 +217,35 @@ SalaryState _mergeIncremental(
   final periods = [
     for (final row in baseline.periods)
       if (!computed.periods.any((item) =>
-          item['scopeId'] == row['scopeId'] && item['periodKey'] == row['periodKey']))
+          item['scopeId'] == row['scopeId'] &&
+          item['periodKey'] == row['periodKey']))
         row,
     ...computed.periods,
   ];
+  bool redemptionTouched(Map<String, Object?> row) {
+    final sourceId = row['sourceId'] ?? row['id'];
+    if (sourceId != null &&
+        computed.redemptions.any(
+          (item) => (item['sourceId'] ?? item['id']) == sourceId,
+        )) {
+      return true;
+    }
+    final institutionId = row['institutionId'] ?? row['institution_id'];
+    if (institutionId is String && institutionIds.contains(institutionId)) {
+      if (impact['needsConversion'] == true || studentIds.isEmpty) return true;
+      final studentId = row['studentId'] ?? row['student_id'];
+      return studentId is String && studentIds.contains(studentId);
+    }
+    final sessionId = row['sessionId'];
+    return sessionId is String && sessionIds.contains(sessionId);
+  }
+
   return SalaryState({
     'sessions': uniqueSessions,
     'periods': periods,
     'redemptions': [
-      ...baseline.redemptions,
+      for (final row in baseline.redemptions)
+        if (!redemptionTouched(row)) row,
       ...computed.redemptions,
     ],
     'obligations': [
@@ -232,11 +256,13 @@ SalaryState _mergeIncremental(
     'obligationEvents': [
       ...baseline.obligationEvents,
       for (final row in computed.obligationEvents)
-        if (!baseline.obligationEvents.any((old) => old['id'] == row['id'])) row,
+        if (!baseline.obligationEvents.any((old) => old['id'] == row['id']))
+          row,
     ],
     'blocked': [
       for (final row in baseline.blocked)
-        if (!computed.blocked.any((item) => item['sessionId'] == row['sessionId']) &&
+        if (!computed.blocked
+                .any((item) => item['sessionId'] == row['sessionId']) &&
             !sessionIds.contains(row['sessionId']))
           row,
       ...computed.blocked,
@@ -269,18 +295,35 @@ Map<String, Object?> _mergeRaw(List<Map<String, Object?>> parts) {
     if (frozenPart is List) frozen.addAll(frozenPart);
   }
   return {
-    'sessions': sessions,
-    'periods': periods,
-    'redemptions': redemptions,
-    'obligations': obligations,
-    'obligationEvents': obligationEvents,
-    'blocked': blocked,
+    'sessions': _uniqueBy(sessions, (row) => row['sessionId']),
+    'periods': _uniqueBy(
+      periods,
+      (row) => '${row['scopeId']}|${row['periodKey']}',
+    ),
+    'redemptions': _uniqueBy(
+      redemptions,
+      (row) => row['sourceId'] ?? row['id'],
+    ),
+    'obligations': _uniqueBy(obligations, (row) => row['id']),
+    'obligationEvents': _uniqueBy(obligationEvents, (row) => row['id']),
+    'blocked': _uniqueBy(blocked, (row) => row['sessionId']),
     'problems': problems,
     'frozen': frozen,
     'resultHash': [
       for (final part in parts) part['resultHash'],
     ].join('|'),
   };
+}
+
+List<Map<String, Object?>> _uniqueBy(
+  List<Map<String, Object?>> rows,
+  Object? Function(Map<String, Object?> row) keyOf,
+) {
+  final seen = <Object?>{};
+  return [
+    for (final row in rows.reversed)
+      if (seen.add(keyOf(row))) row,
+  ].reversed.toList();
 }
 
 List<Map<String, Object?>> _maps(Object? raw) => [
@@ -290,7 +333,8 @@ List<Map<String, Object?>> _maps(Object? raw) => [
     ];
 
 Map<String, Object?> _copyMap(Map raw) => {
-      for (final entry in raw.entries) entry.key.toString(): _copyValue(entry.value),
+      for (final entry in raw.entries)
+        entry.key.toString(): _copyValue(entry.value),
     };
 
 Object? _copyValue(Object? value) {

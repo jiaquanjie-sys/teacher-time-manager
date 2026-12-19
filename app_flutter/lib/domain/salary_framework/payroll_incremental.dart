@@ -173,13 +173,15 @@ int payrollChangeSeq(Database db) {
       '${payrollActualIdentity(db)}|${payrollObligationIdentity(db)}',
     );
   }
-  final rows = db.select('SELECT change_seq FROM salary_payroll_state WHERE id = 1');
+  final rows =
+      db.select('SELECT change_seq FROM salary_payroll_state WHERE id = 1');
   return rows.isEmpty ? 0 : (rows.first['change_seq'] as int? ?? 0);
 }
 
 int payrollAppliedSeq(Database db) {
   ensurePayrollIncrementalSchema(db);
-  final rows = db.select('SELECT applied_seq FROM salary_payroll_state WHERE id = 1');
+  final rows =
+      db.select('SELECT applied_seq FROM salary_payroll_state WHERE id = 1');
   return rows.isEmpty ? 0 : (rows.first['applied_seq'] as int? ?? 0);
 }
 
@@ -229,7 +231,8 @@ bool payrollHasPendingChanges(Database db) {
     final rows = db.select('SELECT 1 FROM salary_payroll_changes LIMIT 1');
     if (rows.isNotEmpty) return true;
   } on SqliteException {
-    final dirty = db.select('SELECT dirty FROM salary_payroll_state WHERE id = 1');
+    final dirty =
+        db.select('SELECT dirty FROM salary_payroll_state WHERE id = 1');
     return dirty.isEmpty || (dirty.first['dirty'] as int? ?? 1) != 0;
   }
   return payrollChangeSeq(db) != payrollAppliedSeq(db);
@@ -239,7 +242,8 @@ List<PayrollChange> readPayrollChanges(Database db) {
   ensurePayrollIncrementalSchema(db);
   try {
     return [
-      for (final row in db.select('SELECT * FROM salary_payroll_changes ORDER BY id'))
+      for (final row
+          in db.select('SELECT * FROM salary_payroll_changes ORDER BY id'))
         PayrollChange(
           id: row['id'] as int,
           kind: '${row['kind']}',
@@ -300,8 +304,10 @@ String? payrollDatabasePath(Database db) {
 }
 
 PayrollRuleDeps cachedPayrollRuleDeps(String? packageText) {
-  if (packageText == null || packageText.isEmpty) return PayrollRuleDeps.unknown;
-  return _depsMemo.putIfAbsent(packageText, () => inspectPayrollRuleDeps(packageText));
+  if (packageText == null || packageText.isEmpty)
+    return PayrollRuleDeps.unknown;
+  return _depsMemo.putIfAbsent(
+      packageText, () => inspectPayrollRuleDeps(packageText));
 }
 
 String payrollGraphKey(Database db) {
@@ -387,7 +393,8 @@ PayrollImpact resolvePayrollImpact(
   }
   final changes = readPayrollChanges(db);
   if (changes.isEmpty) {
-    final dirty = db.select('SELECT dirty FROM salary_payroll_state WHERE id = 1');
+    final dirty =
+        db.select('SELECT dirty FROM salary_payroll_state WHERE id = 1');
     if (dirty.isEmpty || (dirty.first['dirty'] as int? ?? 1) != 0) {
       return const PayrollImpact(
         fullRebuild: true,
@@ -483,7 +490,8 @@ PayrollImpact resolvePayrollImpact(
   final scopeIds = graph.scopeIdsForInstitutions(institutions);
   final scopedInstitutions = <String>{
     for (final slice in graph.slices)
-      if (scopeIds.contains(slice.id) || graph.fallbackGlobal) ...slice.institutionIds,
+      if (scopeIds.contains(slice.id) || graph.fallbackGlobal)
+        ...slice.institutionIds,
   };
   if (scopedInstitutions.isEmpty) scopedInstitutions.addAll(institutions);
 
@@ -503,9 +511,7 @@ PayrollImpact resolvePayrollImpact(
   if (structural || !parsed || graph.fallbackGlobal) {
     return PayrollImpact(
       fullRebuild: false,
-      reason: structural
-          ? '规则、计薪组或机构结构变化，重算受影响范围'
-          : '规则依赖无法完整解析，扩大到受影响范围',
+      reason: structural ? '规则、计薪组或机构结构变化，重算受影响范围' : '规则依赖无法完整解析，扩大到受影响范围',
       institutionIds: scopedInstitutions.isEmpty
           ? {
               for (final slice in graph.slices) ...slice.institutionIds,
@@ -522,8 +528,8 @@ PayrollImpact resolvePayrollImpact(
     );
   }
 
-  final conversionTouched = needsConversion &&
-      _conversionTouched(db, sessions, students, changes);
+  final conversionTouched =
+      needsConversion && _conversionTouched(db, sessions, students, changes);
   if (conversionTouched) {
     _expandConversionStudents(db, sessions, students, scopedInstitutions);
   }
@@ -532,9 +538,7 @@ PayrollImpact resolvePayrollImpact(
       !needsHistory && !needsPeriod && !needsGroup && !conversionTouched;
   return PayrollImpact(
     fullRebuild: false,
-    reason: independent
-        ? '固定单价课次，只重算本次变化课次'
-        : '按累计、期间、计薪组或转化依赖扩大范围',
+    reason: independent ? '固定单价课次，只重算本次变化课次' : '按累计、期间、计薪组或转化依赖扩大范围',
     institutionIds: scopedInstitutions,
     studentIds: students,
     sessionIds: sessions,
@@ -556,7 +560,8 @@ bool _conversionTouched(
 ) {
   if (changes.any((change) =>
       change.kind == 'session' &&
-      (change.beforeStatus == 'completed' || change.afterStatus == 'completed') &&
+      (change.beforeStatus == 'completed' ||
+          change.afterStatus == 'completed') &&
       change.entityId != null)) {
     if (sessions.isNotEmpty) {
       final placeholders = List.filled(sessions.length, '?').join(',');
@@ -600,7 +605,9 @@ Map<String, Object?> loadIncrementalSalaryState(
   if (impact.needsHistory && !impact.needsPeriod && !impact.needsGroup) {
     return _loadStudentHistory(db, impact, rules: rules);
   }
-  if (impact.needsPeriod && impact.periodMonths.isNotEmpty && !impact.needsGroup) {
+  if (impact.needsPeriod &&
+      impact.periodMonths.isNotEmpty &&
+      !impact.needsGroup) {
     return _loadPeriodWindow(db, impact, rules: rules);
   }
   return loadScopedSalaryState(db, impact.institutionIds, rules: rules);
@@ -652,9 +659,9 @@ SalaryState mergeIncrementalSalaryState({
     if (impact.fullRebuild) return true;
     final scopeId = '${row['scopeId'] ?? ''}';
     final periodKey = '${row['periodKey'] ?? ''}';
-    if (impact.institutionIds.contains(scopeId) ||
-        impact.needsGroup) {
-      if (impact.periodMonths.isEmpty) return impact.needsPeriod || impact.needsGroup;
+    if (impact.institutionIds.contains(scopeId) || impact.needsGroup) {
+      if (impact.periodMonths.isEmpty)
+        return impact.needsPeriod || impact.needsGroup;
       return impact.periodMonths.any(periodKey.contains);
     }
     return false;
@@ -675,40 +682,62 @@ SalaryState mergeIncrementalSalaryState({
     'periods': periods,
     'redemptions': [
       for (final row in baseline.redemptions)
-        if (!_obligationTouched(row, impact)) row,
+        if (!_redemptionTouched(row, impact, computed)) row,
       ...computed.redemptions,
     ],
     'obligations': obligations,
     'obligationEvents': [
       ...baseline.obligationEvents,
       for (final row in computed.obligationEvents)
-        if (!baseline.obligationEvents.any((old) => old['id'] == row['id'])) row,
+        if (!baseline.obligationEvents.any((old) => old['id'] == row['id']))
+          row,
     ],
     'blocked': [
       for (final row in baseline.blocked)
         if (!replaceSessions.contains(row['sessionId'])) row,
       ...computed.blocked,
     ],
-    'problems': computed.problems.isEmpty ? baseline.problems : computed.problems,
+    'problems':
+        computed.problems.isEmpty ? baseline.problems : computed.problems,
     'frozen': {
       ...baseline.frozen.where((id) => !replaceSessions.contains(id)),
       ...computed.frozen,
     }.toList(),
     'resultHash': digestOf({
       'sessions': [
-        for (final row in sessions) [row['sessionId'], row['outputHash'], row['totalFen']],
+        for (final row in sessions)
+          [row['sessionId'], row['outputHash'], row['totalFen']],
       ],
       'periods': [
-        for (final row in periods) [row['scopeId'], row['periodKey'], row['outputHash']],
+        for (final row in periods)
+          [row['scopeId'], row['periodKey'], row['outputHash']],
       ],
     }),
   });
 }
 
+bool _redemptionTouched(
+  Map<String, Object?> row,
+  PayrollImpact impact,
+  SalaryState computed,
+) {
+  final sourceId = row['sourceId'] ?? row['id'];
+  if (sourceId != null &&
+      computed.redemptions.any(
+        (item) => (item['sourceId'] ?? item['id']) == sourceId,
+      )) {
+    return true;
+  }
+  if (_obligationTouched(row, impact)) return true;
+  final sessionId = row['sessionId'];
+  return sessionId is String && impact.sessionIds.contains(sessionId);
+}
+
 bool _obligationTouched(Map<String, Object?> row, PayrollImpact impact) {
   final institutionId = row['institutionId'] ?? row['institution_id'];
   final studentId = row['studentId'] ?? row['student_id'];
-  if (institutionId is String && impact.institutionIds.contains(institutionId)) {
+  if (institutionId is String &&
+      impact.institutionIds.contains(institutionId)) {
     if (impact.needsConversion || impact.studentIds.isEmpty) return true;
     return studentId is String && impact.studentIds.contains(studentId);
   }
@@ -739,7 +768,8 @@ PayrollRuleDeps _institutionDeps(Database db, String institutionId) {
           combined.crossInstitutionHours || deps.crossInstitutionHours,
       groupScoped: combined.groupScoped || deps.groupScoped,
       readsGroupHours: combined.readsGroupHours || deps.readsGroupHours,
-      hasConversionReward: combined.hasConversionReward || deps.hasConversionReward,
+      hasConversionReward:
+          combined.hasConversionReward || deps.hasConversionReward,
       hasPeriod: combined.hasPeriod || deps.hasPeriod,
     );
   }
@@ -753,9 +783,8 @@ void _expandConversionStudents(
   Set<String> institutions,
 ) {
   if (sessions.isEmpty && students.isEmpty) return;
-  final placeholders = sessions.isEmpty
-      ? ''
-      : List.filled(sessions.length, '?').join(',');
+  final placeholders =
+      sessions.isEmpty ? '' : List.filled(sessions.length, '?').join(',');
   if (sessions.isNotEmpty) {
     for (final row in _rows(
       db,
@@ -831,7 +860,10 @@ Map<String, Object?> _loadPeriodWindow(
   final months = impact.periodMonths.toList();
   final monthClause = months.isEmpty
       ? ''
-      : ' AND (${[for (final _ in months) "occurrence_local_date LIKE ? OR scheduled_at LIKE ? OR actual_start LIKE ?"].join(' OR ')})';
+      : ' AND (${[
+          for (final _ in months)
+            "occurrence_local_date LIKE ? OR scheduled_at LIKE ? OR actual_start LIKE ?"
+        ].join(' OR ')})';
   final args = <Object?>[
     ...institutions,
     ...institutions,
@@ -851,7 +883,8 @@ Map<String, Object?> _loadPeriodWindow(
     final history = _loadStudentHistory(db, impact, rules: rules);
     final byId = {
       for (final row in sessions) row['id']: row,
-      for (final row in (history['sessions'] as List).cast<Map<String, Object?>>())
+      for (final row
+          in (history['sessions'] as List).cast<Map<String, Object?>>())
         row['id']: row,
     };
     sessions = byId.values.toList();

@@ -89,7 +89,8 @@ class PayrollRuleDeps {
 
 /// 解析规则包的结构化依赖。解析失败时返回保守依赖，调用方必须扩大范围。
 PayrollRuleDeps inspectPayrollRuleDeps(String? packageText) {
-  if (packageText == null || packageText.isEmpty) return PayrollRuleDeps.unknown;
+  if (packageText == null || packageText.isEmpty)
+    return PayrollRuleDeps.unknown;
   try {
     final checked = localSalaryEngine({'op': 'check', 'package': packageText});
     if (checked['ok'] != true || checked['result'] is! Map) {
@@ -109,7 +110,8 @@ PayrollRuleDeps inspectPayrollRuleDeps(String? packageText) {
           vars.contains('period.groupLessons') ||
           vars.contains('group.id'),
       hasConversionReward: decoded['conversionReward'] != null ||
-          (info['obligations'] is List && (info['obligations'] as List).isNotEmpty),
+          (info['obligations'] is List &&
+              (info['obligations'] as List).isNotEmpty),
       hasPeriod: info['period'] != null || info['periodDefinition'] != null,
     );
   } catch (_) {
@@ -141,7 +143,8 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
       if (row['calc_mode'] == 'rules') row['id'] as String,
   };
   if (rulesIds.isEmpty) {
-    return const PayrollScopeGraph(slices: [], fallbackGlobal: false, reasons: []);
+    return const PayrollScopeGraph(
+        slices: [], fallbackGlobal: false, reasons: []);
   }
 
   final reasons = <String>[];
@@ -172,7 +175,10 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
   }
 
   void unionAll(Iterable<String> ids, String reason) {
-    final list = [for (final id in ids) if (rulesIds.contains(id)) id];
+    final list = [
+      for (final id in ids)
+        if (rulesIds.contains(id)) id
+    ];
     for (var i = 1; i < list.length; i++) {
       union(list.first, list[i], reason);
     }
@@ -188,10 +194,14 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
       reasons.add('规则包无法解析，回退到全部规则机构');
     }
   }
-  for (final row in _safeRows(db, 'SELECT * FROM salary_group_rule_revisions')) {
+  for (final row
+      in _safeRows(db, 'SELECT * FROM salary_group_rule_revisions')) {
     final text = _packageText(db, row);
     final deps = cachedPayrollRuleDeps(text);
-    if (!deps.parsed || deps.groupScoped || deps.readsGroupHours || deps.hasPeriod) {
+    if (!deps.parsed ||
+        deps.groupScoped ||
+        deps.readsGroupHours ||
+        deps.hasPeriod) {
       // 组规则本身就把成员机构绑在一起，后面按成员关系合并。
     }
     if (!deps.parsed) {
@@ -207,7 +217,8 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
     if (groupId.isEmpty || !rulesIds.contains(id)) continue;
     groupMembers.putIfAbsent(groupId, () => <String>{}).add(id);
   }
-  for (final row in _safeRows(db, 'SELECT * FROM salary_group_membership_events')) {
+  for (final row
+      in _safeRows(db, 'SELECT * FROM salary_group_membership_events')) {
     final institutionId = row['institution_id'] as String?;
     final groupId = row['group_id'] as String?;
     if (institutionId == null || groupId == null) continue;
@@ -249,7 +260,9 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
         final studentId = (row['student_id'] as String?) ?? '';
         final institutionId = (row['institution_id'] as String?) ?? '';
         if (studentId.isEmpty || !rulesIds.contains(institutionId)) continue;
-        studentInstitutions.putIfAbsent(studentId, () => <String>{}).add(institutionId);
+        studentInstitutions
+            .putIfAbsent(studentId, () => <String>{})
+            .add(institutionId);
       }
     } else {
       for (final row in _safeRows(
@@ -259,13 +272,18 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
         final studentId = (row['class_id'] as String?) ?? '';
         if (studentId.isEmpty) continue;
         final institutionId = _sessionInstitution(row, classInstitution);
-        if (institutionId == null || !rulesIds.contains(institutionId)) continue;
-        studentInstitutions.putIfAbsent(studentId, () => <String>{}).add(institutionId);
+        if (institutionId == null || !rulesIds.contains(institutionId))
+          continue;
+        studentInstitutions
+            .putIfAbsent(studentId, () => <String>{})
+            .add(institutionId);
       }
     }
     for (final entry in classInstitution.entries) {
       if (!rulesIds.contains(entry.value)) continue;
-      studentInstitutions.putIfAbsent(entry.key, () => <String>{}).add(entry.value);
+      studentInstitutions
+          .putIfAbsent(entry.key, () => <String>{})
+          .add(entry.value);
     }
     for (final entry in studentInstitutions.entries) {
       if (entry.value.length > 1) {
@@ -353,7 +371,8 @@ PayrollScopeGraph buildPayrollScopeGraph(Database db) {
 }
 
 String payrollActualIdentity(Database db, {PayrollScopeSlice? slice}) {
-  return digestOf(_identityPayload(db, slice: slice, pending: const [], estimate: false));
+  return digestOf(
+      _identityPayload(db, slice: slice, pending: const [], estimate: false));
 }
 
 String payrollObligationIdentity(Database db) {
@@ -375,7 +394,8 @@ String payrollEstimateIdentity(
   PayrollScopeSlice? slice,
   List<Map<String, Object?>> pending = const [],
 }) {
-  return digestOf(_identityPayload(db, slice: slice, pending: pending, estimate: true));
+  return digestOf(
+      _identityPayload(db, slice: slice, pending: pending, estimate: true));
 }
 
 int payrollIdentityStamp(String identity) => identity.hashCode & 0x7fffffff;
@@ -405,7 +425,8 @@ Map<String, Object?> captureScopedSalaryPayload(
       ? pending
       : [
           for (final row in pending)
-            if (slice.containsInstitution(row['institution_id'] as String?)) row,
+            if (slice.containsInstitution(row['institution_id'] as String?))
+              row,
         ];
   return {
     'state': loaded,
@@ -466,11 +487,13 @@ Map<String, Object?> loadScopedSalaryState(
       if ((row['calculation_group_id'] as String?)?.isNotEmpty == true)
         row['calculation_group_id'] as String,
     for (final row in memberships)
-      if ((row['group_id'] as String?)?.isNotEmpty == true) row['group_id'] as String,
+      if ((row['group_id'] as String?)?.isNotEmpty == true)
+        row['group_id'] as String,
   };
   final groupPlaceholders =
       groupIds.isEmpty ? '' : List.filled(groupIds.length, '?').join(',');
-  final preferences = _safeRows(db, 'SELECT timezone FROM user_preferences LIMIT 1');
+  final preferences =
+      _safeRows(db, 'SELECT timezone FROM user_preferences LIMIT 1');
   final obligations = withMigrationSeeds(
     q('SELECT * FROM salary_obligations WHERE institution_id IN ($placeholders)'),
     _safeRows(db, 'SELECT * FROM rule_migration_state'),
@@ -539,25 +562,41 @@ SalaryState mergeSalaryStates(Iterable<SalaryState> parts) {
     problems.addAll(part.problems);
     frozen.addAll(part.frozen);
   }
-  sessions.sort((a, b) => '${a['sessionId']}'.compareTo('${b['sessionId']}'));
+  List<Map<String, Object?>> unique(
+    List<Map<String, Object?>> rows,
+    Object? Function(Map<String, Object?> row) keyOf,
+  ) {
+    final seen = <Object?>{};
+    return [
+      for (final row in rows.reversed)
+        if (seen.add(keyOf(row))) row,
+    ].reversed.toList();
+  }
+
+  final uniqueSessions = unique(sessions, (row) => row['sessionId'])
+    ..sort((a, b) => '${a['sessionId']}'.compareTo('${b['sessionId']}'));
   return SalaryState({
-    'sessions': sessions,
-    'periods': periods,
-    'redemptions': redemptions,
-    'obligations': obligations,
-    'obligationEvents': obligationEvents,
-    'blocked': blocked,
+    'sessions': uniqueSessions,
+    'periods':
+        unique(periods, (row) => '${row['scopeId']}|${row['periodKey']}'),
+    'redemptions': unique(redemptions, (row) => row['sourceId'] ?? row['id']),
+    'obligations': unique(obligations, (row) => row['id']),
+    'obligationEvents': unique(obligationEvents, (row) => row['id']),
+    'blocked': unique(blocked, (row) => row['sessionId']),
     'problems': problems,
     'frozen': frozen,
     'resultHash': digestOf({
       'sessions': [
-        for (final row in sessions) [row['sessionId'], row['outputHash'], row['totalFen']],
+        for (final row in sessions)
+          [row['sessionId'], row['outputHash'], row['totalFen']],
       ],
       'periods': [
-        for (final row in periods) [row['scopeId'], row['periodKey'], row['outputHash']],
+        for (final row in periods)
+          [row['scopeId'], row['periodKey'], row['outputHash']],
       ],
       'obligations': [
-        for (final row in obligations) [row['id'], row['status'], row['remaining']],
+        for (final row in obligations)
+          [row['id'], row['status'], row['remaining']],
       ],
     }),
   });
@@ -568,8 +607,7 @@ Map<String, Object?> filterSalaryState(
   Set<String> institutionIds,
 ) {
   if (institutionIds.isEmpty) return state;
-  bool institutionOk(Object? id) =>
-      id is String && institutionIds.contains(id);
+  bool institutionOk(Object? id) => id is String && institutionIds.contains(id);
 
   final students = [
     for (final row in _asMaps(state['students']))
@@ -578,7 +616,8 @@ Map<String, Object?> filterSalaryState(
   final studentIds = {for (final row in students) row['id']};
   final sessions = [
     for (final row in _asMaps(state['sessions']))
-      if (institutionOk(row['institution_id']) || studentIds.contains(row['class_id']))
+      if (institutionOk(row['institution_id']) ||
+          studentIds.contains(row['class_id']))
         row,
   ];
   for (final row in sessions) {
@@ -587,7 +626,9 @@ Map<String, Object?> filterSalaryState(
   }
   final extraStudents = [
     for (final row in _asMaps(state['students']))
-      if (studentIds.contains(row['id']) && !institutionOk(row['institution_id'])) row,
+      if (studentIds.contains(row['id']) &&
+          !institutionOk(row['institution_id']))
+        row,
   ];
   final allStudents = [...students, ...extraStudents];
   final groupIds = <String>{};
@@ -693,7 +734,8 @@ Map<String, Object?> _identityPayload(
           ...item.institutionIds,
       };
   final classRows = institutionIds.isEmpty
-      ? _safeRows(db, 'SELECT id, institution_id, grade_level FROM tutoring_classes')
+      ? _safeRows(
+          db, 'SELECT id, institution_id, grade_level FROM tutoring_classes')
       : _safeRows(
           db,
           'SELECT id, institution_id, grade_level FROM tutoring_classes WHERE institution_id IN (${List.filled(institutionIds.length, '?').join(',')})',
@@ -706,7 +748,8 @@ Map<String, Object?> _identityPayload(
   };
   final classGrade = <String, String>{
     for (final row in classRows)
-      if (row['id'] is String) row['id'] as String: (row['grade_level'] as String?) ?? '',
+      if (row['id'] is String)
+        row['id'] as String: (row['grade_level'] as String?) ?? '',
   };
   final sessions = institutionIds.isEmpty
       ? _safeRows(
@@ -741,7 +784,8 @@ Map<String, Object?> _identityPayload(
   ];
 
   final assumed = estimate
-      ? _estimateAssumedFacts(sessions, planned, classInstitution, classGrade, zone)
+      ? _estimateAssumedFacts(
+          sessions, planned, classInstitution, classGrade, zone)
       : completed;
 
   return {
@@ -771,7 +815,12 @@ Map<String, Object?> _identityPayload(
               'SELECT id, institution_id, grade_level, custom_hourly_rate FROM tutoring_classes WHERE institution_id IN (${List.filled(institutionIds.length, '?').join(',')})',
               institutionIds.toList(),
             ))
-        _pick(row, const ['id', 'institution_id', 'grade_level', 'custom_hourly_rate']),
+        _pick(row, const [
+          'id',
+          'institution_id',
+          'grade_level',
+          'custom_hourly_rate'
+        ]),
     ],
     'revisions': [
       for (final row in institutionIds.isEmpty
@@ -897,7 +946,8 @@ Map<String, Object?> _salaryFact(
 ) {
   final snapshot = _snapshotMap(row['completion_snapshot']);
   final classId = row['class_id'] as String? ?? '';
-  final attendance = snapshot['attendance'] == 'no_show' ? 'no_show' : 'present';
+  final attendance =
+      snapshot['attendance'] == 'no_show' ? 'no_show' : 'present';
   final grade = (snapshot['gradeLevel'] as String?)?.trim();
   final occurrence = frozenSalaryOccurrence(row, zone);
   return {
@@ -909,7 +959,9 @@ Map<String, Object?> _salaryFact(
     'trial_kind': row['trial_kind'],
     'notes': row['notes'] ?? '',
     'attendance': attendance,
-    'grade_level': (grade != null && grade.isNotEmpty) ? grade : (classGrade[classId] ?? ''),
+    'grade_level': (grade != null && grade.isNotEmpty)
+        ? grade
+        : (classGrade[classId] ?? ''),
     'conversion': snapshot['conversion'],
     'utc': occurrence?.key.utc,
     'clock': occurrence?.key.clock,
@@ -928,7 +980,8 @@ String? sessionInstitutionId(Database db, String sessionId) {
   if (rows.isEmpty) return null;
   return _sessionInstitution(rows.first, {
     if (rows.first['class_id'] is String)
-      rows.first['class_id'] as String: (rows.first['class_institution'] as String?) ?? '',
+      rows.first['class_id'] as String:
+          (rows.first['class_institution'] as String?) ?? '',
   });
 }
 
@@ -941,7 +994,8 @@ String? _sessionInstitution(
   final classId = row['class_id'] as String?;
   final fromClass = classId == null ? '' : (classInstitution[classId] ?? '');
   if (fromClass.isNotEmpty) return fromClass;
-  final classInstitutionId = (row['class_institution'] as String?)?.trim() ?? '';
+  final classInstitutionId =
+      (row['class_institution'] as String?)?.trim() ?? '';
   return classInstitutionId.isEmpty ? null : classInstitutionId;
 }
 
@@ -949,9 +1003,7 @@ String? _packageText(Database db, Map<String, Object?> revision) {
   try {
     return RulesFramework(db).packageText(revision);
   } catch (_) {
-    return revision['package_id'] == null
-        ? null
-        : _userPackage(db, revision);
+    return revision['package_id'] == null ? null : _userPackage(db, revision);
   }
 }
 
