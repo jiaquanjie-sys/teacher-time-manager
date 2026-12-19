@@ -336,6 +336,66 @@ void main() {
     expect(blockSalaryLabel(days.single.single), '¥180.00 更新中');
   });
 
+  test('file database week and month estimates do not reuse each other',
+      () async {
+    final env = await _openRulesEnv(fileDb: true);
+    addTearDown(env.dispose);
+    env.seedPendingLesson();
+    env.seedPendingLesson(
+      scheduledAt: '2026-11-27T04:00:00.000Z',
+      name: '下周学生',
+    );
+    final week =
+        env.home.loadWeek(anchor: env.clock.now(), computeSalary: false);
+    final month =
+        env.home.loadMonth(yearMonth: '2026-11', computeSalary: false);
+    final weekOverlays = pendingSalaryOverlays(
+      env.db,
+      week.days.map((day) => day.blocks),
+    );
+    final monthOverlays = pendingSalaryOverlays(
+      env.db,
+      month.days.map((day) => day.blocks),
+    );
+    expect(weekOverlays.length, lessThan(monthOverlays.length));
+    ClientPayroll.bind(env.db);
+    final coord = SalaryComputeCoordinator.of(env.db);
+    await coord.ensureBaseline(env.db);
+    final weekFirst = await coord.pendingAmounts(
+      env.db,
+      weekOverlays,
+      'week:${week.weekStart}',
+    );
+    final monthAfterWeek = await coord.pendingAmounts(
+      env.db,
+      monthOverlays,
+      'month:2026-11',
+    );
+    expect(monthAfterWeek.keys.toSet(), {
+      for (final row in monthOverlays) row['id'],
+    });
+    expect(weekFirst.keys.toSet(), {
+      for (final row in weekOverlays) row['id'],
+    });
+
+    final monthFirst = await coord.pendingAmounts(
+      env.db,
+      monthOverlays,
+      'month:2026-11-again',
+    );
+    final weekAfterMonth = await coord.pendingAmounts(
+      env.db,
+      weekOverlays,
+      'week:${week.weekStart}-again',
+    );
+    expect(monthFirst.keys.toSet(), monthAfterWeek.keys.toSet());
+    expect(weekAfterMonth.keys.toSet(), weekFirst.keys.toSet());
+    expect(
+      coord.estimateSnapshot('month:2026-11').status,
+      isNot(SalaryEstimateStatus.zero),
+    );
+  });
+
   test('week and month estimate caches do not share amounts', () async {
     final env = await _openRulesEnv();
     addTearDown(env.dispose);
@@ -670,7 +730,14 @@ void main() {
 
 class _RulesEnv {
   _RulesEnv(
-      this.db, this.repo, this.service, this.home, this.clock, this.package);
+    this.db,
+    this.repo,
+    this.service,
+    this.home,
+    this.clock,
+    this.package, {
+    this.tempDir,
+  });
 
   final Database db;
   final AgendaRepository repo;
@@ -678,8 +745,12 @@ class _RulesEnv {
   final HomeDashboardService home;
   final FixedAppClock clock;
   final String package;
+  final Directory? tempDir;
 
-  void dispose() => db.dispose();
+  void dispose() {
+    db.dispose();
+    tempDir?.deleteSync(recursive: true);
+  }
 
   int count(String table) =>
       db.select('SELECT COUNT(*) AS n FROM $table').single['n'] as int;
@@ -761,10 +832,18 @@ class _RulesEnv {
   }
 }
 
-Future<_RulesEnv> _openRulesEnv() =>
-    _openRulesEnvWithPackage('cumulative.ttmrule', 'fixture.ledger.cumulative');
+Future<_RulesEnv> _openRulesEnv({bool fileDb = false}) =>
+    _openRulesEnvWithPackage(
+      'cumulative.ttmrule',
+      'fixture.ledger.cumulative',
+      fileDb: fileDb,
+    );
 
-Future<_RulesEnv> _openRulesEnvWithPackage(String fileName, String pkg) async {
+Future<_RulesEnv> _openRulesEnvWithPackage(
+  String fileName,
+  String pkg, {
+  bool fileDb = false,
+}) async {
   final root = findRepoRoot()!;
   final package = File(p.join(
     root.path,
@@ -774,7 +853,14 @@ Future<_RulesEnv> _openRulesEnvWithPackage(String fileName, String pkg) async {
     'salary-ledger',
     fileName,
   )).readAsStringSync();
-  final db = sqlite3.openInMemory();
+  Directory? tempDir;
+  late final Database db;
+  if (fileDb) {
+    tempDir = await Directory.systemTemp.createTemp('ttm-estimate-');
+    db = sqlite3.open(p.join(tempDir.path, 'data.db'));
+  } else {
+    db = sqlite3.openInMemory();
+  }
   const MigrationRunner()
       .run(db, await FilesystemMigrationSource(root).loadAll());
   rulesFrameworkProbe = () => true;
@@ -827,6 +913,7 @@ Future<_RulesEnv> _openRulesEnvWithPackage(String fileName, String pkg) async {
         salary: OfficialSalaryOperations(repo), clock: clock),
     clock,
     package,
+    tempDir: tempDir,
   );
 }
 

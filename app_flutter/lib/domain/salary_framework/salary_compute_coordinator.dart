@@ -283,13 +283,13 @@ class SalaryComputeCoordinator {
       if (coord == null) return null;
       final cached = coord._projections[key];
       if (cached == null) return null;
-      if (cached.stamp == salarySourceStamp(db)) {
+      if (cached.stamp == salarySourceStamp(db) && cached.identity.isNotEmpty) {
         return cached.projection;
       }
       if (!payrollHasPendingChanges(db) && cached.identity.isNotEmpty) {
         return cached.projection;
       }
-      return cached.projection;
+      return null;
     };
     salaryProjectionMiss = (db, pending, sessionIds, start, end, key) {
       peek(db)?.enqueueProjection(
@@ -472,30 +472,26 @@ class SalaryComputeCoordinator {
     for (var attempt = 0; attempt < 2; attempt++) {
       final stamp = salarySourceStamp(db);
       final cached = _amounts[key];
-      if (cached != null && cached.stamp == stamp) {
+      final identity = estimateCacheIdentity(db, overlays, key);
+      if (cached != null &&
+          cached.stamp == stamp &&
+          cached.identity == identity &&
+          _coversOverlays(cached.amounts, overlays)) {
         estimateHits++;
         return cached.amounts;
       }
-      final isolatePath = payrollDatabasePath(db);
-      if (isolatePath == null) {
-        final identity = estimateCacheIdentity(db, overlays, key);
-        if (cached != null && cached.identity == identity) {
-          estimateHits++;
-          return cached.amounts;
-        }
-        final reused = _reuseEstimateAmounts(identity, overlays);
-        if (reused != null) {
-          estimateHits++;
-          _amounts[key] = _CachedAmounts(stamp, reused, identity);
-          _estimateViews[key] = SalaryEstimateSnapshot(
-            status: reused.values.every((fen) => fen == 0)
-                ? SalaryEstimateStatus.zero
-                : SalaryEstimateStatus.latest,
-            amounts: reused,
-            inputStamp: stamp,
-          );
-          return reused;
-        }
+      final reused = _reuseEstimateAmounts(identity, overlays);
+      if (reused != null && _coversOverlays(reused, overlays)) {
+        estimateHits++;
+        _amounts[key] = _CachedAmounts(stamp, reused, identity);
+        _estimateViews[key] = SalaryEstimateSnapshot(
+          status: reused.values.every((fen) => fen == 0)
+              ? SalaryEstimateStatus.zero
+              : SalaryEstimateStatus.latest,
+          amounts: reused,
+          inputStamp: stamp,
+        );
+        return reused;
       }
       estimateMisses++;
       _estimateMemos[key] = _EstimateMemo(overlays: overlays, key: key);
@@ -530,7 +526,9 @@ class SalaryComputeCoordinator {
       }
       if (result.superseded) continue;
       final stored = _amounts[key];
-      if (stored != null && stored.stamp == stamp) {
+      if (stored != null &&
+          stored.stamp == stamp &&
+          _coversOverlays(stored.amounts, overlays)) {
         _estimateViews[key] = SalaryEstimateSnapshot(
           status: stored.amounts.values.every((fen) => fen == 0)
               ? SalaryEstimateStatus.zero
@@ -601,11 +599,10 @@ class SalaryComputeCoordinator {
     final current = _estimateViews[key]?.amounts ?? const <String, int>{};
     if (current.isNotEmpty) return current;
     final cached = _amounts[key];
-    if (cached != null && cached.stamp == salarySourceStamp(db)) {
+    if (cached != null &&
+        cached.stamp == salarySourceStamp(db) &&
+        _coversOverlays(cached.amounts, overlays)) {
       return cached.amounts;
-    }
-    if (payrollDatabasePath(db) != null) {
-      return current;
     }
     final identity = estimateCacheIdentity(db, overlays, key);
     return _reuseEstimateAmounts(identity, overlays) ?? const {};
@@ -618,12 +615,13 @@ class SalaryComputeCoordinator {
   ) {
     if (overlays.isEmpty) return true;
     final cached = _amounts[key];
-    if (cached != null && cached.stamp == salarySourceStamp(db)) return true;
-    if (payrollDatabasePath(db) != null) {
-      return !payrollHasPendingChanges(db) &&
-          _estimateViews[key]?.status == SalaryEstimateStatus.latest;
-    }
     final identity = estimateCacheIdentity(db, overlays, key);
+    if (cached != null &&
+        cached.stamp == salarySourceStamp(db) &&
+        cached.identity == identity &&
+        _coversOverlays(cached.amounts, overlays)) {
+      return true;
+    }
     if (cached != null && cached.identity == identity) return true;
     return _reuseEstimateAmounts(identity, overlays) != null;
   }
@@ -637,7 +635,25 @@ class SalaryComputeCoordinator {
     if (memo == null) {
       throw StateError('没有可重试的预估');
     }
+    _amounts.remove(key);
+    _estimateViews[key] = SalaryEstimateSnapshot(
+      status: _estimateViews[key]?.amounts.isNotEmpty == true
+          ? SalaryEstimateStatus.updatingWithHistory
+          : SalaryEstimateStatus.neverComputed,
+      amounts: _estimateViews[key]?.amounts ?? const {},
+    );
     return pendingAmounts(db, memo.overlays, key);
+  }
+
+  bool _coversOverlays(
+    Map<String, int> amounts,
+    List<Map<String, Object?>> overlays,
+  ) {
+    for (final row in overlays) {
+      final id = row['id'];
+      if (id is! String || !amounts.containsKey(id)) return false;
+    }
+    return true;
   }
 
   bool ledgerReady(Database db) {
@@ -713,14 +729,11 @@ class SalaryComputeCoordinator {
   }) {
     final stamp = salarySourceStamp(db);
     final cached = _projections[key];
-    if (cached != null && cached.stamp == stamp) {
+    final identity = estimateCacheIdentity(db, pending, key);
+    if (cached != null &&
+        cached.stamp == stamp &&
+        cached.identity == identity) {
       return;
-    }
-    if (payrollDatabasePath(db) == null) {
-      final identity = estimateCacheIdentity(db, pending, key);
-      if (cached != null && cached.identity == identity) {
-        return;
-      }
     }
     if (_running != null &&
         _running!.request.purpose == SalaryPurpose.estimate &&
@@ -1170,13 +1183,11 @@ class SalaryComputeCoordinator {
               ? output.projected
               : null);
       if (projected == null) continue;
-      _scopeEstimateIds[slice.id] = payrollDatabasePath(db) == null
-          ? payrollEstimateIdentity(
-              db,
-              slice: slice,
-              pending: slicePending,
-            )
-          : payrollSliceStamp(db, slice.institutionIds);
+      _scopeEstimateIds[slice.id] = payrollEstimateIdentity(
+        db,
+        slice: slice,
+        pending: slicePending,
+      );
       _scopeProjected[slice.id] = projected;
     }
   }
@@ -1201,9 +1212,7 @@ class SalaryComputeCoordinator {
         ),
         request.db == null
             ? ''
-            : payrollDatabasePath(request.db!) == null
-                ? estimateCacheIdentity(request.db!, spec.pending, spec.key)
-                : '${request.sourceVersion}',
+            : estimateCacheIdentity(request.db!, spec.pending, spec.key),
       );
     }
     final amountsKey = spec.amountsKey;
@@ -1213,9 +1222,7 @@ class SalaryComputeCoordinator {
         pendingSessionAmounts(output.projected!),
         request.db == null
             ? ''
-            : payrollDatabasePath(request.db!) == null
-                ? estimateCacheIdentity(request.db!, spec.pending, spec.key)
-                : '${request.sourceVersion}',
+            : estimateCacheIdentity(request.db!, spec.pending, spec.key),
       );
       if (request.db != null) {
         _rememberScopeResults(request.db!, output, spec.pending);
@@ -1570,9 +1577,7 @@ Map<String, Object?> captureScopedComputeMessage(
     ];
     final estimateId = slicePending.isEmpty
         ? ''
-        : payrollDatabasePath(db) == null
-            ? payrollEstimateIdentity(db, slice: slice, pending: slicePending)
-            : payrollSliceStamp(db, slice.institutionIds);
+        : payrollEstimateIdentity(db, slice: slice, pending: slicePending);
     final cachedBaseline = baselines[slice.id];
     final actualUnchanged =
         cachedBaseline != null && actualIds[slice.id] == actualId;
