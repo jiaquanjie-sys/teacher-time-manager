@@ -238,4 +238,27 @@ void main() {
       await server.close(force: true);
     }
   });
+  test('preserves_server_code_and_retry_after', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final listener = server.listen((request) async {
+      request.response.statusCode = 429;
+      request.response.headers.set('Retry-After', '17');
+      request.response.write(
+          jsonEncode({'message': '请求过于频繁，请稍后重试', 'code': 'E_RATE_LIMIT'}));
+      await request.response.close();
+    });
+    final client = CloudClient('http://127.0.0.1:${server.port}');
+    try {
+      await expectLater(
+          client.request('GET', '/v1/membership'),
+          throwsA(isA<CloudFailure>()
+              .having((e) => e.status, 'status', 429)
+              .having((e) => e.code, 'code', 'E_RATE_LIMIT')
+              .having((e) => e.retryAfter, 'retryAfter',
+                  const Duration(seconds: 17))));
+    } finally {
+      await listener.cancel();
+      await server.close(force: true);
+    }
+  });
 }

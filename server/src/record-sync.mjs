@@ -181,9 +181,24 @@ export function completeLesson(db,id,input,now,deviceClass=null,view=current,wri
     return reply(view,result);
   });
 }
+function cleanupReport(cleanup) {
+  if (!cleanup || typeof cleanup !== 'object' || Array.isArray(cleanup)) return null;
+  const report = {};
+  for (const kind of ['removed', 'detached']) {
+    const counts = cleanup[kind];
+    if (!counts || typeof counts !== 'object' || Array.isArray(counts)) continue;
+    const kept = Object.fromEntries(Object.entries(counts).filter(([, n]) => Number.isSafeInteger(n) && n > 0));
+    if (Object.keys(kept).length) report[kind] = kept;
+  }
+  return Object.keys(report).length ? report : null;
+}
+function cleanupOnly(input) {
+  return Array.isArray(input?.records) && input.records.length === 0 && cleanupReport(input.cleanup) != null;
+}
 export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=null,deviceId=null) {
+  const maintenance = cleanupOnly(input);
   if (typeof input.operationId !== 'string' || !/^[a-zA-Z0-9_-]{16,100}$/.test(input.operationId)
-      || !Array.isArray(input.records) || !input.records.length || input.records.length > 10000) throw failure('同步操作格式无效');
+      || !Array.isArray(input.records) || (!maintenance && !input.records.length) || input.records.length > 10000) throw failure('同步操作格式无效');
   return transaction(db, () => {
     const state = account(db,id,input.generation);
     const digest = hash(input);
@@ -191,6 +206,23 @@ export function pushSync(db,id,input,now,view=current,deviceClass=null,writerId=
     if (receipt) {
       if (!receiptMatches(receipt, input, 'push')) throw failure('重复操作内容不一致',409,'E_OPERATION_REUSED');
       return reply(view,JSON.parse(receipt.result));
+    }
+    if (maintenance) {
+      const report = cleanupReport(input.cleanup);
+      const oldSnapshot = db.prepare('SELECT * FROM snapshots WHERE user_id=?').get(id);
+      const pack = oldSnapshot ? JSON.parse(oldSnapshot.payload) : {format:'teacher-time-manager-datapack',version:2,schemaVersion:contract.schemaVersion,tables:{},files:{}};
+      pack.cleanup = report;
+      const revision = (oldSnapshot?.revision ?? 0) + 1;
+      if (oldSnapshot) db.prepare('INSERT OR REPLACE INTO snapshot_history VALUES(?,?,?)').run(id, oldSnapshot.revision, oldSnapshot.payload);
+      db.prepare('INSERT INTO snapshots VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload').run(id, revision, JSON.stringify(pack));
+      db.prepare('DELETE FROM snapshot_history WHERE user_id=? AND revision<?').run(id, revision - 4);
+      try {
+        db.prepare('INSERT INTO data_cleanup_events VALUES(?,?,?,?,?)').run(randomUUID(), id, revision, JSON.stringify(report), now);
+      } catch {}
+      const result = {generation:state.generation,cursor:state.cursor,revision,records:[],operationId:input.operationId,cleanup:report};
+      db.prepare('INSERT INTO sync_receipts VALUES(?,?,?,?)').run(id,input.operationId,digest,JSON.stringify(result));
+      db.prepare('INSERT INTO user_activity(user_id,snapshot_updated) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET snapshot_updated=excluded.snapshot_updated').run(id,now);
+      return reply(view, result);
     }
     const {conflicts, accepted, derived, skipped} = acceptRecords(db,id,input.records,view,deviceClass,writerId,deviceId);
     if (conflicts.length) return reply(view,{conflicts,generation:state.generation});

@@ -13,6 +13,7 @@ class SyncContext {
     required this.uploadPaused,
     this.pauseReason,
     this.manualProbe = false,
+    this.hasUploadableWork = false,
   });
 
   final bool replaceAccepted;
@@ -25,6 +26,7 @@ class SyncContext {
   final bool uploadPaused;
   final String? pauseReason;
   final bool manualProbe;
+  final bool hasUploadableWork;
 
   SyncContext copyWith({
     bool? replaceAccepted,
@@ -37,6 +39,7 @@ class SyncContext {
     bool? uploadPaused,
     String? pauseReason,
     bool? manualProbe,
+    bool? hasUploadableWork,
   }) =>
       SyncContext(
         replaceAccepted: replaceAccepted ?? this.replaceAccepted,
@@ -49,6 +52,7 @@ class SyncContext {
         uploadPaused: uploadPaused ?? this.uploadPaused,
         pauseReason: pauseReason ?? this.pauseReason,
         manualProbe: manualProbe ?? this.manualProbe,
+        hasUploadableWork: hasUploadableWork ?? this.hasUploadableWork,
       );
 }
 
@@ -69,14 +73,24 @@ SyncDecision evaluateSync(SyncContext context) {
   if (!context.entitled || context.updateReadOnly) {
     return const SyncDecision(SyncAdmission.pullOnly, 'read_only');
   }
-  if (context.hasConflicts) {
-    return const SyncDecision(SyncAdmission.needsUser, 'conflicts');
-  }
   final writable = context.holdReadOnly
       ? (context.entitled && !context.offline && !context.updateReadOnly)
       : context.canWrite;
   if (!writable) {
     return const SyncDecision(SyncAdmission.pullOnly, 'read_only');
+  }
+  final systemicPause = context.uploadPaused &&
+      (context.pauseReason == 'operation_reused' ||
+          context.pauseReason == 'no_progress' ||
+          context.pauseReason == null);
+  if (systemicPause && !context.manualProbe) {
+    return SyncDecision(SyncAdmission.pullOnly, context.pauseReason ?? 'paused');
+  }
+  if (context.hasUploadableWork) {
+    return const SyncDecision(SyncAdmission.send, 'ready');
+  }
+  if (context.hasConflicts) {
+    return const SyncDecision(SyncAdmission.needsUser, 'conflicts');
   }
   if (context.uploadPaused && !context.manualProbe) {
     return SyncDecision(SyncAdmission.pullOnly, context.pauseReason ?? 'paused');

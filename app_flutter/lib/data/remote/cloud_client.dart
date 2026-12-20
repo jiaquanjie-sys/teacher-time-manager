@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
+import 'package:teacher_time_manager/domain/services/sync_request_budget.dart';
+
 const protocolGeneration = '2026-12-06';
 
 String get devicePlatform {
@@ -13,12 +15,15 @@ String get devicePlatform {
 }
 
 class CloudFailure implements Exception {
-  CloudFailure(this.message, [this.status = 0, this.code, this.unknown = false]);
+  CloudFailure(this.message,
+      [this.status = 0, this.code, this.unknown = false, this.retryAfter]);
   final String message;
   final int status;
   final String? code;
   /// True when the request may already have reached the server.
   final bool unknown;
+  /// Server-declared wait before the next request, if any.
+  final Duration? retryAfter;
   @override
   String toString() => message;
 }
@@ -142,7 +147,9 @@ class CloudClient {
           throw CloudFailure(
               result['message'] as String? ?? '云端请求失败',
               res.statusCode,
-              result['code'] as String?);
+              result['code'] as String?,
+              false,
+              parseRetryAfterHeader(res.headers.value('retry-after')));
         }
         return result;
       } finally {

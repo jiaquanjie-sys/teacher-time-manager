@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
 import 'package:teacher_time_manager/domain/services/sync_policy.dart';
+import 'package:teacher_time_manager/domain/services/sync_request_budget.dart';
 import 'package:teacher_time_manager/domain/services/sync_schema_view.dart';
 import 'package:teacher_time_manager/domain/services/workspace_changes.dart';
 import 'package:teacher_time_manager/modules/home/ui/sync_conflict_guide.dart';
@@ -60,13 +61,15 @@ class CloudWorkspace extends StatefulWidget {
       this.migrationSource,
       required this.client,
       required this.logout,
-      required this.builder});
+      required this.builder,
+      this.requestBudget});
   final BootstrapSuccess bootstrap;
   final AppPaths? legacyPaths;
   final MigrationSource? migrationSource;
   final CloudClient client;
   final VoidCallback logout;
   final Widget Function(CloudMembership membership) builder;
+  final SyncRequestBudget? requestBudget;
   @override
   State<CloudWorkspace> createState() => _CloudWorkspaceState();
 }
@@ -158,6 +161,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
   RecordSyncStore? recordSync;
   DateTime lastPull = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+  late final requestBudget = widget.requestBudget ?? SyncRequestBudget();
   int failures = 0;
   bool resolvingConflicts = false;
   late final syncKeysFile =
@@ -305,8 +309,10 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     }
     unawaited(membership.onAppResumed());
     if (!starting && !busy && !blocked) {
-      failures = 0;
-      retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      if (!requestBudget.blocked) {
+        failures = 0;
+        retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      }
       unawaited(syncRecords(force: true, pullFirst: true));
     }
   }
@@ -640,6 +646,9 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     db.execute('DELETE FROM sync_journal');
     db.execute('DELETE FROM sync_pending');
     db.execute('DELETE FROM sync_conflicts');
+    if (db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_group_holds'").isNotEmpty) {
+      db.execute('DELETE FROM sync_group_holds');
+    }
     recordSync?.retirePauseAfterGenerationReplace();
   }
 
@@ -706,6 +715,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     var more = true;
     try {
       while (more && mounted) {
+        if (!requestBudget.allow()) break;
+        requestBudget.noteRequest();
         final response = await widget.client.request('POST', '/v2/sync/pull',
             {'generation': store.generation, 'cursor': store.cursor});
         pullBytes += widget.client.lastResponseBytes ?? 0;
@@ -784,13 +795,14 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       hasConflicts: store.conflicts.isNotEmpty,
       uploadPaused: store.uploadPaused,
       pauseReason: store.pauseReason,
+      hasUploadableWork: store.hasUploadableWork,
     )).mayPush;
-    if (mayPush && store.conflicts.isEmpty) {
+    if (mayPush) {
       var pushBytes = 0;
       var pushCount = 0;
       var relationRetries = 0;
       try {
-        while (mounted && store.conflicts.isEmpty) {
+        while (mounted && store.hasUploadableWork) {
           late Map<String, dynamic>? operation;
           db.execute('PRAGMA query_only=OFF');
           try {
@@ -805,11 +817,20 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
           final Map<String, dynamic> receipt;
           if (!store.beginSend(operation['operationId'] as String)) break;
           try {
+            if (!requestBudget.allow()) break;
+            requestBudget.noteRequest();
             receipt = await widget.client.request(
                 'POST',
                 store.operationRoute(operation['operationId'] as String),
                 store.dispatchPayload(operation));
           } on CloudFailure catch (e) {
+            if (e.status == 429) {
+              requestBudget.noteRetryAfter(
+                  e.retryAfter ?? const Duration(seconds: 60));
+              retryAt = requestBudget.cooldownUntil ?? retryAt;
+              status = '同步请求较多，将于稍后继续';
+              break;
+            }
             if (e.status == 409 && _isLessonReject(e)) {
               status = _lessonConflictCopy;
               break;
@@ -864,8 +885,6 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               revision = receipt['revision'] as int;
             }
             pendingCleanup = <String, dynamic>{};
-          } else {
-            break;
           }
         }
       } on _SyncBaselineRecovery {
@@ -1514,6 +1533,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     final conflictHold = store.conflicts.isNotEmpty;
     final uploadPaused = store.uploadPaused;
     if (blocked && !conflictHold && !uploadPaused) return;
+    if (requestBudget.blocked) return;
     if (!force && DateTime.now().isBefore(retryAt)) return;
     busy = true;
     var surfaceChanged = false;
@@ -1532,6 +1552,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
           uploadPaused: store.uploadPaused,
           pauseReason: store.pauseReason,
           manualProbe: _manualProbe,
+          hasUploadableWork: store.hasUploadableWork,
         ));
     var mayPush = admission().mayPush;
     Future<void> pullChanges() async {
@@ -1541,16 +1562,27 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       }
       var more = true;
       while (more && mounted && (ignoreEditors || !editorActive)) {
+        if (!requestBudget.allow()) break;
+        requestBudget.noteRequest();
         final response = await widget.client.request('POST', '/v2/sync/pull',
             {'generation': store.generation, 'cursor': store.cursor});
         if (!mounted || (!ignoreEditors && editorActive)) break;
+        if (response['keys'] is Map) {
+          db.execute('PRAGMA query_only=OFF');
+          try {
+            _applySyncDeclaration(response);
+          } finally {
+            db.execute('PRAGMA query_only=$restoreQueryOnly');
+          }
+        }
+        final active = recordSync!;
         final changed = <String>{};
         db.execute('PRAGMA query_only=OFF');
         try {
-          store.atomic(() {
+          active.atomic(() {
             for (final raw in response['changes'] as List) {
               final change = Map<String, dynamic>.from(raw as Map);
-              store.accept({...change, 'generation': response['generation']},
+              active.accept({...change, 'generation': response['generation']},
                   pull: true);
               for (final row in change['records'] as List) {
                 changed.add(row['table'] as String);
@@ -1562,11 +1594,11 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
         }
         WorkspaceChanges.forDatabase(db).applied(changed);
         if (changed.isNotEmpty) surfaceChanged = true;
-        if (store.payrollPrimary &&
+        if (active.payrollPrimary &&
             (changed.contains('tutoring_sessions') || changed.contains('salary_institutions'))) {
           ClientPayroll.schedule(db);
         }
-        store.materializeResource(widget.bootstrap.dataDir);
+        active.materializeResource(widget.bootstrap.dataDir);
         diagnostics.event('sync.applied', count: changed.length);
         more = response['hasMore'] == true;
       }
@@ -1579,119 +1611,146 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       mayPush = admission().mayPush;
       _manualProbe = false;
       if (mayPush) {
-        for (var attempt = 0; attempt < 3; attempt++) {
-          var operation = store.prepare();
-          if (operation == null &&
-              DataIntegrityCleaner.changed(pendingCleanup)) {
-            _cleanupOperationId ??= _newOperationId();
-            operation = {
-              'generation': store.generation,
-              'operationId': _cleanupOperationId,
-              'records': <Object?>[],
-            };
-          }
-          if (operation == null) break;
-          if (operation['records'] is List &&
-              (operation['records'] as List).isNotEmpty) {
-            db.execute('PRAGMA query_only=OFF');
-            try {
-              operation = store.freezeDispatch(operation, pendingCleanup);
-            } finally {
-              db.execute('PRAGMA query_only=$restoreQueryOnly');
+        for (var group = 0; group < 50; group++) {
+          var sent = false;
+          for (var attempt = 0; attempt < 3; attempt++) {
+            var operation = store.prepare(includeHeld: _manualProbe);
+            if (operation == null &&
+                DataIntegrityCleaner.changed(pendingCleanup)) {
+              _cleanupOperationId ??= _newOperationId();
+              operation = {
+                'generation': store.generation,
+                'operationId': _cleanupOperationId,
+                'records': <Object?>[],
+                'cleanup': Map<String, dynamic>.from(pendingCleanup),
+              };
             }
-          } else if (!operation.containsKey('cleanup') &&
-              DataIntegrityCleaner.changed(pendingCleanup)) {
-            operation['cleanup'] = Map<String, dynamic>.from(pendingCleanup);
-          }
-          diagnostics.event('sync.dispatch',
-              operation: operation['operationId'] as String,
-              count: (operation['records'] as List).length);
-          final Map<String, dynamic> receipt;
-          if (!store.beginSend(operation['operationId'] as String)) break;
-          try {
-            receipt = await widget.client.request(
-                'POST',
-                store.operationRoute(operation['operationId'] as String),
-                store.dispatchPayload(operation));
-          } on CloudFailure catch (e) {
-            if (e.status == 409 && _isLessonReject(e)) {
-              if (mounted) {
-                setState(() => status = _lessonConflictCopy);
-              } else {
-                status = _lessonConflictCopy;
-              }
-              break;
-            }
-            if (e.status == 409 && _isOperationReused(e)) {
+            if (operation == null) break;
+            if (operation['records'] is List &&
+                (operation['records'] as List).isNotEmpty) {
               db.execute('PRAGMA query_only=OFF');
               try {
-                store.pauseUpload('operation_reused');
+                operation = store.freezeDispatch(operation, pendingCleanup);
               } finally {
                 db.execute('PRAGMA query_only=$restoreQueryOnly');
               }
-              status = _pauseStatus('operation_reused');
-              diagnostics.event('sync.failure',
-                  status: e.status, reason: 'operation_reused');
-              break;
+            } else if (!operation.containsKey('cleanup') &&
+                DataIntegrityCleaner.changed(pendingCleanup)) {
+              operation['cleanup'] = Map<String, dynamic>.from(pendingCleanup);
             }
-            if (e.status == 422 &&
-                attempt < 2 &&
-                _recoverRejectedPush(
-                    store, operation['operationId'] as String)) {
-              continue;
+            diagnostics.event('sync.dispatch',
+                operation: operation['operationId'] as String,
+                count: (operation['records'] as List).length);
+            final Map<String, dynamic> receipt;
+            if (!store.beginSend(operation['operationId'] as String)) break;
+            try {
+              if (!requestBudget.allow()) break;
+              requestBudget.noteRequest();
+              receipt = await widget.client.request(
+                  'POST',
+                  store.operationRoute(operation['operationId'] as String),
+                  store.dispatchPayload(operation));
+            } on CloudFailure catch (e) {
+              if (e.status == 429) {
+                requestBudget.noteRetryAfter(
+                    e.retryAfter ?? const Duration(seconds: 60));
+                retryAt = requestBudget.cooldownUntil ?? retryAt;
+                status = '同步请求较多，将于稍后继续';
+                break;
+              }
+              if (e.status == 400 &&
+                  (operation['records'] as List).isEmpty &&
+                  operation['cleanup'] is Map) {
+                pendingCleanup = <String, dynamic>{};
+                _cleanupOperationId = null;
+                diagnostics.event('sync.failure',
+                    status: 400, reason: 'cleanup_unsupported');
+                break;
+              }
+              if (e.status == 409 && _isLessonReject(e)) {
+                if (mounted) {
+                  setState(() => status = _lessonConflictCopy);
+                } else {
+                  status = _lessonConflictCopy;
+                }
+                break;
+              }
+              if (e.status == 409 && _isOperationReused(e)) {
+                db.execute('PRAGMA query_only=OFF');
+                try {
+                  store.pauseUpload('operation_reused');
+                } finally {
+                  db.execute('PRAGMA query_only=$restoreQueryOnly');
+                }
+                status = _pauseStatus('operation_reused');
+                diagnostics.event('sync.failure',
+                    status: e.status, reason: 'operation_reused');
+                break;
+              }
+              if (e.status == 422 &&
+                  attempt < 2 &&
+                  _recoverRejectedPush(
+                      store, operation['operationId'] as String)) {
+                continue;
+              }
+              rethrow;
+            } finally {
+              store.endSend(operation['operationId'] as String);
             }
-            rethrow;
-          } finally {
-            store.endSend(operation['operationId'] as String);
-          }
-          if (!mounted) return;
-          db.execute('PRAGMA query_only=OFF');
-          try {
-            store.accept({...receipt, 'operationId': operation['operationId']});
-          } finally {
-            db.execute('PRAGMA query_only=$restoreQueryOnly');
-          }
-          surfaceChanged = true;
-          if (receipt['conflicts'] == null &&
-              receipt['payrollSkipped'] == null &&
-              receipt['salary'] is! Map) {
-            if (receipt['revision'] is int) {
-              revision = receipt['revision'] as int;
+            if (!mounted) return;
+            db.execute('PRAGMA query_only=OFF');
+            try {
+              store.accept({...receipt, 'operationId': operation['operationId']});
+            } finally {
+              db.execute('PRAGMA query_only=$restoreQueryOnly');
             }
-            pendingCleanup = <String, dynamic>{};
-            _cleanupOperationId = null;
-            if (store.pendingCount == 0) savedDigest = digest(export());
-            saveState();
-          } else if (receipt['payrollSkipped'] != null ||
-              (receipt['salary'] is Map &&
-                  (receipt['salary'] as Map)['status'] == 'pending_primary')) {
-            status = '课次已保存，薪资等待主设备核算';
+            surfaceChanged = true;
+            sent = true;
+            if (receipt['conflicts'] == null &&
+                receipt['payrollSkipped'] == null &&
+                receipt['salary'] is! Map) {
+              if (receipt['revision'] is int) {
+                revision = receipt['revision'] as int;
+              }
+              pendingCleanup = <String, dynamic>{};
+              _cleanupOperationId = null;
+              if (store.pendingCount == 0) savedDigest = digest(export());
+              saveState();
+            } else if (receipt['payrollSkipped'] != null ||
+                (receipt['salary'] is Map &&
+                    (receipt['salary'] as Map)['status'] == 'pending_primary')) {
+              status = '课次已保存，薪资等待主设备核算';
+            }
+            diagnostics.event(
+                receipt['conflicts'] == null ? 'sync.ack' : 'sync.conflict',
+                operation: operation['operationId'] as String,
+                count: (operation['records'] as List).length,
+                conflicts: receipt['conflicts'] is List
+                    ? (receipt['conflicts'] as List).length
+                    : null,
+                codes: receipt['conflicts'] is List
+                    ? _conflictCodeSummary(receipt['conflicts'] as List)
+                    : null,
+                reason: store.uploadPaused ? store.pauseReason : null,
+                budget: store.uploadPaused ? 0 : null);
+            if (store.uploadPaused) {
+              status = _pauseStatus(store.pauseReason);
+            }
+            break;
           }
-          diagnostics.event(
-              receipt['conflicts'] == null ? 'sync.ack' : 'sync.conflict',
-              operation: operation['operationId'] as String,
-              count: (operation['records'] as List).length,
-              conflicts: receipt['conflicts'] is List
-                  ? (receipt['conflicts'] as List).length
-                  : null,
-              codes: receipt['conflicts'] is List
-                  ? _conflictCodeSummary(receipt['conflicts'] as List)
-                  : null,
-              reason: store.uploadPaused ? store.pauseReason : null,
-              budget: store.uploadPaused ? 0 : null);
-          if (store.uploadPaused) {
-            status = _pauseStatus(store.pauseReason);
-          }
-          break;
+          if (!sent || !store.hasUploadableWork) break;
         }
       }
       if (!pullFirst) await pullChanges();
-      store.reevaluateBlocked();
+      final current = recordSync ?? store;
+      current.reevaluateBlocked();
       failures = 0;
-      retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      if (!requestBudget.blocked) {
+        retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+      }
       if (membership.offline) unawaited(membership.refresh());
-      if (store.uploadPaused) {
-        status = _pauseStatus(store.pauseReason);
+      if (current.uploadPaused) {
+        status = _pauseStatus(current.pauseReason);
       } else if (status.isNotEmpty && mounted) {
         setState(() => status = '');
       }
@@ -1716,8 +1775,15 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       failures = (failures + 1).clamp(1, 6);
       diagnostics.event('sync.failure',
           status: e is CloudFailure ? e.status : 0);
-      retryAt =
-          DateTime.now().add(Duration(seconds: (1 << failures).clamp(2, 60)));
+      if (e is CloudFailure && e.status == 429) {
+        requestBudget.noteRetryAfter(
+            e.retryAfter ?? const Duration(seconds: 60));
+        retryAt = requestBudget.cooldownUntil ??
+            DateTime.now().add(const Duration(seconds: 60));
+      } else {
+        retryAt =
+            DateTime.now().add(Duration(seconds: (1 << failures).clamp(2, 60)));
+      }
       surfaceChanged = true;
       if (keepEditing) {
         if (status.isNotEmpty && mounted) setState(() => status = '');

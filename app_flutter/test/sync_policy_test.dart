@@ -31,4 +31,12 @@ void main() {
     expect(afterPull.mayPush, isFalse);
     expect(afterPull.admission, SyncAdmission.needsUser);
   });
+
+  test('evaluateSync still sends independent work when another group conflicts',
+      () {
+    final decision = evaluateSync(
+        open.copyWith(hasConflicts: true, hasUploadableWork: true));
+    expect(decision.mayPush, isTrue);
+    expect(decision.admission, SyncAdmission.send);
+  });
 }

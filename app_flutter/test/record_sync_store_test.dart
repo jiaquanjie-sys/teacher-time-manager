@@ -225,17 +225,22 @@ void main() {
       fdb.execute("UPDATE tasks SET name='local-a' WHERE id='a'");
       fdb.execute("UPDATE tasks SET note='local-b' WHERE id='b'");
       final op = fstore.prepare()!;
-      expect((op['records'] as List), hasLength(2));
+      expect((op['records'] as List), hasLength(1));
+      final firstKey = (op['records'] as List).single['key'] as String;
       fstore.accept({
         'generation': 'g',
         'operationId': op['operationId'],
         'conflicts': [
-          conflict(2, {...remote('remote', 'base'), 'weight': 2}),
           {
             'table': 'tasks',
-            'key': '["b"]',
+            'key': firstKey,
             'version': 2,
-            'row': {'id': 'b', 'name': 'remote-b', 'note': 'base', 'weight': 2}
+            'row': {
+              'id': firstKey == '["a"]' ? 'a' : 'b',
+              'name': 'remote',
+              'note': 'remote',
+              'weight': 2
+            }
           },
         ],
       });
@@ -245,7 +250,9 @@ void main() {
         isNotEmpty,
       );
       final next = fstore.prepare();
-      expect(next, isNull);
+      expect(next, isNotNull);
+      expect((next!['records'] as List).single['key'],
+          firstKey == '["a"]' ? '["b"]' : '["a"]');
       expect(
         fdb.select("SELECT note FROM tasks WHERE id='b'").single['note'],
         'local-b',
@@ -520,7 +527,8 @@ void main() {
       gdb.select('SELECT id FROM sync_pending WHERE id=?', [op['operationId']]),
       isNotEmpty,
     );
-    expect(gstore.prepare()!['operationId'], op['operationId']);
+    expect(gstore.prepare(), isNull);
+    expect(gstore.prepare(includeHeld: true)!['operationId'], op['operationId']);
     expect(
       gdb.select("SELECT name FROM tasks WHERE id='a'").single['name'],
       'local',
@@ -779,5 +787,210 @@ void main() {
     store.endSend(first['operationId'] as String);
     expect(store.beginSend(first['operationId'] as String), isTrue);
     store.endSend(first['operationId'] as String);
+  });
+
+  test('unrelated_group_uploads_while_one_group_conflicts', () {
+    db.execute("INSERT INTO tasks VALUES('a','local-a')");
+    db.execute("INSERT INTO tasks VALUES('b','local-b')");
+    store.accept({
+      'generation': 'g',
+      'operationId': 'missing',
+      'conflicts': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 2,
+          'row': {'id': 'a', 'name': 'remote-a'}
+        }
+      ],
+    });
+    expect(store.conflicts, isNotEmpty);
+    final next = store.prepare();
+    expect(next, isNotNull);
+    final tables = [
+      for (final raw in next!['records'] as List) (raw as Map)['key']
+    ];
+    expect(tables, ['["b"]']);
+    expect(store.hasUploadableWork, isTrue);
+  });
+
+  test('dependent_session_rows_stay_in_one_group', () {
+    final gdb = sqlite3.openInMemory();
+    gdb.execute(
+        'CREATE TABLE tutoring_sessions(id TEXT PRIMARY KEY, status TEXT NOT NULL)');
+    gdb.execute(
+        'CREATE TABLE lesson_feedback_records(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, generated_text TEXT NOT NULL)');
+    final gstore = RecordSyncStore(gdb)
+      ..install({
+        'tutoring_sessions': ['id'],
+        'lesson_feedback_records': ['id'],
+      }, serverColumns: {
+        'tutoring_sessions': ['id', 'status'],
+        'lesson_feedback_records': ['id', 'session_id', 'generated_text'],
+      });
+    gstore.initialize({'generation': 'g', 'cursor': 0, 'records': []});
+    gdb.execute("INSERT INTO tutoring_sessions VALUES('s1','completed')");
+    gdb.execute(
+        "INSERT INTO lesson_feedback_records VALUES('f1','s1','反馈')");
+    gdb.execute("INSERT INTO tutoring_sessions VALUES('s2','scheduled')");
+    final first = gstore.prepare()!;
+    final keys = [
+      for (final raw in first['records'] as List)
+        '${(raw as Map)['table']}:${raw['key']}'
+    ]..sort();
+    expect(keys, [
+      'lesson_feedback_records:["f1"]',
+      'tutoring_sessions:["s1"]',
+    ]);
+    gdb.dispose();
+  });
+
+  test('non_primary_payroll_wait_does_not_block_independent_course_edit', () {
+    final salaryDb = sqlite3.openInMemory();
+    salaryDb.execute('CREATE TABLE tasks(id TEXT PRIMARY KEY,name TEXT NOT NULL)');
+    salaryDb.execute(
+        'CREATE TABLE salary_ledger_entries(id TEXT PRIMARY KEY, amount_fen INTEGER NOT NULL)');
+    final salary = RecordSyncStore(salaryDb)
+      ..install({
+        'tasks': ['id'],
+        'salary_ledger_entries': ['id'],
+      }, serverColumns: {
+        'tasks': ['id', 'name'],
+        'salary_ledger_entries': ['id', 'amount_fen'],
+      });
+    salary.initialize({'generation': 'g', 'cursor': 0, 'records': []});
+    salary.setPayrollPrimary(false);
+    salaryDb.execute("INSERT INTO salary_ledger_entries VALUES('pay', 100)");
+    salaryDb.execute("INSERT INTO tasks VALUES('c','course')");
+    final first = salary.prepare()!;
+    expect(
+        [for (final raw in first['records'] as List) (raw as Map)['table']],
+        isNot(contains('salary_ledger_entries')));
+    salary.accept({
+      'generation': 'g',
+      'operationId': first['operationId'],
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["c"]',
+          'version': 1,
+          'row': {'id': 'c', 'name': 'course'}
+        }
+      ],
+    });
+    expect(salary.pendingCount, greaterThan(0));
+    expect(salary.prepare(), isNull);
+    salaryDb.execute("UPDATE tasks SET name='course-2' WHERE id='c'");
+    final later = salary.prepare();
+    expect(later, isNotNull);
+    expect((later!['records'] as List).single['table'], 'tasks');
+    salaryDb.dispose();
+  });
+
+  test('primary_claim_rechecks_waiting_primary', () {
+    final salaryDb = sqlite3.openInMemory();
+    salaryDb.execute(
+        'CREATE TABLE salary_ledger_entries(id TEXT PRIMARY KEY, amount_fen INTEGER NOT NULL)');
+    final salary = RecordSyncStore(salaryDb)
+      ..install({
+        'salary_ledger_entries': ['id'],
+      }, serverColumns: {
+        'salary_ledger_entries': ['id', 'amount_fen'],
+      });
+    salary.initialize({'generation': 'g', 'cursor': 0, 'records': []});
+    salary.setPayrollPrimary(false);
+    salaryDb.execute("INSERT INTO salary_ledger_entries VALUES('pay', 100)");
+    expect(salary.prepare(), isNull);
+    salary.setPayrollPrimary(true);
+    salary.reevaluateBlocked();
+    final ready = salary.prepare();
+    expect(ready, isNotNull);
+    expect((ready!['records'] as List).single['table'], 'salary_ledger_entries');
+    salary.setPayrollPrimary(false);
+    expect(salary.prepare(), isNull);
+    expect(salary.prepare(includeHeld: true)?['operationId'], ready['operationId']);
+    salaryDb.dispose();
+  });
+
+  test('legacy_queue_without_boundaries_remains_conservative', () {
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    db.execute("INSERT INTO tasks VALUES('a','one')");
+    db.execute("INSERT INTO tasks VALUES('b','two')");
+    db.execute('DELETE FROM sync_journal');
+    db.execute(
+        "INSERT INTO sync_journal(table_name,record_key,payload) VALUES('tasks','[\"a\"]','{\"id\":\"a\",\"name\":\"one\"}')");
+    db.execute(
+        "INSERT INTO sync_journal(table_name,record_key,payload) VALUES('tasks','[\"b\"]','{\"id\":\"b\",\"name\":\"two\"}')");
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+    final batch = store.prepare()!;
+    expect((batch['records'] as List).length, 2);
+  });
+
+  test('partial_receipt_confirms_only_accepted_records', () {
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    db.execute("INSERT INTO tasks VALUES('a','one')");
+    db.execute('DELETE FROM sync_journal');
+    db.execute(
+        "INSERT INTO sync_journal(table_name,record_key,payload) VALUES('tasks','[\"a\"]','{\"id\":\"a\",\"name\":\"one\"}')");
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+    final op = store.prepare()!;
+    store.accept({
+      'generation': 'g',
+      'operationId': op['operationId'],
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["a"]',
+          'version': 1,
+          'row': {'id': 'a', 'name': 'one'}
+        }
+      ],
+      'payrollSkipped': [
+        {
+          'table': 'tasks',
+          'key': '["missing"]',
+          'reason': 'not_primary'
+        }
+      ],
+    });
+    expect(
+        db.select(
+            "SELECT count(*) n FROM sync_journal WHERE record_key='[\"a\"]'").first['n'],
+        0);
+  });
+
+  test('independent_records_split_only_at_transaction_boundaries', () {
+    for (var i = 0; i < 3; i++) {
+      db.execute("INSERT INTO tasks VALUES('t$i','n$i')");
+    }
+    final first = store.prepare()!;
+    expect((first['records'] as List).length, 1);
+    expect(store.pendingCount, 3);
+  });
+
+  test('legacy_queue_over_10000_is_blocked_instead_of_sent', () {
+    db.execute('UPDATE sync_meta SET capture=0 WHERE id=1');
+    for (var i = 0; i < 10001; i++) {
+      db.execute("INSERT INTO tasks VALUES('k$i','v$i')");
+    }
+    db.execute('DELETE FROM sync_journal');
+    for (var i = 0; i < 10001; i++) {
+      db.execute(
+          "INSERT INTO sync_journal(table_name,record_key,payload) VALUES('tasks','[\"k$i\"]','{\"id\":\"k$i\",\"name\":\"v$i\"}')");
+    }
+    db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
+    expect(store.prepare(), isNull);
+    expect(store.uploadPaused, isTrue);
+    expect(store.pauseReason, 'batch_too_large');
+  });
+
+  test('oversized_single_payload_is_held_at_the_20_mib_boundary', () {
+    final huge = 'x' * (20 * 1024 * 1024);
+    db.execute("INSERT INTO tasks VALUES('big', ?)", [huge]);
+    expect(store.prepare(), isNull);
+    expect(
+        db.select(
+            "SELECT reason FROM sync_group_holds WHERE group_id LIKE 'tasks:%'").first['reason'],
+        'batch_too_large');
   });
 }

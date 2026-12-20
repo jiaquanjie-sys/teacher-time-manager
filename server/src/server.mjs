@@ -103,7 +103,11 @@ export function createService({ directory = './data', registration = true, clock
     if (limits.size > 10000) for (const [k,v] of limits) if (v.until <= now) limits.delete(k);
     const item = limits.get(key);
     if (!item || item.until <= now) { limits.set(key, { count: 1, until: now + 15 * 60000 }); return; }
-    if (++item.count > max) throw new Failure(429, '请求过于频繁，请稍后重试');
+    if (++item.count > max) {
+      const error = new Failure(429, '请求过于频繁，请稍后重试');
+      error.retryAfter = Math.max(1, Math.ceil((item.until - now) / 1000));
+      throw error;
+    }
   }
   // Only trust the direct peer. The bundled proxy supplies the real IP, without accepting client supplied headers.
   const peerAddress = req => process.env.TRUST_PROXY === '1' ? req.headers['x-real-ip'] : req.socket.remoteAddress;
@@ -176,8 +180,9 @@ export function createService({ directory = './data', registration = true, clock
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const send = (status, value) => {
+    const send = (status, value, extraHeaders = {}) => {
       res.setHeader('X-TTM-Server-Now', String(clock()));
+      for (const [name, header] of Object.entries(extraHeaders)) res.setHeader(name, header);
       res.writeHead(status);
       res.end(JSON.stringify(value));
     };
@@ -385,7 +390,7 @@ export function createService({ directory = './data', registration = true, clock
         const input = await authenticatedBody(req);
         requireWritable(client);
         requireMembership(db,id,clock());
-        return send(200, completeLesson(db,id,input,clock(),currentSession.device_class,undefined,currentSession.writer_id,deviceHeader(req)));
+        return send(200, completeLesson(db,id,input,clock(),currentSession.device_class,view,currentSession.writer_id,deviceHeader(req)));
       }
       if (path === '/v2/salary/settle' && req.method === 'POST') {
         const input = await authenticatedBody(req,4096);
@@ -495,7 +500,7 @@ export function createService({ directory = './data', registration = true, clock
       }
       throw new Failure(404, '接口不存在');
     } catch (error) {
-      if (!res.headersSent) send(error.status ?? 500, error.status ? { message: error.message, ...(typeof error.code === 'string' && /^E_[A-Z_]+$/.test(error.code) ? { code: error.code } : {}) } : { message: '服务暂时不可用' });
+      if (!res.headersSent) send(error.status ?? 500, error.status ? { message: error.message, ...(typeof error.code === 'string' && /^E_[A-Z_]+$/.test(error.code) ? { code: error.code } : {}) } : { message: '服务暂时不可用' }, error.status === 429 && error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : {});
     }
   });
   server.requestTimeout = 30000;

@@ -88,6 +88,15 @@ class RecordSyncStore {
     if (!db.select('PRAGMA table_info(sync_pending)').any((row) => row['name'] == 'route')) {
       db.execute('ALTER TABLE sync_pending ADD COLUMN route TEXT');
     }
+    if (!db.select('PRAGMA table_info(sync_journal)').any((row) => row['name'] == 'transaction_group_id')) {
+      db.execute('ALTER TABLE sync_journal ADD COLUMN transaction_group_id TEXT');
+    }
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_group_holds(
+        group_id TEXT PRIMARY KEY,
+        reason TEXT NOT NULL
+      )
+    ''');
     // The row JSON is frozen into each trigger, so a trigger built before a
     // column was added would never capture it. SQLite stores trigger text
     // without IF NOT EXISTS, so identical text means the column set is current.
@@ -114,7 +123,7 @@ class RecordSyncStore {
           BEGIN
             SELECT CASE WHEN EXISTS(SELECT 1 FROM sync_conflicts WHERE table_name='$table' AND record_key=${key(ref)})
               THEN RAISE(ABORT,'此记录存在同步冲突，请先选择保留版本') END;
-            INSERT INTO sync_journal(table_name,record_key,payload,edited_at) VALUES('$table',${key(ref)},${event=='DELETE'?'NULL':row(ref)},CAST(strftime('%s','now') AS INTEGER)*1000);
+            INSERT INTO sync_journal(table_name,record_key,payload,edited_at,transaction_group_id) VALUES('$table',${key(ref)},${event=='DELETE'?'NULL':row(ref)},CAST(strftime('%s','now') AS INTEGER)*1000,${_groupSql(table, ref, captured, key(ref), event: event)});
           END''';
           final existing=db.select("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",[name]);
           if (existing.isNotEmpty && existing.first['sql']==sql) continue;
@@ -140,12 +149,181 @@ class RecordSyncStore {
   }
   void setPayrollPrimary(bool value) {
     db.execute('UPDATE sync_meta SET payroll_primary=? WHERE id=1', [value ? 1 : 0]);
+    if (value) {
+      db.execute("DELETE FROM sync_group_holds WHERE reason='waiting_primary'");
+      if (pauseReason == 'waiting_primary') reevaluateBlocked();
+    }
   }
   int get pendingCount => db.select('SELECT count(*) n FROM sync_journal').first['n'] as int;
   List<Map<String,dynamic>> get conflicts => db.select('SELECT * FROM sync_conflicts').map((r)=>Map<String,dynamic>.from(r)).toList();
   SyncProgressGuard get progress => SyncProgressGuard(db);
   bool get uploadPaused => progress.paused;
   String? get pauseReason => progress.reason;
+  static const _payrollTables = {
+    'salary_ledger_entries',
+    'salary_period_records',
+    'salary_obligations',
+    'salary_obligation_events',
+    'salary_adjustment_suggestions',
+  };
+
+  String _groupSql(
+      String table, String ref, List<String> captured, String keyExpr,
+      {String event = 'INSERT'}) {
+    if (table == 'tutoring_sessions') {
+      if (captured.contains('linked_schedule_id')) {
+        if (event == 'UPDATE') {
+          return "CASE WHEN $ref.\"linked_schedule_id\" IS NOT NULL AND TRIM($ref.\"linked_schedule_id\")<>'' THEN 'schedule:' || $ref.\"linked_schedule_id\" WHEN OLD.\"linked_schedule_id\" IS NOT NULL AND TRIM(OLD.\"linked_schedule_id\")<>'' THEN 'schedule:' || OLD.\"linked_schedule_id\" ELSE 'session:' || $ref.\"id\" END";
+        }
+        return "CASE WHEN $ref.\"linked_schedule_id\" IS NOT NULL AND TRIM($ref.\"linked_schedule_id\")<>'' THEN 'schedule:' || $ref.\"linked_schedule_id\" ELSE 'session:' || $ref.\"id\" END";
+      }
+      return "'session:' || $ref.\"id\"";
+    }
+    if (captured.contains('session_id')) {
+      return "CASE WHEN $ref.\"session_id\" IS NOT NULL AND TRIM($ref.\"session_id\")<>'' THEN 'session:' || $ref.\"session_id\" ELSE '$table:' || $keyExpr END";
+    }
+    if (captured.contains('source_session_id')) {
+      return "CASE WHEN $ref.\"source_session_id\" IS NOT NULL AND TRIM($ref.\"source_session_id\")<>'' THEN 'session:' || $ref.\"source_session_id\" ELSE '$table:' || $keyExpr END";
+    }
+    if (table == 'salary_ledger_entries' &&
+        captured.contains('source_type') &&
+        captured.contains('source_id')) {
+      return "CASE WHEN $ref.\"source_type\"='session' THEN 'session:' || $ref.\"source_id\" ELSE 'payroll' END";
+    }
+    if (table == 'tutoring_schedules') return "'schedule:' || $ref.\"id\"";
+    if (table == 'tutoring_schedule_dates' && captured.contains('schedule_id')) {
+      return "'schedule:' || $ref.\"schedule_id\"";
+    }
+    if (_payrollTables.contains(table)) {
+      return "'payroll'";
+    }
+    return "'$table:' || $keyExpr";
+  }
+
+  String groupIdFor(String table, String key, String? payload) {
+    Map<String, dynamic>? row;
+    if (payload != null) {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map) row = Map<String, dynamic>.from(decoded);
+    }
+    final id = (jsonDecode(key) as List).first;
+    if (table == 'tutoring_sessions') {
+      final linked = row?['linked_schedule_id'];
+      if (linked is String && linked.trim().isNotEmpty) return 'schedule:$linked';
+      return 'session:$id';
+    }
+    final sessionId = row?['session_id'] ?? row?['source_session_id'];
+    if (sessionId is String && sessionId.trim().isNotEmpty) {
+      return 'session:$sessionId';
+    }
+    if (table == 'salary_ledger_entries' && row?['source_type'] == 'session') {
+      return 'session:${row?['source_id']}';
+    }
+    if (table == 'tutoring_schedules') return 'schedule:$id';
+    final scheduleId = row?['schedule_id'];
+    if (table == 'tutoring_schedule_dates' &&
+        scheduleId is String &&
+        scheduleId.isNotEmpty) {
+      return 'schedule:$scheduleId';
+    }
+    if (_payrollTables.contains(table)) {
+      return 'payroll';
+    }
+    return '$table:$key';
+  }
+
+  void _insertJournal(String table, String key, String? payload,
+      {int? editedAt, String? groupId}) {
+    db.execute(
+        'INSERT INTO sync_journal(table_name,record_key,payload,edited_at,transaction_group_id) VALUES(?,?,?,?,?)',
+        [
+          table,
+          key,
+          payload,
+          editedAt,
+          groupId ?? groupIdFor(table, key, payload)
+        ]);
+  }
+
+  bool get _legacyQueue => db
+      .select(
+          "SELECT 1 FROM sync_journal WHERE batch_id IS NULL AND (transaction_group_id IS NULL OR transaction_group_id='') LIMIT 1")
+      .isNotEmpty;
+
+  bool _groupHeld(String group) => db
+      .select('SELECT 1 FROM sync_group_holds WHERE group_id=?', [group])
+      .isNotEmpty;
+
+  bool _groupHasConflict(String group) => db.select('''
+        SELECT 1 FROM sync_conflicts c
+        JOIN sync_journal j ON j.table_name=c.table_name AND j.record_key=c.record_key
+        WHERE j.transaction_group_id=? LIMIT 1
+      ''', [group]).isNotEmpty ||
+      db.select('''
+        SELECT 1 FROM sync_conflicts c
+        WHERE (? = c.table_name || ':' || c.record_key) LIMIT 1
+      ''', [group]).isNotEmpty;
+
+  bool _payrollGroup(String group) {
+    if (group == 'payroll') return true;
+    final names = _payrollTables.map((name) => "'$name'").join(',');
+    return db.select(
+        'SELECT 1 FROM sync_journal WHERE transaction_group_id=? AND table_name IN ($names) LIMIT 1',
+        [group]).isNotEmpty;
+  }
+
+  bool _groupUploadable(String group) {
+    if (_groupHeld(group) || _groupHasConflict(group)) return false;
+    if (!payrollPrimary && _payrollGroup(group)) return false;
+    return true;
+  }
+
+  void holdGroup(String group, String reason) {
+    db.execute(
+        'INSERT INTO sync_group_holds(group_id,reason) VALUES(?,?) ON CONFLICT(group_id) DO UPDATE SET reason=excluded.reason',
+        [group, reason]);
+  }
+
+  void holdRecord(String table, String key, String reason) {
+    final rows = db.select(
+        'SELECT payload, transaction_group_id FROM sync_journal WHERE table_name=? AND record_key=? ORDER BY seq DESC LIMIT 1',
+        [table, key]);
+    final group = rows.isEmpty
+        ? groupIdFor(table, key, null)
+        : (rows.first['transaction_group_id'] as String?) ??
+            groupIdFor(table, key, rows.first['payload'] as String?);
+    holdGroup(group, reason);
+  }
+
+  bool get hasUploadableWork {
+    for (final pending
+        in db.select('SELECT body FROM sync_pending WHERE blocked=0')) {
+      final body =
+          Map<String, dynamic>.from(jsonDecode(pending['body'] as String) as Map);
+      final records = body['records'] as List? ?? const [];
+      if (records.isEmpty) return true;
+      final uploadable = records.every((raw) {
+        final record = Map<String, dynamic>.from(raw as Map);
+        final group = groupIdFor(record['table'] as String, record['key'] as String,
+            record['row'] == null ? null : jsonEncode(record['row']));
+        return _legacyQueue || _groupUploadable(group);
+      });
+      if (uploadable) return true;
+    }
+    if (_legacyQueue) {
+      return db.select('''
+        SELECT 1 FROM sync_journal j
+        WHERE j.batch_id IS NULL
+        AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.table_name=j.table_name AND c.record_key=j.record_key)
+        LIMIT 1
+      ''').isNotEmpty;
+    }
+    for (final row in db.select(
+        "SELECT DISTINCT transaction_group_id g FROM sync_journal WHERE batch_id IS NULL AND transaction_group_id IS NOT NULL")) {
+      if (_groupUploadable(row['g'] as String)) return true;
+    }
+    return false;
+  }
   String? _sendingId;
 
   String blockedKeys() {
@@ -349,7 +527,7 @@ class RecordSyncStore {
             final merged=baselineTables==null?null:_merge(baseline[key] as Map?,local,row as Map?,table:table);
             if(merged!=null && !_same(local,merged)) _write({'table':table,'key':key,'row':merged});
             final pending=merged??local;
-            db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,pending==null?null:jsonEncode(pending)]);
+            _insertJournal(table, key, pending == null ? null : jsonEncode(pending));
             if(merged==null && (baselineTables==null || !_same(row,baseline[key]))) {
               db.execute('INSERT OR REPLACE INTO sync_conflicts VALUES(?,?,?,?)',[table,key,item['version'],row==null?null:jsonEncode(row)]);
             }
@@ -414,11 +592,18 @@ class RecordSyncStore {
     return body;
   });
 
-  Map<String,dynamic>? prepare() => atomic(() {
+  Map<String,dynamic>? prepare({bool includeHeld = false}) => atomic(() {
     Map<String,dynamic>? ready;
     for(final pending in db.select('SELECT id,body FROM sync_pending WHERE blocked=0 ORDER BY max_seq')) {
       final body=Map<String,dynamic>.from(jsonDecode(pending['body'] as String) as Map);
       if((body['records'] as List).every((r)=>_accepted(r['table'] as String,r['row'] as Map?))) {
+        final held = (body['records'] as List).any((raw) {
+          final record = Map<String, dynamic>.from(raw as Map);
+          final group = groupIdFor(record['table'] as String, record['key'] as String,
+              record['row'] == null ? null : jsonEncode(record['row']));
+          return !_legacyQueue && !_groupUploadable(group);
+        });
+        if (held && !includeHeld) continue;
         ready??=body;
         continue;
       }
@@ -431,11 +616,26 @@ class RecordSyncStore {
     // One immutable group includes all committed changes visible at this point.
     // Never cut a salary/course transaction at an arbitrary row limit.
     final rows=<dynamic>[];
+    String? selectedGroup;
+    if (!_legacyQueue) {
+      for (final row in db.select(
+          "SELECT transaction_group_id g, MIN(seq) first_seq FROM sync_journal WHERE batch_id IS NULL AND transaction_group_id IS NOT NULL GROUP BY transaction_group_id ORDER BY first_seq")) {
+        final group = row['g'] as String;
+        if (_groupUploadable(group)) {
+          selectedGroup = group;
+          break;
+        }
+      }
+      if (selectedGroup == null) return null;
+    }
     for(final row in db.select('''SELECT j.* FROM sync_journal j JOIN
       (SELECT table_name,record_key,max(seq) last_seq FROM sync_journal WHERE batch_id IS NULL GROUP BY table_name,record_key) x ON j.seq=x.last_seq
       WHERE NOT EXISTS(SELECT 1 FROM sync_journal older WHERE older.table_name=j.table_name AND older.record_key=j.record_key AND older.batch_id IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.table_name=j.table_name AND c.record_key=j.record_key) ORDER BY j.seq''')) {
       if(!keys.containsKey(row['table_name'])) continue;
+      if (selectedGroup != null && row['transaction_group_id'] != selectedGroup) {
+        continue;
+      }
       // A replace import journals every row even when the value matches the
       // cloud baseline. Those entries must not be uploaded again.
       if(_matchesBase(row['table_name'] as String,row['record_key'] as String,row['payload'] as String?)) {
@@ -446,6 +646,19 @@ class RecordSyncStore {
       rows.add(row);
     }
     if(rows.isEmpty) return null;
+    const maxRecords = 10000;
+    const maxBytes = 20 * 1024 * 1024;
+    int encodedBytes(List<dynamic> batch) => utf8
+        .encode(jsonEncode([for (final row in batch) _pushRecord(row)]))
+        .length;
+    if (rows.length > maxRecords || encodedBytes(rows) > maxBytes) {
+      if (_legacyQueue) {
+        pauseUpload('batch_too_large');
+        return null;
+      }
+      if (selectedGroup != null) holdGroup(selectedGroup, 'batch_too_large');
+      return null;
+    }
     final maxSeq=rows.last['seq'] as int;
     final random=Random.secure();
     final id=List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
@@ -578,7 +791,7 @@ class RecordSyncStore {
   void discardUnsyncedLocalChanges() => atomic(() {
     if(db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_meta'").isEmpty) return;
     db.execute('UPDATE sync_meta SET generation=NULL,cursor=0 WHERE id=1');
-    for(final table in ['sync_base','sync_journal','sync_pending','sync_conflicts']) {
+    for(final table in ['sync_base','sync_journal','sync_pending','sync_conflicts','sync_group_holds']) {
       if(db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",[table]).isNotEmpty) {
         db.execute('DELETE FROM "$table"');
       }
@@ -624,8 +837,8 @@ class RecordSyncStore {
       }
       final cleared=Map<String,dynamic>.from(payload);
       cleared['linked_schedule_id']=null;
-      db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',
-        ['tutoring_sessions',key,jsonEncode(cleared)]);
+      _insertJournal('tutoring_sessions', key, jsonEncode(cleared),
+          groupId: 'schedule:${payload['linked_schedule_id']}');
     }
     return true;
   });
@@ -656,7 +869,10 @@ class RecordSyncStore {
         final reason = rejectedCodes.contains('E_FIELD_GROUP')
             ? 'rejected_field_group'
             : 'rejected_field_tie';
-        pauseUpload(reason);
+        for (final item in items) {
+          holdRecord(item['table'] as String, item['key'] as String, reason);
+        }
+        if (!hasUploadableWork) pauseUpload(reason);
         noteSyncAttempt(progressed: false);
         return;
       }
@@ -683,6 +899,7 @@ class RecordSyncStore {
                 item['version'],
                 item['row'] == null ? null : jsonEncode(item['row'])
               ]);
+          holdRecord(item['table'] as String, item['key'] as String, 'conflict');
         }
         noteSyncAttempt(progressed: false);
         return;
@@ -736,6 +953,7 @@ class RecordSyncStore {
         if((item['version'] as int)>_version(table,key) && _merge(_baseRow(table,key),localRow(table,key),item['row'] as Map?,table:table)==null) {
           db.execute('INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
             [item['table'],item['key'],item['version'],item['row']==null?null:jsonEncode(item['row'])]);
+          holdRecord(table, key, 'conflict');
         }
       } else {
         _base(item);
@@ -744,6 +962,14 @@ class RecordSyncStore {
     }
     if(maxSeq>=0) db.execute('DELETE FROM sync_pending WHERE id=?',[response['operationId']]);
     if (skipped.isNotEmpty) {
+      final reason = skipped
+          .map((item) => '${item['reason'] ?? 'payroll_skipped'}')
+          .toSet()
+          .join(',');
+      final holdReason =
+          reason.contains('not_primary') || reason.contains('pending_primary')
+              ? 'waiting_primary'
+              : 'payroll_skipped';
       for (final item in skipped) {
         final table = item['table'] as String?;
         final key = item['key'] as String?;
@@ -751,19 +977,16 @@ class RecordSyncStore {
         final exists = db.select(
             'SELECT 1 FROM sync_journal WHERE table_name=? AND record_key=? LIMIT 1',
             [table, key]).isNotEmpty;
-        if (exists) continue;
-        final local = localRow(table, key);
-        db.execute(
-            'INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',
-            [table, key, local == null ? null : jsonEncode(local)]);
+        if (!exists) {
+          final local = localRow(table, key);
+          _insertJournal(
+              table, key, local == null ? null : jsonEncode(local));
+        }
+        holdRecord(table, key, holdReason);
       }
-      final reason = skipped
-          .map((item) => '${item['reason'] ?? 'payroll_skipped'}')
-          .toSet()
-          .join(',');
-      pauseUpload(reason.contains('not_primary') || reason.contains('pending_primary')
-          ? 'waiting_primary'
-          : 'payroll_skipped');
+      if (!hasUploadableWork) {
+        pauseUpload(holdReason);
+      }
     } else if (!pull) {
       noteSyncAttempt(progressed: true);
       resumeUpload();
@@ -790,8 +1013,8 @@ class RecordSyncStore {
       _write({'table': table, 'key': key, 'row': merged});
     }
     db.execute(
-        'INSERT INTO sync_journal(table_name,record_key,payload,edited_at) VALUES(?,?,?,?)',
-        [table, key, jsonEncode(merged), editedAt]);
+        'INSERT INTO sync_journal(table_name,record_key,payload,edited_at,transaction_group_id) VALUES(?,?,?,?,?)',
+        [table, key, jsonEncode(merged), editedAt, groupIdFor(table, key, jsonEncode(merged))]);
     db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
   }
   void _write(Map<String,dynamic> item) {
@@ -843,10 +1066,12 @@ class RecordSyncStore {
     db.execute('DELETE FROM sync_conflicts WHERE table_name=? AND record_key=?',[table,key]);
     db.execute('DELETE FROM sync_journal WHERE table_name=? AND record_key=?',[table,key]);
     if(keepLocal && remote != null) {
-      db.execute('INSERT INTO sync_journal(table_name,record_key,payload) VALUES(?,?,?)',[table,key,local==null?null:jsonEncode(local)]);
+      _insertJournal(table, key, local == null ? null : jsonEncode(local));
     } else {
       _write({'table':table,'key':key,'row':remote});
     }
+    db.execute('DELETE FROM sync_group_holds WHERE group_id=?',
+        [groupIdFor(table, key, local == null ? null : jsonEncode(local))]);
     db.execute('UPDATE sync_meta SET capture=1 WHERE id=1');
     if (conflicts.isEmpty) resumeUpload(userResolved: true);
     if (!keepLocal && table == 'tutoring_sessions') {

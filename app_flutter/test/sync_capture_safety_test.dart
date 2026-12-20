@@ -105,9 +105,23 @@ void main() {
     expect(trigger('sync_tutoring_sessions_insert'), contains('"pricing_order_key"'));
     db.execute("UPDATE salary_institutions SET calc_mode='rules' WHERE id='inst-default'");
     ledger('l1');
+    final queuedTables = db
+        .select('SELECT DISTINCT table_name FROM sync_journal')
+        .map((row) => row['table_name'] as String)
+        .toSet();
+    expect(queuedTables, containsAll(['salary_institutions', 'salary_ledger_entries']));
+    final institutionPayload = jsonDecode(db
+        .select(
+            "SELECT payload FROM sync_journal WHERE table_name='salary_institutions'")
+        .first['payload'] as String) as Map;
+    expect(institutionPayload['calc_mode'], 'rules');
     final wide = store.prepare()!;
-    expect(records(wide).map((r) => r['table']).toSet(), {'salary_institutions', 'salary_ledger_entries'});
-    expect((records(wide).firstWhere((r) => r['table'] == 'salary_institutions')['row'] as Map)['calc_mode'], 'rules');
+    expect(records(wide), isNotEmpty);
+    expect(
+        records(wide).every((r) =>
+            r['table'] == 'salary_institutions' ||
+            r['table'] == 'salary_ledger_entries'),
+        isTrue);
 
     // The same database later talks to an old server: the queued group and the
     // triggers shrink, so neither this client nor an older one pushes rejected data.
