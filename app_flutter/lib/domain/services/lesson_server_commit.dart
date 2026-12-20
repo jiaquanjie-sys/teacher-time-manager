@@ -32,6 +32,7 @@ class LessonServerCommit {
     final operation = store.sealRecord('tutoring_sessions', jsonEncode([sessionId]));
     if (operation == null) return;
     final operationId = operation['operationId'] as String;
+    if (!store.beginSend(operationId)) return;
     try {
       final receipt = await _post(client, store, operation);
       try {
@@ -53,6 +54,8 @@ class LessonServerCommit {
       rethrow;
     } on TimeoutException {
       throw const AppException('尚未确认是否已保存，请稍后查看；不会重复记课');
+    } finally {
+      store.endSend(operationId);
     }
   }
 

@@ -146,6 +146,18 @@ class RecordSyncStore {
   SyncProgressGuard get progress => SyncProgressGuard(db);
   bool get uploadPaused => progress.paused;
   String? get pauseReason => progress.reason;
+  String? _sendingId;
+
+  String blockedKeys() {
+    final keys = <String>{
+      for (final row in db.select(
+          'SELECT table_name, record_key FROM sync_journal'))
+        '${row['table_name']}:${row['record_key']}',
+      for (final row in conflicts) '${row['table_name']}:${row['record_key']}',
+    }.toList()
+      ..sort();
+    return jsonEncode(keys);
+  }
 
   String progressFingerprint() {
     final records = <String>[];
@@ -161,6 +173,7 @@ class RecordSyncStore {
       types.add('${row['table_name']}:${row['record_key']}:${row['version']}');
       versions.add('${row['version']}');
     }
+    if (pauseReason != null) types.add(pauseReason!);
     return progress.fingerprint(
       recordIds: records,
       businessValues: values,
@@ -169,17 +182,53 @@ class RecordSyncStore {
     );
   }
 
+  bool _blockedRecordsChanged() {
+    final stored = progress.state['blocked_keys'] as String?;
+    if (stored == null || stored.isEmpty) return false;
+    final blocked = {
+      for (final key in jsonDecode(stored) as List) key as String,
+    };
+    final currentKeys = {
+      for (final key in jsonDecode(blockedKeys()) as List) key as String,
+    };
+    return blocked.any((key) => !currentKeys.contains(key));
+  }
+
   bool noteSyncAttempt({required bool progressed}) => progress.noteAttempt(
         fingerprint: progressFingerprint(),
         progressed: progressed,
         generation: generation,
+        reason: pauseReason,
+        blockedKeys: blockedKeys(),
       );
+
+  void pauseUpload(String reason) {
+    progress.pause(reason,
+        generation: generation, blockedKeys: blockedKeys());
+  }
 
   void resumeUpload({bool userResolved = false}) {
     progress.resumeIfProgress(
       fingerprint: progressFingerprint(),
       userResolved: userResolved,
+      relevant: userResolved || _blockedRecordsChanged(),
     );
+  }
+
+  void reevaluateBlocked() {
+    if (progress.paused) resumeUpload();
+  }
+
+  void retirePauseAfterGenerationReplace() => progress.retirePause();
+
+  bool beginSend(String operationId) {
+    if (_sendingId != null) return false;
+    _sendingId = operationId;
+    return true;
+  }
+
+  void endSend(String operationId) {
+    if (_sendingId == operationId) _sendingId = null;
   }
 
   /// Applying server-confirmed records may rewrite guarded salary history.
@@ -311,6 +360,12 @@ class RecordSyncStore {
       saveBase.dispose();
     }
     db.execute('UPDATE sync_meta SET generation=?,cursor=?,capture=1 WHERE id=1',[bootstrap['generation'],bootstrap['cursor']]);
+    final pausedGeneration = progress.state['generation'] as String?;
+    if (progress.paused &&
+        pausedGeneration != null &&
+        pausedGeneration != bootstrap['generation']) {
+      retirePauseAfterGenerationReplace();
+    }
   });
   bool _accepted(String table,Map? row)=>keys.containsKey(table) && (row==null || row.keys.every(columns[table]!.contains));
   Map<String,dynamic> _captured(String table,Map row)=>{for(final c in columns[table]!) if(row.containsKey(c)) c:row[c]};
@@ -528,6 +583,7 @@ class RecordSyncStore {
         db.execute('DELETE FROM "$table"');
       }
     }
+    retirePauseAfterGenerationReplace();
   });
   /// The server rejected this operation without writing it. A later local commit
   /// replaces the sealed body. A schedule deletion that is still the latest
@@ -600,7 +656,7 @@ class RecordSyncStore {
         final reason = rejectedCodes.contains('E_FIELD_GROUP')
             ? 'rejected_field_group'
             : 'rejected_field_tie';
-        progress.pause(reason, generation: generation);
+        pauseUpload(reason);
         noteSyncAttempt(progressed: false);
         return;
       }
@@ -705,12 +761,9 @@ class RecordSyncStore {
           .map((item) => '${item['reason'] ?? 'payroll_skipped'}')
           .toSet()
           .join(',');
-      progress.pause(
-        reason.contains('not_primary') || reason.contains('pending_primary')
-            ? 'waiting_primary'
-            : 'payroll_skipped',
-        generation: generation,
-      );
+      pauseUpload(reason.contains('not_primary') || reason.contains('pending_primary')
+          ? 'waiting_primary'
+          : 'payroll_skipped');
     } else if (!pull) {
       noteSyncAttempt(progressed: true);
       resumeUpload();

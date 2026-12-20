@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
+import 'package:teacher_time_manager/domain/services/sync_policy.dart';
 import 'package:teacher_time_manager/domain/services/sync_schema_view.dart';
 import 'package:teacher_time_manager/domain/services/workspace_changes.dart';
 import 'package:teacher_time_manager/modules/home/ui/sync_conflict_guide.dart';
@@ -201,6 +202,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
   bool importing = false;
   bool starting = false;
   bool recovering = false;
+  bool _manualProbe = false;
   bool authRequired = false;
   bool hasCache = false;
   int workspaceEpoch = 0;
@@ -638,6 +640,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     db.execute('DELETE FROM sync_journal');
     db.execute('DELETE FROM sync_pending');
     db.execute('DELETE FROM sync_conflicts');
+    recordSync?.retirePauseAfterGenerationReplace();
   }
 
   /// Generation exists but baseline tables/files are unsafe for pull or reset.
@@ -750,8 +753,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
       if (e.status == 409 && _isOperationReused(e)) {
         db.execute('PRAGMA query_only=OFF');
         try {
-          recordSync?.progress.pause('operation_reused',
-              generation: recordSync?.generation);
+          recordSync?.pauseUpload('operation_reused');
         } finally {
           db.execute('PRAGMA query_only=ON');
         }
@@ -763,14 +765,26 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     markStartup('incremental_pull');
     diagnostics.event('startup.incremental_pull',
         count: changeCount, pages: pages, bytes: pullBytes);
+    db.execute('PRAGMA query_only=OFF');
+    try {
+      store.reevaluateBlocked();
+    } finally {
+      db.execute('PRAGMA query_only=ON');
+    }
 
     // 本次不兼容升级在用户确认并用服务器资料替换本机之前，不上传旧队列。
-    final replaceAccepted = LocalSnapshotReplace.accepted(
-        Directory(widget.bootstrap.dataDir));
-    final mayPush = replaceAccepted &&
-        membership.entitled &&
-        !membership.offline &&
-        !membership.updateReadOnly;
+    final mayPush = evaluateSync(SyncContext(
+      replaceAccepted:
+          LocalSnapshotReplace.accepted(Directory(widget.bootstrap.dataDir)),
+      entitled: membership.entitled,
+      offline: membership.offline,
+      updateReadOnly: membership.updateReadOnly,
+      canWrite: membership.canWrite,
+      holdReadOnly: false,
+      hasConflicts: store.conflicts.isNotEmpty,
+      uploadPaused: store.uploadPaused,
+      pauseReason: store.pauseReason,
+    )).mayPush;
     if (mayPush && store.conflicts.isEmpty) {
       var pushBytes = 0;
       var pushCount = 0;
@@ -789,6 +803,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
           }
           if (operation == null) break;
           final Map<String, dynamic> receipt;
+          if (!store.beginSend(operation['operationId'] as String)) break;
           try {
             receipt = await widget.client.request(
                 'POST',
@@ -802,8 +817,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
             if (e.status == 409 && _isOperationReused(e)) {
               db.execute('PRAGMA query_only=OFF');
               try {
-                store.progress.pause('operation_reused',
-                    generation: store.generation);
+                store.pauseUpload('operation_reused');
               } finally {
                 db.execute('PRAGMA query_only=ON');
               }
@@ -833,6 +847,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               continue;
             }
             rethrow;
+          } finally {
+            store.endSend(operation['operationId'] as String);
           }
           pushBytes += widget.client.lastResponseBytes ?? 0;
           pushCount++;
@@ -1504,13 +1520,20 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
     final db = widget.bootstrap.database;
     final beforeConflicts = store.conflicts.length;
     final restoreQueryOnly = holdReadOnly || !membership.canWrite ? 1 : 0;
-    final mayPush = (holdReadOnly
-            ? (membership.entitled &&
-                !membership.offline &&
-                !membership.updateReadOnly)
-            : membership.canWrite) &&
-        !conflictHold &&
-        !uploadPaused;
+    SyncDecision admission() => evaluateSync(SyncContext(
+          replaceAccepted: LocalSnapshotReplace.accepted(
+              Directory(widget.bootstrap.dataDir)),
+          entitled: membership.entitled,
+          offline: membership.offline,
+          updateReadOnly: membership.updateReadOnly,
+          canWrite: membership.canWrite,
+          holdReadOnly: holdReadOnly,
+          hasConflicts: store.conflicts.isNotEmpty,
+          uploadPaused: store.uploadPaused,
+          pauseReason: store.pauseReason,
+          manualProbe: _manualProbe,
+        ));
+    var mayPush = admission().mayPush;
     Future<void> pullChanges() async {
       if (!(ignoreEditors || !editorActive)) return;
       if (!(force || DateTime.now().difference(lastPull).inSeconds >= 30)) {
@@ -1552,6 +1575,9 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
 
     try {
       if (pullFirst) await pullChanges();
+      store.reevaluateBlocked();
+      mayPush = admission().mayPush;
+      _manualProbe = false;
       if (mayPush) {
         for (var attempt = 0; attempt < 3; attempt++) {
           var operation = store.prepare();
@@ -1581,6 +1607,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               operation: operation['operationId'] as String,
               count: (operation['records'] as List).length);
           final Map<String, dynamic> receipt;
+          if (!store.beginSend(operation['operationId'] as String)) break;
           try {
             receipt = await widget.client.request(
                 'POST',
@@ -1598,8 +1625,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
             if (e.status == 409 && _isOperationReused(e)) {
               db.execute('PRAGMA query_only=OFF');
               try {
-                store.progress.pause('operation_reused',
-                    generation: store.generation);
+                store.pauseUpload('operation_reused');
               } finally {
                 db.execute('PRAGMA query_only=$restoreQueryOnly');
               }
@@ -1615,6 +1641,8 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
               continue;
             }
             rethrow;
+          } finally {
+            store.endSend(operation['operationId'] as String);
           }
           if (!mounted) return;
           db.execute('PRAGMA query_only=OFF');
@@ -1658,6 +1686,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
         }
       }
       if (!pullFirst) await pullChanges();
+      store.reevaluateBlocked();
       failures = 0;
       retryAt = DateTime.fromMillisecondsSinceEpoch(0);
       if (membership.offline) unawaited(membership.refresh());
@@ -2091,15 +2120,16 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
             !connectionOffline)
           MaterialBanner(
               content: SelectableText(status.isEmpty
-                  ? '同步上传已暂停，本地修改仍保留。可查看原因后安全重试。'
+                  ? '同步上传已暂停，本地修改仍保留。可查看原因后检查并重试。'
                   : status),
               actions: [
                 TextButton(
                     onPressed: () {
-                      recordSync?.resumeUpload(userResolved: true);
+                      recordSync?.reevaluateBlocked();
+                      _manualProbe = recordSync?.uploadPaused == true;
                       unawaited(upload(force: true));
                     },
-                    child: const Text('安全重试')),
+                    child: const Text('检查并重试')),
               ]),
         if (ready && migrationMessage != null)
           MaterialBanner(content: Text(migrationMessage!), actions: [

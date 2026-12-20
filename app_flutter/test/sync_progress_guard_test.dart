@@ -36,7 +36,35 @@ void main() {
     expect(guard.paused, isTrue);
     guard.resumeIfProgress(fingerprint: 'same', userResolved: false);
     expect(guard.paused, isTrue);
-    guard.resumeIfProgress(fingerprint: 'changed', userResolved: false);
+    guard.resumeIfProgress(
+        fingerprint: 'changed', userResolved: false, relevant: false);
+    expect(guard.paused, isTrue);
+    guard.resumeIfProgress(
+        fingerprint: 'changed', userResolved: false, relevant: true);
     expect(guard.paused, isFalse);
+  });
+
+  test('reason_change_resets_the_reason_budget', () {
+    for (var i = 0; i < SyncProgressGuard.consecutiveLimit; i++) {
+      guard.noteAttempt(
+        fingerprint: 'group',
+        progressed: false,
+        generation: 'g1',
+        reason: 'rejected_field_group',
+      );
+    }
+    expect(guard.paused, isTrue);
+    guard.resumeIfProgress(
+        fingerprint: 'group', userResolved: true, relevant: true);
+    for (var i = 0; i < SyncProgressGuard.consecutiveLimit - 1; i++) {
+      guard.noteAttempt(
+        fingerprint: 'tie',
+        progressed: false,
+        generation: 'g1',
+        reason: 'rejected_field_tie',
+      );
+    }
+    expect(guard.paused, isFalse);
+    expect(guard.state['consecutive'], SyncProgressGuard.consecutiveLimit - 1);
   });
 }

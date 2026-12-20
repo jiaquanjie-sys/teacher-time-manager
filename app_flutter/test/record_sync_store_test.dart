@@ -703,4 +703,81 @@ void main() {
       expect(next['operationId'], isNot(op['operationId']));
     });
   });
+
+  test('confirmed_generation_replace_retires_old_pause', () {
+    store.progress.pause('no_progress', generation: 'g');
+    expect(store.uploadPaused, isTrue);
+    store.discardUnsyncedLocalChanges();
+    store.reconcileBootstrap({
+      'generation': 'g2',
+      'cursor': 0,
+      'records': const [],
+    }, localClean: true);
+    expect(store.generation, 'g2');
+    expect(store.uploadPaused, isFalse);
+  });
+
+  test('cancelled_generation_replace_keeps_old_pause', () {
+    store.progress.pause('no_progress', generation: 'g');
+    expect(store.uploadPaused, isTrue);
+    expect(store.generation, 'g');
+    expect(store.uploadPaused, isTrue);
+    expect(store.pauseReason, 'no_progress');
+  });
+
+  test('unrelated_local_edit_does_not_resume_pause', () {
+    db.execute("INSERT INTO tasks VALUES('a','local')");
+    store.pauseUpload('no_progress');
+    db.execute("INSERT INTO tasks VALUES('b','other')");
+    store.resumeUpload();
+    expect(store.uploadPaused, isTrue);
+  });
+
+  test('relevant_remote_change_rechecks_only_affected_group', () {
+    db.execute("INSERT INTO tasks VALUES('a','local')");
+    store.pauseUpload('no_progress');
+    db.execute("INSERT INTO tasks VALUES('b','other')");
+    store.accept({
+      'generation': 'g',
+      'cursor': 1,
+      'records': [
+        {
+          'table': 'tasks',
+          'key': '["b"]',
+          'version': 2,
+          'row': {'id': 'b', 'name': 'remote-b'}
+        }
+      ],
+    }, pull: true);
+    store.reevaluateBlocked();
+    expect(store.uploadPaused, isTrue);
+    db.execute("DELETE FROM sync_journal WHERE table_name='tasks' AND record_key='[\"a\"]'");
+    store.reevaluateBlocked();
+    expect(store.uploadPaused, isFalse);
+    expect(store.pendingCount, greaterThan(0));
+  });
+
+  test('readonly_recovery_does_not_unlock_business_tables', () {
+    store.progress.pause('no_progress', generation: 'g');
+    db.execute('PRAGMA query_only=ON');
+    store.reevaluateBlocked();
+    expect(db.select('PRAGMA query_only').first.values.first, 1);
+    expect(store.uploadPaused, isTrue);
+    expect(
+        () => db.execute("INSERT INTO tasks VALUES('locked','no')"),
+        throwsA(isA<SqliteException>()));
+    db.execute('PRAGMA query_only=OFF');
+  });
+
+  test('lesson_and_background_share_single_flight', () {
+    db.execute("INSERT INTO tasks VALUES('a','one')");
+    final first = store.prepare();
+    expect(first, isNotNull);
+    expect(store.beginSend(first!['operationId'] as String), isTrue);
+    expect(store.beginSend(first['operationId'] as String), isFalse);
+    expect(store.prepare()!['operationId'], first['operationId']);
+    store.endSend(first['operationId'] as String);
+    expect(store.beginSend(first['operationId'] as String), isTrue);
+    store.endSend(first['operationId'] as String);
+  });
 }

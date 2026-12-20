@@ -1651,6 +1651,110 @@ void main() {
     expect(find.textContaining('同步冲突反复出现'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('startup_respects_existing_pause', (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute("UPDATE user_preferences SET wake_time='07:31'");
+    api.pushFailure = CloudFailure('无法连接云端，请检查网络后重试');
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    db.execute(
+        "UPDATE sync_pause SET paused=1, reason='no_progress', generation=? WHERE id=1",
+        [api.generation]);
+    await tester.pumpWidget(const SizedBox());
+    api.pushFailure = null;
+    api.pushRequests = 0;
+    api.pushBodies.clear();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(api.pushRequests, 0);
+    expect(
+        db.select('SELECT paused FROM sync_pause WHERE id=1').single['paused'],
+        1);
+    expect(db.select('SELECT count(*) n FROM sync_journal').first['n'],
+        greaterThan(0));
+    expect(
+        db.select("SELECT wake_time FROM user_preferences").single['wake_time'],
+        '07:31');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pull_recomputes_push_admission', (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute(
+        "INSERT INTO semesters(id,name,start_date,end_date,total_teaching_weeks,week1_start_date,is_active) VALUES('s-pull','本机学期','2026-01-01','2026-06-01',20,'2026-01-01',0)");
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    db.execute("UPDATE semesters SET name='本机已改' WHERE id='s-pull'");
+    db.execute("UPDATE user_preferences SET wake_time='07:33'");
+    api.enqueuePullChange([
+      {
+        'table': 'semesters',
+        'key': '["s-pull"]',
+        'version': 2,
+        'row': {
+          'id': 's-pull',
+          'name': '云端已改',
+          'start_date': '2026-01-01',
+          'end_date': '2026-06-01',
+          'total_teaching_weeks': 20,
+          'week1_start_date': '2026-01-01',
+          'is_active': 0,
+        }
+      }
+    ]);
+    api.pushRequests = 0;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(db.select('SELECT count(*) n FROM sync_conflicts').first['n'],
+        greaterThan(0));
+    expect(api.pushRequests, 0);
+    expect(
+        db.select("SELECT name FROM semesters WHERE id='s-pull'").single['name'],
+        '本机已改');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manual_retry_does_not_claim_resolution', (tester) async {
+    final api = MemoryCloud();
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    db.execute("UPDATE user_preferences SET wake_time='07:32'");
+    api.conflictReply = {
+      'conflicts': [
+        {
+          'table': 'user_preferences',
+          'key': '["default"]',
+          'version': 1,
+          'code': 'E_FIELD_GROUP',
+          'row': db.select('SELECT * FROM user_preferences').single
+        }
+      ]
+    };
+    await tester.tap(find.text('立即保存'));
+    await tester.pumpAndSettle();
+    expect(
+        db.select('SELECT paused FROM sync_pause WHERE id=1').single['paused'],
+        1);
+    expect(find.text('检查并重试'), findsOneWidget);
+    await tester.tap(find.text('检查并重试'));
+    await tester.pumpAndSettle();
+    expect(
+        db.select('SELECT paused FROM sync_pause WHERE id=1').single['paused'],
+        1);
+    expect(
+        db.select("SELECT wake_time FROM user_preferences").single['wake_time'],
+        '07:32');
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 

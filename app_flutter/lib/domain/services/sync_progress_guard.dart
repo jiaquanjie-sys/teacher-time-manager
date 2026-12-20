@@ -49,6 +49,12 @@ class SyncProgressGuard {
       )
     ''');
     db.execute('INSERT OR IGNORE INTO sync_pause(id) VALUES(1)');
+    if (!db.select('PRAGMA table_info(sync_pause)').any((row) => row['name'] == 'blocked_keys')) {
+      db.execute('ALTER TABLE sync_pause ADD COLUMN blocked_keys TEXT');
+    }
+    if (!db.select('PRAGMA table_info(sync_pause)').any((row) => row['name'] == 'reason_key')) {
+      db.execute('ALTER TABLE sync_pause ADD COLUMN reason_key TEXT');
+    }
   }
 
   Map<String, Object?> get state {
@@ -98,6 +104,8 @@ class SyncProgressGuard {
     required bool progressed,
     required String? generation,
     DateTime? now,
+    String? reason,
+    String? blockedKeys,
   }) {
     if (_readonly) return !paused;
     install();
@@ -109,11 +117,16 @@ class SyncProgressGuard {
     var windowCount = current['window_count'] as int? ?? 0;
     var windowStarted = current['window_started'] as int?;
     final previous = current['fingerprint'] as String?;
+    final previousReason = current['reason_key'] as String?;
+    final reasonKey = reason ?? previousReason;
     if (progressed) {
       consecutive = 0;
       batchRetries = 0;
       windowCount = 0;
       windowStarted = at.millisecondsSinceEpoch;
+    } else if (reasonKey != null && previousReason != null && reasonKey != previousReason) {
+      consecutive = 1;
+      batchRetries = 1;
     } else if (previous != fingerprint) {
       consecutive = 1;
       batchRetries++;
@@ -134,11 +147,12 @@ class SyncProgressGuard {
         windowCount >= windowLimit;
     db.execute(
       '''UPDATE sync_pause SET paused=?, reason=?, fingerprint=?, consecutive=?,
-         batch_retries=?, window_started=?, window_count=?, generation=?, updated_at=?
+         batch_retries=?, window_started=?, window_count=?, generation=?, updated_at=?,
+         reason_key=?, blocked_keys=?
          WHERE id=1''',
       [
         exhausted ? 1 : 0,
-        exhausted ? 'no_progress' : null,
+        exhausted ? (reason ?? 'no_progress') : null,
         fingerprint,
         consecutive,
         batchRetries,
@@ -146,17 +160,26 @@ class SyncProgressGuard {
         windowCount,
         generation,
         at.toIso8601String(),
+        reasonKey,
+        blockedKeys ?? current['blocked_keys'],
       ],
     );
     return !exhausted;
   }
 
-  void pause(String reason, {String? generation}) {
+  void pause(String reason, {String? generation, String? blockedKeys}) {
     if (_readonly) return;
     install();
     db.execute(
-      'UPDATE sync_pause SET paused=1, reason=?, generation=?, updated_at=? WHERE id=1',
-      [reason, generation, DateTime.now().toUtc().toIso8601String()],
+      '''UPDATE sync_pause SET paused=1, reason=?, generation=?, updated_at=?,
+         reason_key=?, blocked_keys=? WHERE id=1''',
+      [
+        reason,
+        generation,
+        DateTime.now().toUtc().toIso8601String(),
+        reason,
+        blockedKeys ?? state['blocked_keys'],
+      ],
     );
   }
 
@@ -164,16 +187,29 @@ class SyncProgressGuard {
   void resumeIfProgress({
     required String fingerprint,
     required bool userResolved,
+    bool relevant = true,
   }) {
     if (_readonly) return;
     install();
     if (!paused) return;
     final previous = state['fingerprint'] as String?;
-    if (!userResolved && previous == fingerprint) return;
+    if (!userResolved && (previous == fingerprint || !relevant)) return;
     db.execute(
       '''UPDATE sync_pause SET paused=0, reason=NULL, consecutive=0,
          batch_retries=0, window_count=0, fingerprint=?, updated_at=? WHERE id=1''',
       [fingerprint, DateTime.now().toUtc().toIso8601String()],
+    );
+  }
+
+  /// 获授权的基准替换完成后，旧 generation 的暂停不再约束新基准。
+  void retirePause() {
+    if (_readonly) return;
+    install();
+    db.execute(
+      '''UPDATE sync_pause SET paused=0, reason=NULL, consecutive=0,
+         batch_retries=0, window_count=0, fingerprint=NULL, generation=NULL,
+         reason_key=NULL, blocked_keys=NULL, updated_at=? WHERE id=1''',
+      [DateTime.now().toUtc().toIso8601String()],
     );
   }
 }
