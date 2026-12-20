@@ -1,7 +1,7 @@
 name: teacher_time_manager
 description: 时间工作台（Flutter Desktop）
 publish_to: "none"
-version: 0.2.52+69
+version: 0.2.53+70
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
