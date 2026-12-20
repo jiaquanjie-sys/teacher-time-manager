@@ -66,7 +66,10 @@
     "migrations/063_trial_reward_backfill.sql",
     "migrations/064_salary_payroll_state.sql",
     "migrations/065_salary_incremental_payroll.sql",
-    "migrations/066_payroll_legacy_exit.sql"
+    "migrations/066_payroll_legacy_exit.sql",
+    "migrations/067_local_salary_preview.sql",
+    "migrations/068_salary_session_snapshots.sql",
+    "migrations/069_salary_reconciliation.sql"
   ],
   "_comments": {
     "001": "M01 user-settings — register in migrations/ and append path here",

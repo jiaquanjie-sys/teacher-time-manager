@@ -5,6 +5,7 @@ import 'package:teacher_time_manager/core/result/user_error.dart';
 import 'dart:async';
 
 import 'package:teacher_time_manager/domain/salary_framework/client_payroll.dart';
+import 'package:teacher_time_manager/domain/salary_framework/estimate_file_cache.dart';
 import 'package:teacher_time_manager/domain/services/record_sync_store.dart';
 import 'package:teacher_time_manager/domain/services/sync_policy.dart';
 import 'package:teacher_time_manager/domain/services/sync_request_budget.dart';
@@ -260,6 +261,14 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
   @override
   void initState() {
     super.initState();
+    final generationRows = widget.bootstrap.database
+        .select('SELECT generation FROM sync_meta WHERE id=1');
+    EstimateFileCache.bind(
+      widget.bootstrap.dataDir,
+      generation: generationRows.isEmpty
+          ? ''
+          : (generationRows.first['generation'] as String? ?? ''),
+    );
     widget.client
       ..appVersion = updateVersion
       ..schemaVersion = widget.bootstrap.database
@@ -1412,6 +1421,7 @@ class _CloudWorkspaceState extends State<CloudWorkspace>
         response: response,
         scripts: await createDefaultMigrationSource().loadAll(),
       );
+      EstimateFileCache.current?.invalidateAll();
       snapshotReplacePending = true;
       if (!mounted) return;
       setState(() {

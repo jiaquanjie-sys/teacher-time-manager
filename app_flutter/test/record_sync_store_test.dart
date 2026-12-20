@@ -887,6 +887,52 @@ void main() {
     salaryDb.dispose();
   });
 
+  test('non_primary_session_group_uploads_without_salary_rows', () {
+    final salaryDb = sqlite3.openInMemory();
+    addTearDown(salaryDb.dispose);
+    salaryDb.execute(
+        'CREATE TABLE tutoring_sessions(id TEXT PRIMARY KEY, status TEXT NOT NULL)');
+    salaryDb.execute(
+        'CREATE TABLE salary_ledger_entries(id TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_id TEXT NOT NULL, amount_fen INTEGER NOT NULL)');
+    final salary = RecordSyncStore(salaryDb)
+      ..install({
+        'tutoring_sessions': ['id'],
+        'salary_ledger_entries': ['id'],
+      }, serverColumns: {
+        'tutoring_sessions': ['id', 'status'],
+        'salary_ledger_entries': ['id', 'source_type', 'source_id', 'amount_fen'],
+      });
+    salary.initialize({'generation': 'g', 'cursor': 0, 'records': []});
+    salary.setPayrollPrimary(false);
+    salaryDb.execute("INSERT INTO tutoring_sessions VALUES('s1','completed')");
+    salaryDb.execute(
+        "INSERT INTO salary_ledger_entries VALUES('pay','session','s1',7500)");
+    expect(salary.hasUploadableWork, isTrue);
+    final first = salary.prepare()!;
+    expect(
+        [for (final raw in first['records'] as List) (raw as Map)['table']],
+        ['tutoring_sessions']);
+    salary.accept({
+      'generation': 'g',
+      'operationId': first['operationId'],
+      'records': [
+        {
+          'table': 'tutoring_sessions',
+          'key': '["s1"]',
+          'version': 1,
+          'row': {'id': 's1', 'status': 'completed'}
+        }
+      ],
+    });
+    expect(salary.prepare(), isNull);
+    expect(
+        salaryDb
+            .select(
+                "SELECT count(*) n FROM sync_journal WHERE table_name='salary_ledger_entries' AND batch_id IS NULL")
+            .single['n'],
+        1);
+  });
+
   test('primary_claim_rechecks_waiting_primary', () {
     final salaryDb = sqlite3.openInMemory();
     salaryDb.execute(
@@ -982,6 +1028,67 @@ void main() {
     expect(store.prepare(), isNull);
     expect(store.uploadPaused, isTrue);
     expect(store.pauseReason, 'batch_too_large');
+  });
+
+  test('second_completed_occurrence_is_kept_as_conflict', () {
+    final sessionDb = sqlite3.openInMemory();
+    addTearDown(sessionDb.dispose);
+    sessionDb.execute('''
+      CREATE TABLE tutoring_sessions(
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        occurrence_key TEXT
+      )
+    ''');
+    sessionDb.execute(
+        "CREATE UNIQUE INDEX idx_tutoring_sessions_occurrence_completed ON tutoring_sessions(occurrence_key) WHERE status='completed' AND occurrence_key IS NOT NULL AND occurrence_key != ''");
+    final sessionStore = RecordSyncStore(sessionDb)
+      ..install({
+        'tutoring_sessions': ['id'],
+      }, serverColumns: {
+        'tutoring_sessions': ['id', 'status', 'occurrence_key'],
+      });
+    sessionStore.initialize({
+      'generation': 'g',
+      'cursor': 0,
+      'records': [
+        {
+          'table': 'tutoring_sessions',
+          'key': '["local"]',
+          'version': 1,
+          'row': {
+            'id': 'local',
+            'status': 'completed',
+            'occurrence_key': 'sched-1:2026-11-01'
+          }
+        }
+      ]
+    });
+    sessionDb.execute(
+        "INSERT INTO tutoring_sessions VALUES('local','completed','sched-1:2026-11-01')");
+    sessionStore.accept({
+      'generation': 'g',
+      'cursor': 1,
+      'records': [
+        {
+          'table': 'tutoring_sessions',
+          'key': '["remote"]',
+          'version': 1,
+          'row': {
+            'id': 'remote',
+            'status': 'completed',
+            'occurrence_key': 'sched-1:2026-11-01'
+          }
+        }
+      ]
+    }, pull: true);
+    expect(
+        sessionDb
+            .select("SELECT id FROM tutoring_sessions WHERE status='completed'")
+            .map((row) => row['id'])
+            .toList(),
+        ['local']);
+    expect(sessionStore.conflicts, isNotEmpty);
   });
 
   test('oversized_single_payload_is_held_at_the_20_mib_boundary', () {

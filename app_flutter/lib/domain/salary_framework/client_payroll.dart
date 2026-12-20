@@ -7,6 +7,8 @@ import 'package:teacher_time_manager/domain/salary_framework/payroll_incremental
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_compute_coordinator.dart';
 import 'package:teacher_time_manager/domain/salary_framework/salary_ledger_core.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_period_reconciliation.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_session_snapshot.dart';
 
 /// 主设备在本地把未封账金额写入账本。界面不等待这次计算。
 class ClientPayroll {
@@ -37,6 +39,29 @@ class ClientPayroll {
     _timer = null;
     bind(db);
     SalaryComputeCoordinator.of(db).requestLedger(db);
+    catchUpDuePeriods(db);
+  }
+
+  static void catchUpDuePeriods(Database db) {
+    if (!_primary(db)) return;
+    try {
+      SalaryPeriodReconciliation.ensureSchema(db);
+      db.execute(
+          'INSERT OR IGNORE INTO salary_period_catchup(id) VALUES(1)');
+      SalaryPeriodReconciliation.reconcileDuePeriods(db);
+      final today = RulesFramework(db).today;
+      final month = today.length >= 7 ? today.substring(0, 7) : today;
+      final last = db
+          .select('SELECT last_month FROM salary_period_catchup WHERE id=1')
+          .first['last_month'] as String?;
+      if (last != month) {
+        SalaryPeriodReconciliation.reconcileDuePeriods(db);
+        db.execute(
+          'UPDATE salary_period_catchup SET last_month=?, updated_at=? WHERE id=1',
+          [month, DateTime.now().toUtc().toIso8601String()],
+        );
+      }
+    } catch (_) {}
   }
 
   static Future<void> ensureCurrentLedger(Database db) async {
@@ -87,6 +112,7 @@ class ClientPayroll {
       }
     });
     lastApplyCount = count;
+    writeSalarySessionSnapshots(db, state, source: 'official');
     return count;
   }
 
@@ -302,7 +328,17 @@ int _apply(Database db, dynamic desired, String today, Set<String> settleSession
   for (final item in active.entries) {
     if (wanted.containsKey(item.key)) continue;
     final current = item.value;
-    if (current['source_type'] != 'session' && current['source_type'] != 'obligation') continue;
+    if (current['source_type'] != 'session' &&
+        current['source_type'] != 'obligation' &&
+        current['source_type'] != 'adjustment') continue;
+    if (current['source_type'] == 'adjustment') {
+      final sessionId = current['source_id'] as String?;
+      if (sessionId == null) continue;
+      final stillCompleted = db.select(
+          "SELECT 1 FROM tutoring_sessions WHERE id=? AND status='completed' LIMIT 1",
+          [sessionId]);
+      if (stillCompleted.isNotEmpty) continue;
+    }
     if (current['source_type'] == 'session' && blocked.contains(current['source_id'])) continue;
     final rolledBack = current['calculation_scope'] != 'group' && legacy.contains(current['scope_id']);
     if (frozen(current)) {

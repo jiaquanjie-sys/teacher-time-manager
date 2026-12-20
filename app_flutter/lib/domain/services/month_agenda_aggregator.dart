@@ -76,6 +76,12 @@ String resolveYearMonth({String? yearMonth, DateTime? anchor}) {
       record.calculatedAmount,
       record.adjustedAmount,
     );
+  } else if (completed &&
+      record == null &&
+      pricingClass != null &&
+      institutionById(institutions)[pricingClass.institutionId]?.rulesMode ==
+          true) {
+    salaryAmount = null;
   } else if (pricingClass != null &&
       _canEstimateSessionSalary(pricingClass, durationMinutes) &&
       (!completed || session != null)) {

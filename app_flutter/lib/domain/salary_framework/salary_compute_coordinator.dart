@@ -3,6 +3,9 @@ import 'dart:isolate';
 
 import 'package:sqlite3/sqlite3.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
+import 'package:teacher_time_manager/domain/salary_framework/estimate_file_cache.dart';
+import 'package:teacher_time_manager/domain/salary_framework/local_salary_preview.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_session_snapshot.dart';
 import 'package:teacher_time_manager/domain/salary_framework/payroll_incremental.dart';
 import 'package:teacher_time_manager/domain/salary_framework/payroll_scope.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
@@ -714,6 +717,49 @@ class SalaryComputeCoordinator {
       input.computableOverlays,
       viewToken.viewKey,
     );
+    if (!forceRefresh) {
+      final fileHit = EstimateFileCache.current?.read(capturedIdentity);
+      if (fileHit != null &&
+          _coversOverlays(fileHit, input.computableOverlays)) {
+        estimateHits++;
+        _amounts[viewToken.viewKey] =
+            _CachedAmounts(salarySourceStamp(db), fileHit, capturedIdentity);
+        for (final overlay in input.computableOverlays) {
+          final id = overlay['id'] as String;
+          final amount = fileHit[id];
+          if (amount == null) continue;
+          items[id] = SalaryEstimateItem(
+            sessionId: id,
+            state: SalaryEstimateItemState.latest,
+            amountFen: amount,
+            dependencyScopeId: overlay['institution_id'] as String?,
+          );
+        }
+        for (final id in input.expectedIds) {
+          items.putIfAbsent(
+            id,
+            () => SalaryEstimateItem(
+              sessionId: id,
+              state: SalaryEstimateItemState.failed,
+              reasonCode: 'E_RESULT_MISSING',
+            ),
+          );
+        }
+        return SalaryEstimateResult(
+          identity: identityOf(capturedIdentity),
+          expectedIds: input.expectedIds,
+          items: items,
+          outcome: salaryEstimateOutcomeOf(
+            cancelled: false,
+            expectedIds: input.expectedIds,
+            items: items,
+            unexplainedIds: const [],
+            captureFailed: false,
+          ),
+          input: input,
+        );
+      }
+    }
     try {
       final stamp = salarySourceStamp(db);
       final submitted = await submit(SalaryComputeRequest(
@@ -759,6 +805,7 @@ class SalaryComputeCoordinator {
       final amounts = projected == null
           ? const <String, int>{}
           : pendingSessionAmounts(projected);
+      // 仅完整成功的结果可写入文件缓存；失败或缺项不得伪装成可复用结果。
       final blockedProjected = <String, Map<String, Object?>>{
         for (final row in projected?.blocked ?? const <Map<String, Object?>>[])
           if (row['sessionId'] is String) row['sessionId'] as String: row,
@@ -850,6 +897,9 @@ class SalaryComputeCoordinator {
           input: input,
         );
       }
+      if (outcome == SalaryEstimateOutcome.complete && amounts.isNotEmpty) {
+        EstimateFileCache.current?.write(capturedIdentity, amounts);
+      }
       final result = SalaryEstimateResult(
         identity: identityOf(capturedIdentity),
         expectedIds: input.expectedIds,
@@ -918,7 +968,8 @@ class SalaryComputeCoordinator {
         estimateHits++;
         return cached.amounts;
       }
-      final reused = _reuseEstimateAmounts(identity, overlays);
+      final reused = _reuseEstimateAmounts(identity, overlays) ??
+          EstimateFileCache.current?.read(identity);
       if (reused != null && _coversOverlays(reused, overlays)) {
         estimateHits++;
         _amounts[key] = _CachedAmounts(stamp, reused, identity);
@@ -1060,8 +1111,16 @@ class SalaryComputeCoordinator {
         _coversOverlays(cached.amounts, overlays)) {
       return true;
     }
-    final reused = _reuseEstimateAmounts(identity, overlays);
+    final reused = _reuseEstimateAmounts(identity, overlays) ??
+        EstimateFileCache.current?.read(identity);
     return reused != null && _coversOverlays(reused, overlays);
+  }
+
+  void forgetEstimateMemory() {
+    _amounts.clear();
+    _projections.clear();
+    _estimateViews.clear();
+    _identityMemo.clear();
   }
 
   SalaryEstimateSnapshot estimateSnapshot(String key) =>
@@ -1626,6 +1685,12 @@ class SalaryComputeCoordinator {
         publishedSource = captured;
         if (database != null) {
           _rememberScopeResults(database, output, const []);
+          if (!payrollDatabaseReadonly(database)) {
+            writeLocalSalaryPreview(database, output.baseline,
+                sourceStamp: captured);
+            writeSalarySessionSnapshots(database, output.baseline,
+                source: 'local');
+          }
         }
         _complete(job, SalaryTaskResult(state: output.baseline, applied: false));
         return;
@@ -1647,6 +1712,12 @@ class SalaryComputeCoordinator {
             publishedSource = captured;
             if (database != null) {
               _rememberScopeResults(database, output, const []);
+              if (lastApplyOutcome == PayrollApplyOutcome.waitingPrimary) {
+                writeLocalSalaryPreview(database, output.baseline,
+                    sourceStamp: captured);
+                writeSalarySessionSnapshots(database, output.baseline,
+                    source: 'local');
+              }
             }
             _complete(
                 job, SalaryTaskResult(state: output.baseline, applied: false));
@@ -1789,13 +1860,19 @@ class SalaryComputeCoordinator {
     }
     final amountsKey = spec.amountsKey;
     if (amountsKey != null) {
+      final amounts = pendingSessionAmounts(output.projected!);
+      final identity = request.db == null
+          ? ''
+          : estimateCacheIdentity(request.db!, spec.pending, spec.key);
       _amounts[amountsKey] = _CachedAmounts(
         request.sourceVersion,
-        pendingSessionAmounts(output.projected!),
-        request.db == null
-            ? ''
-            : estimateCacheIdentity(request.db!, spec.pending, spec.key),
+        amounts,
+        identity,
       );
+      if (identity.isNotEmpty &&
+          spec.pending.every((row) => amounts.containsKey(row['id']))) {
+        EstimateFileCache.current?.write(identity, amounts);
+      }
       if (request.db != null) {
         _rememberScopeResults(request.db!, output, spec.pending);
       }
@@ -1872,7 +1949,7 @@ String estimateCacheIdentity(
   ].join(',');
   if (graph.slices.isEmpty) {
     final memoKey =
-        '$scope|${payrollChangeSeq(db)}|${RulesFramework(db).today}|${RulesFramework(db).accountTimezone}|${SalaryComputeCoordinator.peek(db)?.ruleAvailabilityGeneration ?? 0}|$overlayKey';
+        '$scope|${_datasetGeneration(db)}|${payrollChangeSeq(db)}|${RulesFramework(db).today}|${RulesFramework(db).accountTimezone}|${SalaryComputeCoordinator.peek(db)?.ruleAvailabilityGeneration ?? 0}|$overlayKey';
     final coord = SalaryComputeCoordinator.peek(db);
     final cached = coord?._identityMemo[memoKey];
     if (cached != null) return cached;
@@ -1882,9 +1959,20 @@ String estimateCacheIdentity(
   }
   return [
     scope,
+    _datasetGeneration(db),
     for (final slice in graph.slices)
       _cachedSliceEstimateIdentity(db, slice, overlays, overlayKey),
   ].join('|');
+}
+
+String _datasetGeneration(Database db) {
+  try {
+    final rows = db.select('SELECT generation FROM sync_meta WHERE id=1');
+    final value = rows.isEmpty ? null : rows.first['generation'];
+    return value is String && value.isNotEmpty ? value : 'local';
+  } catch (_) {
+    return 'local';
+  }
 }
 
 String _cachedSliceEstimateIdentity(
@@ -2494,10 +2582,13 @@ List<SalaryRecord>? _recordsWithoutEngine(
     sums[id] = (sums[id] ?? 0) + (entry['amount_fen'] as int);
     if (entry['status'] == 'settled') settled[id] = true;
   }
+  final snapshots = readActiveSalarySessionSnapshots(db);
+  final occupied = {...sums.keys, ...kept.keys};
+  final previewOccupied = {...occupied, ...snapshots.keys};
   return [
     for (final record in legacy)
-      if (!sums.containsKey(record.sessionId) &&
-          !kept.containsKey(record.sessionId))
+      if (!previewOccupied.contains(record.sessionId) &&
+          !readLocalSalaryPreview(db).containsKey(record.sessionId))
         record,
     for (final entry in sums.entries)
       if (!kept.containsKey(entry.key))
@@ -2508,6 +2599,8 @@ List<SalaryRecord>? _recordsWithoutEngine(
           adjustedAmount: null,
           isSettled: settled[entry.key] == true,
         ),
+    ...snapshotSalaryRecords(db, occupied: occupied),
+    ...localPreviewSalaryRecords(db, occupied: previewOccupied),
     for (final entry in kept.entries)
       SalaryRecord(
         id: 'kept:${entry.key}',

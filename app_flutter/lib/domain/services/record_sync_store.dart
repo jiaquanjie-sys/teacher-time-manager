@@ -272,9 +272,23 @@ class RecordSyncStore {
         [group]).isNotEmpty;
   }
 
+  bool _groupHasBusinessRows(String group) {
+    final names = _payrollTables.map((name) => "'$name'").join(',');
+    return db.select(
+        'SELECT 1 FROM sync_journal WHERE batch_id IS NULL AND transaction_group_id=? AND table_name NOT IN ($names) LIMIT 1',
+        [group]).isNotEmpty;
+  }
+
+  bool _skipPayrollUpload(String table) =>
+      !payrollPrimary && _payrollTables.contains(table);
+
   bool _groupUploadable(String group) {
     if (_groupHeld(group) || _groupHasConflict(group)) return false;
-    if (!payrollPrimary && _payrollGroup(group)) return false;
+    if (!payrollPrimary &&
+        _payrollGroup(group) &&
+        !_groupHasBusinessRows(group)) {
+      return false;
+    }
     return true;
   }
 
@@ -634,6 +648,9 @@ class RecordSyncStore {
       AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.table_name=j.table_name AND c.record_key=j.record_key) ORDER BY j.seq''')) {
       if(!keys.containsKey(row['table_name'])) continue;
       if (selectedGroup != null && row['transaction_group_id'] != selectedGroup) {
+        continue;
+      }
+      if (_skipPayrollUpload(row['table_name'] as String)) {
         continue;
       }
       // A replace import journals every row even when the value matches the
@@ -1026,6 +1043,28 @@ class RecordSyncStore {
       db.execute('DELETE FROM "$table" WHERE ${pk.map((c)=>'"$c"=?').join(' AND ')}',values);
     } else {
       final row=Map<String,dynamic>.from(item['row'] as Map)..removeWhere((k,v)=>table=='user_preferences'&&localPreferences.contains(k));
+      if (table == 'tutoring_sessions' &&
+          row['status'] == 'completed' &&
+          row['occurrence_key'] is String &&
+          (row['occurrence_key'] as String).trim().isNotEmpty &&
+          db
+              .select('PRAGMA table_info(tutoring_sessions)')
+              .any((column) => column['name'] == 'occurrence_key')) {
+        final taken = db.select(
+            "SELECT id FROM tutoring_sessions WHERE status='completed' AND occurrence_key=? AND id<>? LIMIT 1",
+            [row['occurrence_key'], row['id']]);
+        if (taken.isNotEmpty) {
+          db.execute(
+              'INSERT INTO sync_conflicts VALUES(?,?,?,?) ON CONFLICT(table_name,record_key) DO UPDATE SET version=excluded.version,payload=excluded.payload',
+              [
+                table,
+                item['key'],
+                item['version'] ?? 0,
+                jsonEncode(row)
+              ]);
+          return;
+        }
+      }
       final columns=row.keys.toList();
       final updates=columns.where((c)=>!pk.contains(c)).map((c)=>'"$c"=excluded."$c"').join(',');
       db.execute('INSERT INTO "$table" (${columns.map((c)=>'"$c"').join(',')}) VALUES (${columns.map((_)=>'?').join(',')}) ON CONFLICT (${pk.map((c)=>'"$c"').join(',')}) DO ${updates.isEmpty?'NOTHING':'UPDATE SET $updates'}',columns.map((c)=>row[c]).toList());

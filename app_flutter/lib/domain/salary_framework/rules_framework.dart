@@ -576,7 +576,9 @@ class RulesFramework {
       final id = s['sessionId'] as String;
       final lines = (s['lines'] as List).cast<Map<String, Object?>>();
       final paid = [for (final l in lines) if (l['replaced'] != true) l];
-      final previewFen = paid.fold<int>(0, (sum, l) => sum + (l['amountFen'] as int));
+      // 课表保留原始单节金额；期间替代只影响统计净差额。
+      final previewFen =
+          lines.fold<int>(0, (sum, l) => sum + (l['amountFen'] as int));
       final entries = [
         for (final l in paid)
           if (active['session\u0000$id\u0000${l['lineId']}'] != null)
@@ -840,11 +842,23 @@ class RulesFramework {
             r['period_key'] == p['periodKey'] &&
             r['line_id'] == l['lineId'] &&
             (r['status'] == 'locked' || r['status'] == 'settled'));
+        final posted = _periodLedgerFen(
+            p['scopeId'] as String, p['periodKey'] as String, l['lineId'] as String);
+        final pending = _periodPendingReview(
+            p['scopeId'] as String, p['periodKey'] as String, l['lineId'] as String);
+        final amountFen = locked.isNotEmpty
+            ? locked.first['amount_fen']
+            : (pending && posted != null)
+                ? posted
+                : (posted != null && l['settlement'] != 'realtime')
+                    ? posted
+                    : l['amountFen'];
         lines.add({
           'institutionId': p['scope'] == 'group' ? 'group:${p['scopeId']}' : p['scopeId'],
           'lineId': '${p['periodKey']}:${l['lineId']}',
           'label': l['label'] ?? l['lineId'],
-          'amountFen': locked.isEmpty ? l['amountFen'] : locked.first['amount_fen'],
+          'amountFen': amountFen,
+          if (pending) 'pendingReview': true,
         });
       }
     }
@@ -879,6 +893,33 @@ class RulesFramework {
     }
     coverageNotices = List.unmodifiable(notices);
     return lines;
+  }
+
+  int? _periodLedgerFen(String scopeId, String periodKey, String lineId) {
+    try {
+      final rows = db.select(
+        "SELECT IFNULL(SUM(amount_fen), 0) AS n, COUNT(*) AS c FROM salary_ledger_entries e "
+        "WHERE source_type='period' AND source_id=? AND line_id=? AND entry_kind != 'reversal' "
+        "AND NOT EXISTS (SELECT 1 FROM salary_ledger_entries r WHERE r.reverses_entry_id = e.id)",
+        ['$scopeId|$periodKey', lineId],
+      );
+      if (rows.isEmpty || (rows.first['c'] as int) == 0) return null;
+      return rows.first['n'] as int;
+    } on SqliteException {
+      return null;
+    }
+  }
+
+  bool _periodPendingReview(String scopeId, String periodKey, String lineId) {
+    try {
+      final rows = db.select(
+        "SELECT 1 FROM salary_period_review WHERE scope_id=? AND period_key=? AND line_id=? AND status='pending' LIMIT 1",
+        [scopeId, periodKey, lineId],
+      );
+      return rows.isNotEmpty;
+    } on SqliteException {
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------- 写入路径

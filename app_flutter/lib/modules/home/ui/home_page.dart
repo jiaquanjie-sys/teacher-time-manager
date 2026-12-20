@@ -489,19 +489,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       trace.mark('agenda-visible');
       if (!mounted || serial != _reloadSerial) return;
       if (estimateInput == null || estimateInput.expectedIds.isEmpty) {
-        if (!payroll.ledgerReady(widget.database)) {
-          unawaited(payroll.ensureBaseline(widget.database).then((_) {
-            if (!mounted || serial != _reloadSerial) return;
-            if (payroll.ledgerReady(widget.database)) {
-              unawaited(_reload(afterAction: afterAction));
-            }
-          }));
-        }
-        if (mounted) {
-          setState(() => _estimateError = null);
-        }
-        return;
+      if (!payroll.ledgerReady(widget.database)) {
+        unawaited(payroll.ensureBaseline(widget.database).then((_) {
+          _reloadAfterPayrollPreview(
+            payroll,
+            serial: serial,
+            afterAction: afterAction,
+          );
+        }));
       }
+      if (mounted) {
+        setState(() => _estimateError = null);
+      }
+      return;
+    }
       final scope = plan.buildWeek ? 'week:${week?.weekStart}' : 'month:${month?.yearMonth}';
       final estimateKey =
           '$scope#${[for (final id in estimateInput.expectedIds) id].join(',')}';
@@ -551,10 +552,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       trace.mark('pending-amounts', count: estimate.latestCount);
       if (!payroll.ledgerReady(widget.database)) {
         unawaited(payroll.ensureBaseline(widget.database).then((_) {
-          if (!mounted || serial != _reloadSerial) return;
-          if (payroll.ledgerReady(widget.database)) {
-            unawaited(_reload(afterAction: afterAction));
-          }
+          _reloadAfterPayrollPreview(
+            payroll,
+            serial: serial,
+            afterAction: afterAction,
+          );
         }));
       }
     } catch (error) {
@@ -594,6 +596,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _estimateRetrying = false);
     }
+  }
+
+  int? _previewReloadStamp;
+
+  bool _payrollPreviewReady(SalaryComputeCoordinator payroll) {
+    if (payroll.ledgerReady(widget.database)) return true;
+    final stamp = salarySourceStamp(widget.database);
+    return payroll.published != null && payroll.publishedSource == stamp;
+  }
+
+  void _reloadAfterPayrollPreview(
+    SalaryComputeCoordinator payroll, {
+    required int serial,
+    required bool afterAction,
+  }) {
+    if (!mounted || serial != _reloadSerial) return;
+    if (!_payrollPreviewReady(payroll)) return;
+    final stamp = payroll.publishedSource;
+    if (stamp != null && _previewReloadStamp == stamp) return;
+    _previewReloadStamp = stamp;
+    unawaited(_reload(afterAction: afterAction));
   }
 
   void _paintBlock(String blockId, String status) {

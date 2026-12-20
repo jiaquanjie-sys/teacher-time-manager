@@ -115,6 +115,14 @@ double? salaryForSession({
   final instId = (tutoringClass?.institutionId ?? '').trim().isNotEmpty
       ? tutoringClass!.institutionId
       : institutionId?.trim();
+  // 规则机构的旧年级时薪常为 0，只作占位。已完成课次缺正式/预览金额时不能回退成 ¥0.00。
+  if (session.status == TutoringSessionStatus.completed &&
+      salaryRecord == null &&
+      instId != null &&
+      instId.isNotEmpty &&
+      institutionById(institutions)[instId]?.rulesMode == true) {
+    return null;
+  }
   final customRate = hasCustomHourlyRate(tutoringClass?.customHourlyRate);
   // 自定义时薪（含合法的 0）本身即可计价。没有自定义时薪时仍要求年级和机构，
   // 缺条件返回 null，由界面显示「待核算」，不用年级默认价或 0 顶上。

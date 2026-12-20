@@ -62,8 +62,9 @@ class RulesSessionSalary {
   final int? confirmedFen;
   final bool settled;
 
-  /// 显示金额：有服务器确认的用确认金额，否则用本机预览。
-  int? get displayFen => confirmedFen ?? previewFen;
+  /// 显示金额：课表保留原始单节金额；期间替代不把课次显示成零。
+  int? get displayFen =>
+      status == 'replaced' ? previewFen : (confirmedFen ?? previewFen);
 
   String get label => switch (status) {
         'confirmed' => '已确认',

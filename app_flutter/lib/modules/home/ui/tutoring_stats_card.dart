@@ -576,6 +576,13 @@ class _TutoringStatsCardState extends State<TutoringStatsCard> {
                     onExit: _onCellExit,
                     onTap: () => _onCellTap(_MetricCellId.earnedSalary),
                   ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _hasMetrics
+                        ? '待上预估 ${_formatTutoringMoney(_metrics.pendingEstimateSalary)}  ·  预计奖励 ${_formatTutoringMoney(_metrics.expectedRewardSalary)}  ·  预计总薪资 ${_formatTutoringMoney(_metrics.expectedTotalSalary)}'
+                        : '待上预估 —  ·  预计奖励 —  ·  预计总薪资 —',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   const SizedBox(height: 20),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

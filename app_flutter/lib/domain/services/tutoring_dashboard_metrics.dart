@@ -7,6 +7,8 @@ import 'package:teacher_time_manager/domain/models/custom_task.dart';
 import 'package:teacher_time_manager/domain/models/tutoring.dart';
 import 'package:teacher_time_manager/domain/models/tutoring_dashboard_metrics.dart';
 import 'package:teacher_time_manager/domain/salary_framework/rules_framework.dart';
+import 'package:teacher_time_manager/domain/salary_framework/salary_ledger_core.dart';
+import 'package:teacher_time_manager/domain/services/pending_rules_salary.dart';
 import 'package:teacher_time_manager/domain/services/date_utils.dart';
 import 'package:teacher_time_manager/domain/services/grade_salary.dart';
 import 'package:teacher_time_manager/domain/services/institution_salary.dart';
@@ -383,6 +385,7 @@ double _calculatePeriodSalary({
   required DateTime end,
   double complexSalaryTotal = 0,
   Set<String> rulesPriced = const {},
+  Set<String> replacedSessions = const {},
   TutoringClass? Function(TutoringSession)? resolveClass,
 }) {
   final sessionById = {for (final item in sessions) item.id: item};
@@ -394,6 +397,7 @@ double _calculatePeriodSalary({
         !sessionBelongsToTutoringPeriod(session, start, end)) {
       continue;
     }
+    if (replacedSessions.contains(session.id)) continue;
     final tutoringClass = resolveClass == null ? classById[session.classId] : resolveClass(session);
     if (tutoringClass != null &&
         isRegularFormalTutoringSession(session) &&
@@ -622,6 +626,10 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     for (final s in rulesSalaries.values)
       if (s.status != 'frozen') s.sessionId
   };
+  final replacedSessions = {
+    for (final s in rulesSalaries.values)
+      if (s.status == 'replaced') s.sessionId
+  };
   final allRecords = rules == null
       ? repo.listSalaryRecords()
       : [
@@ -727,7 +735,7 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
           rewardSession: session,
           sessionCount: 1,
           hourValue: 0,
-          salaryValue: record == null
+          salaryValue: record == null || replacedSessions.contains(session.id)
               ? 0
               : effectiveRecordAmount(
                   record.calculatedAmount, record.adjustedAmount));
@@ -777,7 +785,9 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     final institution =
         institutionById[tutoringClass.institutionId ?? defaultInstitutionId];
     final bonusRule = institution?.studentHourBonusRule;
-    final salaryAmount = session.status == TutoringSessionStatus.completed &&
+    final salaryAmount = replacedSessions.contains(session.id)
+        ? 0.0
+        : session.status == TutoringSessionStatus.completed &&
             record != null
         ? effectiveRecordAmount(record.calculatedAmount, record.adjustedAmount)
         : calculateSessionSalary(
@@ -943,7 +953,9 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     }
     final rulesRecord =
         rulesPriced.contains(session.id) ? recordBySessionId[session.id] : null;
-    final salaryAmount = rulesRecord != null
+    final salaryAmount = replacedSessions.contains(session.id)
+        ? 0.0
+        : rulesRecord != null
         ? rulesRecord.calculatedAmount
         : calculateSessionSalary(
       gradeLevel: tutoringClass.gradeLevel,
@@ -985,7 +997,9 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     }
     final record =
         records.where((item) => item.sessionId == session.id).firstOrNull;
-    final salaryAmount = record != null
+    final salaryAmount = replacedSessions.contains(session.id)
+        ? 0.0
+        : record != null
         ? effectiveRecordAmount(record.calculatedAmount, record.adjustedAmount)
         : _rewardSalary(session, tutoringClass, institutions,
             institutionHourly(tutoringClass));
@@ -1019,6 +1033,7 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
         bucket == _bucketFormal && legacyComplex(tutoringClass, session);
     var amount =
         effectiveRecordAmount(record.calculatedAmount, record.adjustedAmount);
+    if (replacedSessions.contains(session.id)) amount = 0;
     if (bucket == _bucketReward &&
         record.adjustedAmount == null &&
         record.calculatedAmount <= 0) {
@@ -1250,6 +1265,7 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
         end: end,
         complexSalaryTotal: complexEarnedTotal,
         rulesPriced: rulesPriced,
+        replacedSessions: replacedSessions,
       ) +
       ruleExtras.fold<int>(0, (sum, line) => sum + (line['amountFen'] as int)) / 100 +
       // 部分回退时保留的兑现原账（D18）：旧算法不再另记这笔奖励课。
@@ -1276,6 +1292,14 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
     ))
       item.institutionId: item.bonus,
   };
+  final pendingEstimateSalary = _pendingLessonEstimate(
+    rules: rules,
+    pendingRules: pendingRules,
+    projectionComplete: projection == null || projection.complete,
+    fallback: projectedSalaryTotal - earnedSalaryTotal,
+  );
+  final expectedRewardSalary =
+      (projectedSalaryTotal - earnedSalaryTotal) - pendingEstimateSalary;
 
   return TutoringDashboardMetrics(
     projectionWarnings: {
@@ -1316,7 +1340,43 @@ TutoringDashboardMetrics buildTutoringDashboardMetrics({
       earnedHoursMap,
       institutions,
     ),
+    pendingEstimateSalary: pendingEstimateSalary,
+    expectedRewardSalary: expectedRewardSalary,
+    expectedTotalSalary:
+        earnedSalaryTotal + pendingEstimateSalary + expectedRewardSalary,
   );
+}
+
+double _pendingLessonEstimate({
+  required RulesFramework? rules,
+  required List<Map<String, Object?>> pendingRules,
+  required bool projectionComplete,
+  required double fallback,
+}) {
+  if (rules == null || pendingRules.isEmpty) return 0;
+  if (!projectionComplete) return fallback;
+  try {
+    final state = rules.loadState();
+    final replacements = {for (final row in pendingRules) row['id']: row};
+    state['sessions'] = [
+      for (final row in (state['sessions'] as List).cast<Map<String, Object?>>())
+        replacements.remove(row['id']) ?? row,
+      ...replacements.values,
+    ];
+    final projected = computeSalaryState(
+      state,
+      packageText: rules.packageText,
+      asOf: rules.today,
+    );
+    final amounts = pendingSessionAmounts(projected);
+    var fen = 0;
+    for (final row in pendingRules) {
+      fen += amounts[row['id']] ?? 0;
+    }
+    return fen / 100;
+  } catch (_) {
+    return fallback;
+  }
 }
 
 String? _pendingInstitutionId(Database db, String sessionId, String? fallback) {

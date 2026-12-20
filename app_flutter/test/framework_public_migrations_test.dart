@@ -8,7 +8,7 @@ void main() {
   test('official migrations retain schema and builtin seeds', () async {
     final root = findRepoRoot()!;
     final scripts = await FilesystemMigrationSource(root).loadAll();
-    expect(scripts.length, 67);
+    expect(scripts.length, 70);
     final db = sqlite3.openInMemory();
     addTearDown(db.dispose);
     const runner = MigrationRunner();
@@ -53,7 +53,7 @@ void main() {
       expect(db.select("SELECT duration_minutes FROM tutoring_sessions WHERE id='historical-lesson'").single['duration_minutes'],90);
       final salary=db.select("SELECT * FROM salary_records WHERE id='historical-salary'").single;
       expect(salary['calculated_amount'],150);expect(salary['is_settled'],1);
-      expect(db.select('SELECT * FROM schema_version').length, 67);
+      expect(db.select('SELECT * FROM schema_version').length, 70);
       for (final row in before) {
         expect(
             db.select(

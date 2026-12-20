@@ -70,6 +70,9 @@ class TutoringDashboardMetrics {
     required this.projectedHoursBreakdownByInstitution,
     required this.earnedSalaryBreakdownByInstitution,
     required this.earnedHoursBreakdownByInstitution,
+    this.pendingEstimateSalary = 0,
+    this.expectedRewardSalary = 0,
+    this.expectedTotalSalary = 0,
   });
 
   final String currency;
@@ -90,6 +93,9 @@ class TutoringDashboardMetrics {
       earnedSalaryBreakdownByInstitution;
   final List<TutoringInstitutionBreakdownGroup>
       earnedHoursBreakdownByInstitution;
+  final double pendingEstimateSalary;
+  final double expectedRewardSalary;
+  final double expectedTotalSalary;
 
   static const empty = TutoringDashboardMetrics(
     currency: 'CNY',

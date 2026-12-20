@@ -115,6 +115,34 @@ test('a sealed period amount cannot be replaced by a later primary write', async
   }
 });
 
+test('two devices cannot keep two completed records for the same occurrence', async () => {
+  const a = account();
+  try {
+    const first = {...session('s-a'), occurrence_key: 'sched-1:2026-11-01'};
+    const second = {...session('s-b'), occurrence_key: 'sched-1:2026-11-01',
+      pricing_order_key: `${stamp}|000000|s-b`};
+    assert.equal(a.push(first, 'tutoring_sessions', deviceA).records.length, 1);
+    const duplicate = a.push(second, 'tutoring_sessions', deviceB);
+    assert.equal(duplicate.conflicts[0].code, 'E_OCCURRENCE_TAKEN');
+    assert.deepEqual(a.stored('tutoring_sessions').map(row => row.id), ['s-a']);
+
+    const moved = {...first, scheduled_at: '2026-12-02T01:00:00.000Z', actual_start: '2026-12-02T01:00:00.000Z',
+      occurrence_local_date: '2026-12-02'};
+    const locked = a.push(moved, 'tutoring_sessions', deviceA);
+    assert.equal(locked.conflicts[0].code, 'E_COMPLETED_LOCKED');
+    assert.equal(a.stored('tutoring_sessions')[0].scheduled_at, stamp);
+
+    const noted = {...first, notes: '课后备注'};
+    assert.equal(a.push(noted, 'tutoring_sessions', deviceA).records[0].row.notes, '课后备注');
+
+    const undone = {...noted, status: 'scheduled', actual_start: null, actual_end: null, completion_snapshot: null};
+    assert.equal(a.push(undone, 'tutoring_sessions', deviceA).records[0].row.status, 'scheduled');
+    assert.equal(a.push(second, 'tutoring_sessions', deviceB).records[0].row.id, 's-b');
+  } finally {
+    await a.close();
+  }
+});
+
 test('switching before the new device has caught up is refused', async () => {
   const a = account();
   try {

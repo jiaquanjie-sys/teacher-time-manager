@@ -411,6 +411,11 @@ function acceptRecords(db,id,records,view,deviceClass=null,writerId=null,deviceI
         conflicts.push({table:item.table,key:item.key,version,row,code:'E_GROUP_CLOSED'});
       }
       else {
+        const sessionReason = completedSessionWriteReason(db, id, item, incoming, row, accepted);
+        if (sessionReason) {
+          conflicts.push({table:item.table,key:item.key,version,row,code:sessionReason});
+          continue;
+        }
         const payrollReason = payrollWriteReason(db, id, item, incoming, row, batchSessions);
         if (payrollReason) {
           skipped.push({table:item.table,key:item.key,reason:payrollReason});
@@ -421,6 +426,39 @@ function acceptRecords(db,id,records,view,deviceClass=null,writerId=null,deviceI
       }
     }
     return {conflicts, accepted, derived, skipped};
+}
+const completedPricingFields = [
+  'class_id', 'institution_id', 'duration_minutes', 'lesson_type',
+  'actual_start', 'actual_end', 'scheduled_at', 'completion_snapshot',
+  'occurrence_key', 'pricing_order_key', 'trial_kind',
+];
+function completedOccurrenceKey(row) {
+  const key = row?.occurrence_key;
+  return typeof key === 'string' && key.trim() !== '' ? key : null;
+}
+function completedOccurrenceOwner(db, userId, occurrenceKey, exceptId) {
+  return db.prepare(`SELECT payload FROM sync_records WHERE user_id=? AND table_name='tutoring_sessions' AND payload IS NOT NULL
+    AND json_extract(payload,'$.status')='completed'
+    AND json_extract(payload,'$.occurrence_key')=?
+    AND json_extract(payload,'$.id')<>? LIMIT 1`).get(userId, occurrenceKey, exceptId ?? '');
+}
+function completedSessionWriteReason(db, userId, item, incoming, stored, accepted) {
+  if (item.table !== 'tutoring_sessions' || incoming == null) return null;
+  if (stored?.status === 'completed' && incoming.status === 'completed') {
+    for (const field of completedPricingFields) {
+      if (encode(stored[field] ?? null) !== encode(incoming[field] ?? null)) return 'E_COMPLETED_LOCKED';
+    }
+  }
+  if (incoming.status !== 'completed') return null;
+  const occurrenceKey = completedOccurrenceKey(incoming);
+  if (!occurrenceKey) return null;
+  const owner = completedOccurrenceOwner(db, userId, occurrenceKey, incoming.id);
+  if (owner) return 'E_OCCURRENCE_TAKEN';
+  if (accepted.some(row => row.table === 'tutoring_sessions' && row.row?.status === 'completed'
+      && completedOccurrenceKey(row.row) === occurrenceKey && row.row.id !== incoming.id)) {
+    return 'E_OCCURRENCE_TAKEN';
+  }
+  return null;
 }
 function payrollWriteReason(db, userId, item, incoming, stored, batchSessions) {
   if (!serverOwnedTables.has(item.table)) return null;

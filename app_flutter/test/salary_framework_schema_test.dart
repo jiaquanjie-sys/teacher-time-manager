@@ -94,9 +94,9 @@ INSERT INTO t(v) VALUES ('keep');
     expect(db.select('SELECT version FROM schema_version').single['version'], 1);
   });
 
-  test('a fresh database reaches schema 66 and hides unreferenced seed institutions', () {
+  test('a fresh database reaches schema 69 and hides unreferenced seed institutions', () {
     final db = open();
-    expect(db.select('SELECT MAX(version) v FROM schema_version').single['v'], 66);
+    expect(db.select('SELECT MAX(version) v FROM schema_version').single['v'], 69);
     expect(columns(db, 'tutoring_sessions'), contains('occurrence_local_time'));
     for (final table in DataPackService.salaryFrameworkTables) {
       expect(columns(db, table), isNotEmpty, reason: table);
@@ -130,7 +130,7 @@ INSERT INTO tutoring_sessions(id,class_id,scheduled_at,status,created_at,updated
 INSERT INTO salary_records(id,session_id,calculated_amount,created_at) VALUES('sr1','s1',180,'t');
 ''');
     final report = const MigrationRunner().run(db, scripts);
-    expect(report.appliedVersions, [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66]);
+    expect(report.appliedVersions, [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69]);
     expect(
         db.select('SELECT id,calc_mode,user_visible FROM salary_institutions ORDER BY id')
             .map((r) => [r['id'], r['calc_mode'], r['user_visible']]),
